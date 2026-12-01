@@ -37,6 +37,34 @@
     - id: medrouter-skills
       name: medrouter-skills
 
+# 3c) 轻量对话预设：给指令跟随弱的小模型用。standard 会注入 coding-agent 人设、
+#     skills、AGENTS.md 和工具 schema，7B 基座模型跟不上，会顺着上下文续写。
+#     chat 只挂一句 persona（complete: true 让 system prompt 只剩这句），并关闭
+#     可选的 runtime context。当前 BioMistral-7B 使用这个预设。
+- insert:
+    - id: preset-chat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: chat
+        name: Chat (plain QA)
+        description: Plain question answering for small models; no tools, skills or runtime context.
+        order: 0
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are a helpful assistant. Answer the user's question directly and
+                concisely, in the language of the question. Do not use tools.
+              complete: true
+              includeRuntimeContext: false
+
+# 3d) Web UI 的新会话默认预设与 dsh-api 的 defaultPreset 保持一致，都由
+#     DSH_DEFAULT_PRESET 控制（chart: dsh.agent.defaultPreset）。
+- id: agent-preset-registry
+  config:
+    default: !!js process.env.DSH_DEFAULT_PRESET || 'standard'
+
 # 4) 沙箱写边界：dsh-api 用 fs 服务创建按用户的 workspace 目录；没有显式传策略
 #    时使用这里的 workspaceRoot。容器进程的 cwd 是 /，不钉住的话“工作区写”实际
 #    等于全盘可写。会话内的工具调用仍以各自会话的 cwd 作为 workspaceRoot。

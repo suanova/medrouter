@@ -129,7 +129,7 @@ func TestDSHConfig(t *testing.T) {
 	if cfg.DshEnabled || cfg.DshUploadsEnabled() {
 		t.Fatalf("dsh defaults = %+v", cfg)
 	}
-	if cfg.DshDefaultPreset != "standard" || cfg.DshUploadMaxBytes != 25<<20 || cfg.DshUploadMaxFiles != 10 {
+	if cfg.DshDefaultPreset != "chat" || cfg.DshUploadMaxBytes != 25<<20 || cfg.DshUploadMaxFiles != 10 {
 		t.Fatalf("dsh defaults = %+v", cfg)
 	}
 	if cfg.DshProviderPrefix != "mr-" {
@@ -175,8 +175,8 @@ func TestDSHConfig(t *testing.T) {
 	if cfg.DshBaseURL != "http://dsh.example:3080" || cfg.DshHeadlessHost != "dsh-headless.example.svc:3080" {
 		t.Fatalf("dsh endpoints = %q / %q", cfg.DshBaseURL, cfg.DshHeadlessHost)
 	}
-	if cfg.DshDefaultPreset != "standard" {
-		t.Fatalf("empty preset should fall back to standard, got %q", cfg.DshDefaultPreset)
+	if cfg.DshDefaultPreset != "chat" {
+		t.Fatalf("empty preset should fall back to chat, got %q", cfg.DshDefaultPreset)
 	}
 
 	// Half an upload configuration would point the agent at a path it cannot

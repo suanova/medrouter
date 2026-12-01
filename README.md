@@ -215,7 +215,7 @@ CI 工作流 [`.github/workflows/kind-postgres.yaml`](.github/workflows/kind-pos
 | `DSH_HEADLESS_HOST` | 空 | headless Service 的 `host:port`；多副本时按用户 id 固定 Pod |
 | `DSH_API_KEY` | 空 | 与 dsh-api 共享的 `X-API-Key` |
 | `DSH_REQUEST_TIMEOUT_SECONDS` | `15` | 单次 dsh-api 调用超时（提交是异步的） |
-| `DSH_DEFAULT_PRESET` | `standard` | 未指定预设时的默认值 |
+| `DSH_DEFAULT_PRESET` | `chat` | 未指定预设时的默认值（`chat` 为轻量问答；tool-calling 模型用 `standard`） |
 | `DSH_MAX_PROMPT_CHARS` | `100000` | 单条消息字符上限 |
 | `DSH_PROVIDER_PREFIX` | `mr-` | dsh 为每个推理服务生成的 pi-ai provider 前缀 |
 | `DSH_DEPLOYMENT_NAME` / `DSH_DEPLOYMENT_NAMESPACE` | 空 | 推理服务集合变化时由 MedRouter 滚动重启的 dsh Deployment |
