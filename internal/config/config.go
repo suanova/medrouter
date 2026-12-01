@@ -333,7 +333,7 @@ func Load() (*Config, error) {
 		DshHeadlessHost:   strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_HEADLESS_HOST")), "/"),
 		DshAPIKey:         os.Getenv("DSH_API_KEY"),
 		DshRequestTimeout: secondsEnv("DSH_REQUEST_TIMEOUT_SECONDS", 15),
-		DshDefaultPreset:  getenv("DSH_DEFAULT_PRESET", "standard"),
+		DshDefaultPreset:  getenv("DSH_DEFAULT_PRESET", "chat"),
 		DshMaxPromptChars: intEnv("DSH_MAX_PROMPT_CHARS", 100000),
 		DshProviderPrefix: getenv("DSH_PROVIDER_PREFIX", "mr-"),
 
@@ -390,7 +390,7 @@ func Load() (*Config, error) {
 		}
 	}
 	if cfg.DshEnabled && cfg.DshDefaultPreset == "" {
-		cfg.DshDefaultPreset = "standard"
+		cfg.DshDefaultPreset = "chat"
 	}
 	// The catalog sync needs both identifiers; half a configuration would
 	// silently stop refreshing the runtime's model list.

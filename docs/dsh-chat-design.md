@@ -76,8 +76,9 @@ dsh-api 的任务表和运行中的 agent 句柄在进程内存里。为了扩�
   （vLLM/SGLang 需要在 runtime profile 中启用 tool parser），否则 agent 无法执行
   工具、生成交付物。
 - 同一会话可以换模型，dsh 会在上下文里插入一条模型切换提示。
-- 预设（`standard` / `ptc`）决定工具集，会话开始后不能更换；页面在第一轮之后
-  锁定下拉。
+- 预设（`standard` / `ptc` / `chat`）决定工具集，会话开始后不能更换；页面在第一轮之后
+  锁定下拉。`chat` 是给指令跟随弱的小模型用的轻量预设（只挂一句 persona，无工具、
+  skills 和 runtime context）；需要工具与交付物的模型用 `standard`。
 
 ## 内置技能
 
