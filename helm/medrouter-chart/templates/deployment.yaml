@@ -203,7 +203,7 @@ spec:
             {{- with .Values.envVars }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- if or $isSQLite .Values.extraVolumeMounts (and .Values.dsh.enabled .Values.dsh.uploads.enabled) }}
+          {{- if or $isSQLite .Values.extraVolumeMounts (and .Values.dsh.enabled .Values.dsh.uploads.enabled) (and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret) }}
           volumeMounts:
             {{- if $isSQLite }}
             - name: data
@@ -215,6 +215,13 @@ spec:
             # dsh.uploads.mount.
             - name: dsh-data
               mountPath: /data/dsh
+            {{- end }}
+            {{- if and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret }}
+            # External model catalog (id/model/baseURL/apiKey). Read on every
+            # Chat request so a Secret edit only needs a dsh rollout.
+            - name: dsh-external-models
+              mountPath: /etc/medrouter/dsh-external-models
+              readOnly: true
             {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -248,7 +255,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
       terminationGracePeriodSeconds: 30
-      {{- if or $isSQLite .Values.extraVolumes (and .Values.dsh.enabled .Values.dsh.uploads.enabled) }}
+      {{- if or $isSQLite .Values.extraVolumes (and .Values.dsh.enabled .Values.dsh.uploads.enabled) (and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret) }}
       volumes:
         {{- if $isSQLite }}
         - name: data
@@ -263,6 +270,12 @@ spec:
         - name: dsh-data
           persistentVolumeClaim:
             claimName: {{ .Values.dsh.persistence.existingClaim | default (include "medrouter.dshPVCName" .) }}
+        {{- end }}
+        {{- if and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret }}
+        - name: dsh-external-models
+          secret:
+            secretName: {{ .Values.dsh.externalModels.existingSecret | quote }}
+            defaultMode: 0444
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

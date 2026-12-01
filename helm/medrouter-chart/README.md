@@ -457,8 +457,9 @@ helm upgrade --install medrouter ./helm/medrouter-chart -n medrouter --create-na
   --set dsh.persistence.storageClassName=<支持 RWX 的 StorageClass>
 ```
 
-- 对话页只列出调用者**自己部署且运行中**的推理服务；没有时页面提示去 Studio 部署。
+- 对话页默认列出调用者**自己部署且运行中**的推理服务；没有时页面提示去 Studio 部署。
 - 不需要模型 API Key：dsh 调用的是集群内私有 AI 网关（`dsh.llm.baseURL`），由平台按推理服务路由。
+- 如需接入平台之外的外部模型（例如 DeepSeek 官方 API），用 `dsh.externalModels` 指定一个 Secret，见下文「外部模型」。
 - `secrets.DSH_API_KEY` 留空时自动生成，MedRouter、dsh-api 与内部模型目录接口共用，跨升级保持稳定。
 - MedRouter 需要 Chart 创建的 Role（只允许 get/patch dsh Deployment），用于模型集合变化时滚动 dsh。
 - `dsh.image.repository` / `tag` 指向你推送的镜像；默认 `latest`，生产环境建议固定到 `sha-*` 或版本 tag。
@@ -466,18 +467,59 @@ helm upgrade --install medrouter ./helm/medrouter-chart -n medrouter --create-na
 ### 模型来源与刷新
 
 - 用户在 Studio 部署模型后，`InferenceService` 就绪，workspace 的 `phase` 变为 `running`。
-- 对话页的模型下拉 = 当前用户 `running` 的推理服务；显示 `ModelVersion` 名称，提交的 id 是服务名（如 `biomistral-7b-u3-svc`）。
-- dsh 容器启动时调用 MedRouter 的 `/api/chat/runtime/models`（`Authorization: Bearer $DSH_API_KEY`）拿到**全部** running 服务，为每个服务生成一条 pi-ai 路由：
-  - provider id = `dsh.providerPrefix` + 服务名（默认 `mr-<服务名>`）
-  - model id = 服务名
-  - `baseURL` = `dsh.llm.baseURL`，请求体里的 `model` 就是服务名；私有 AI 网关的
-    ext_proc 会据此设置 `x-ai-eg-model` 并选中后端，客户端不需要自己加头
+- 对话页的模型下拉 = 平台配置的外部模型（如有）+ 当前用户 `running` 的推理服务；显示 `ModelVersion` 名称（外部模型显示配置里的 `name`），提交的 id 是服务名（如 `biomistral-7b-u3-svc`）或外部模型的 `id`。
+- dsh 容器启动时调用 MedRouter 的 `/api/chat/runtime/models`（`Authorization: Bearer $DSH_API_KEY`）拿到**全部** running 服务与外部模型配置，为每个条目生成一条 pi-ai 路由：
+  - 部署服务：provider id = `dsh.providerPrefix` + 服务名（默认 `mr-<服务名>`），model id = 服务名，`baseURL` = `dsh.llm.baseURL`；请求体里的 `model` 就是服务名，私有 AI 网关的 ext_proc 会据此设置 `x-ai-eg-model` 并选中后端，客户端不需要自己加头
+  - 外部模型：provider id = `dsh.externalModels.providerPrefix` + `id`（默认 `mr-ext-<id>`），`baseURL` / `model` / 密钥来自 Secret 条目
 - 新增、删除或停止推理服务时，MedRouter 的 reconciler 计算运行集合哈希；变化时 patch dsh Deployment 的 pod-template annotation
   `medrouter.io/dsh-model-catalog`，触发滚动重启并重新生成目录。**滚动会中断在途任务**。
 - 平台目前没有每模型的 context window 元数据，统一使用 `dsh.llm.contextWindow` 与 `dsh.llm.maxTokens`。
 - 部署的模型必须通过 AI 网关提供 OpenAI 兼容的 `chat/completions`，并且支持 tool
   calling（vLLM/SGLang 需要在 runtime profile 里开启对应的 tool parser）；否则智能体
   可以回答，但无法调用工具或产出文件。
+
+### 外部模型（可选）
+
+除了 Studio 部署的推理服务，平台还可以把外部 OpenAI 兼容模型（例如 DeepSeek /
+Qwen / OpenAI）接进对话页。配置放在一个 Kubernetes Secret 里，Chart 把它挂载给
+MedRouter 读取：
+
+```bash
+cat > models.json <<'EOF'
+{
+  "models": [
+    {
+      "id": "deepseek-chat",
+      "name": "DeepSeek Chat",
+      "model": "deepseek-chat",
+      "baseURL": "https://api.deepseek.com/v1",
+      "apiKey": "sk-...",
+      "contextWindow": 65536,
+      "maxTokens": 8192
+    }
+  ]
+}
+EOF
+kubectl create secret generic dsh-external-models \
+  --from-file=models.json -n medrouter
+
+helm upgrade --install medrouter ./helm/medrouter-chart -n medrouter \
+  --set dsh.enabled=true \
+  --set dsh.externalModels.existingSecret=dsh-external-models
+```
+
+- 也接受裸数组（`[...]`）形式；`id` 是对话页提交的选择 id，`model` 是发给外部端点的
+  上游模型 id（缺省等于 `id`），`contextWindow` / `maxTokens` 缺省使用 `dsh.llm.*`。
+- 外部模型对**所有用户**可见，排在模型下拉最前面；有外部模型时对话页默认选中第一个。
+- provider id = `dsh.externalModels.providerPrefix` + `id`（默认 `mr-ext-`），与部署
+  服务的前缀（`mr-`）分开，避免同名的外部模型和推理服务互相覆盖。
+- 密钥只经集群内 MedRouter → dsh 的模型目录接口传递，再以环境变量注入 dsh 进程；
+  不会写进数据卷，也不会返回给浏览器。
+- 修改 Secret 后 MedRouter 会在下一次 reconcile 发现目录哈希变化并 patch dsh
+  Deployment，触发滚动重启重新生成路由；**滚动会中断在途任务**。
+- 外部端点必须提供 OpenAI 兼容的 `chat/completions` 且支持 tool calling（标准 Bearer
+  认证）。`apiKey` 留空时不发送任何密钥（不会把共享网关密钥 `DSH_API_KEY` 发给第三方
+  端点），适合无鉴权的本地端点。
 
 ### 调度：只跑在 master
 
@@ -610,6 +652,9 @@ dsh-api 的任务表与运行中的 agent 在**进程内存**里，会话与工�
 | `dsh.agent.defaultPreset` | `chat` | 默认预设（轻量问答；tool-calling 模型用 `standard`） |
 | `dsh.llm.baseURL` | 私有 AI 网关 `/v1` | 部署模型的 OpenAI 兼容入口 |
 | `dsh.providerPrefix` | `mr-` | pi-ai provider id 前缀 |
+| `dsh.externalModels.existingSecret` | 空 | 外部模型列表所在 Secret；空 = 不启用 |
+| `dsh.externalModels.key` | `models.json` | Secret 中保存 JSON 的 key |
+| `dsh.externalModels.providerPrefix` | `mr-ext-` | 外部模型的 pi-ai provider 前缀 |
 | `secrets.DSH_API_KEY` | 空（自动生成） | MedRouter 与 dsh-api 的共享密钥 |
 | `ingress.enabled` | `false` | 是否创建 Ingress |
 | `gateway.enabled` | `true` | 是否创建 Gateway API HTTPRoute（CubeStack 平台） |

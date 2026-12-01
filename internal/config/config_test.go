@@ -43,6 +43,7 @@ var envKeys = []string{
 	"DSH_UPLOAD_ROOT", "DSH_UPLOAD_MOUNT", "DSH_UPLOAD_MAX_BYTES", "DSH_UPLOAD_MAX_FILES",
 	"DSH_UPLOAD_RETENTION_DAYS", "DSH_UPLOAD_MAX_FILES_PER_USER",
 	"DSH_PROVIDER_PREFIX", "DSH_DEPLOYMENT_NAME", "DSH_DEPLOYMENT_NAMESPACE",
+	"DSH_EXTERNAL_MODELS_FILE", "DSH_EXTERNAL_PROVIDER_PREFIX",
 }
 
 func clearEnv(t *testing.T) {
@@ -135,6 +136,9 @@ func TestDSHConfig(t *testing.T) {
 	if cfg.DshProviderPrefix != "mr-" {
 		t.Fatalf("provider prefix = %q", cfg.DshProviderPrefix)
 	}
+	if cfg.DshExternalModelsFile != "" || cfg.DshExternalProviderPrefix != "mr-ext-" {
+		t.Fatalf("external model defaults = %q / %q", cfg.DshExternalModelsFile, cfg.DshExternalProviderPrefix)
+	}
 	if cfg.DshDeploymentName != "" || cfg.DshDeploymentNamespace != "" {
 		t.Fatalf("catalog sync should be off by default: %+v", cfg)
 	}
@@ -208,6 +212,22 @@ func TestDSHConfig(t *testing.T) {
 	}
 	if cfg.DshUploadRetention != 0 {
 		t.Fatalf("retention = %s, want disabled", cfg.DshUploadRetention)
+	}
+
+	// The external catalog is mounted from a Secret; a relative path would
+	// resolve against the process working directory.
+	t.Setenv("DSH_EXTERNAL_MODELS_FILE", "models.json")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected a relative DSH_EXTERNAL_MODELS_FILE to be rejected")
+	}
+	t.Setenv("DSH_EXTERNAL_MODELS_FILE", "/etc/medrouter/dsh-external-models/models.json")
+	t.Setenv("DSH_EXTERNAL_PROVIDER_PREFIX", "ext-")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DshExternalModelsFile != "/etc/medrouter/dsh-external-models/models.json" || cfg.DshExternalProviderPrefix != "ext-" {
+		t.Fatalf("external model config = %+v", cfg)
 	}
 }
 

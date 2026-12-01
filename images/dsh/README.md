@@ -61,11 +61,20 @@ The package is dependency-free and mounted by `overlay.yml`.
 
 ## Models
 
-The runtime serves the platform's **own deployed inference services**, not a
-fixed DeepSeek upstream. At container start the entrypoint asks MedRouter for
-every `running` inference deployment (`MEDROUTER_MODELS_URL`, authenticated
-with `DSH_API_KEY`) and writes `/data/runtime-models.yml`: one
-`@deepseek-ai/dsh-llm-pi-ai` route per service.
+The runtime serves two kinds of models:
+
+1. The platform's **own deployed inference services**. At container start the
+   entrypoint asks MedRouter for every `running` inference deployment
+   (`MEDROUTER_MODELS_URL`, authenticated with `DSH_API_KEY`) and writes
+   `/data/runtime-models.yml`: one `@deepseek-ai/dsh-llm-pi-ai` route per
+   service, all pointing at the private AI gateway.
+2. **External OpenAI-compatible models** configured by the platform through a
+   Secret. MedRouter adds them to the same catalog with their own `baseURL`,
+   upstream `model` id, provider id (`mr-ext-<id>`) and API key. The entrypoint
+   writes a separate route per external model and exports each key as
+   `DSH_EXTERNAL_API_KEY_*` in the process environment, so keys never land in
+   the data volume. A model without a key is routed without `apiKeyEnv` — the
+   shared gateway key is never sent to a third-party endpoint.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -77,9 +86,9 @@ with `DSH_API_KEY`) and writes `/data/runtime-models.yml`: one
 
 The request body's `model` field (the service name) is what the platform's
 Envoy AI Gateway routes on: its ext_proc derives the `x-ai-eg-model` header from
-the body, so clients do not set that header themselves. When the running set
-changes, MedRouter bumps a pod-template annotation on this Deployment; the
-rollout regenerates the catalog.
+the body, so clients do not set that header themselves. When the running set or
+the external catalog changes, MedRouter bumps a pod-template annotation on this
+Deployment; the rollout regenerates the catalog.
 
 ## dsh-api configuration
 

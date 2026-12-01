@@ -289,6 +289,30 @@ dsh:
   # name). MedRouter and the dsh container must agree, so one value feeds both.
   providerPrefix: "mr-"
 
+  # External OpenAI-compatible models, read from a Secret mounted into the
+  # MedRouter pod. The Secret holds one JSON key (default models.json):
+  #
+  #   {"models": [
+  #     {"id": "deepseek-chat", "name": "DeepSeek Chat", "model": "deepseek-chat",
+  #      "baseURL": "https://api.deepseek.com/v1", "apiKey": "sk-...",
+  #      "contextWindow": 65536, "maxTokens": 8192}
+  #   ]}
+  #
+  # `id` is what the Chat page submits, `model` is the upstream model id
+  # (defaults to `id`), and contextWindow/maxTokens fall back to the values
+  # under `llm`. They appear in every user's model picker; editing the Secret
+  # rolls the dsh Deployment so the new routes are picked up.
+  externalModels:
+    # Name of an existing Secret in the release namespace. Empty disables the
+    # feature. Create it out of band so the keys never land in values.yaml:
+    #   kubectl create secret generic dsh-external-models \
+    #     --from-file=models.json=./models.json -n medrouter
+    existingSecret: ""
+    key: models.json
+    # Provider id prefix for external models. Kept separate from
+    # providerPrefix so an external id cannot shadow a deployed service.
+    providerPrefix: "mr-ext-"
+
   # Attachments are written by MedRouter into the shared volume and read by
   # the agent at uploads.mount. Requires persistence with ReadWriteMany.
   uploads:
