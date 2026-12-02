@@ -133,13 +133,20 @@ export function ChatComposer({
     }
     setError('')
     const message = prompt.trim()
-    const failure = await onSend(message, readyAttachments)
-    if (failure) {
-      setError(failure)
-      return
-    }
+    const attachments = readyAttachments
+    // Clear the draft as soon as the turn is submitted: sendPrompt appends the
+    // user message to the conversation synchronously, so keeping the text made
+    // a slow or failed submit look like an unsent message.
     setPrompt('')
     setPending([])
+    try {
+      const failure = await onSend(message, attachments)
+      if (failure) {
+        setError(failure)
+      }
+    } catch (error) {
+      setError(apiErrorMessage(error) ?? 'Could not start the turn')
+    }
   }
 
   return (
