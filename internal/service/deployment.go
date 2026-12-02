@@ -77,7 +77,7 @@ func inferenceName(ref string, ownerID int64) string {
 
 // createInference deploys one model version behind the AI gateway. There is no
 // fine-tune dataset here: the entry point is "deploy this model".
-func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, modelName, versionRef string) (*WorkspaceDTO, *common.APIError) {
+func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, modelName, versionRef string, isRoot bool) (*WorkspaceDTO, *common.APIError) {
 	if s.modelInfo == nil || s.profiles == nil {
 		return nil, common.NewAPIErrorStatus(http.StatusServiceUnavailable, "STUDIO_UNAVAILABLE",
 			"Deployment is not configured for this deployment")
@@ -101,7 +101,7 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "NO_PROFILE",
 			"No runtime profile matches this model's architecture and quantization")
 	}
-	if apiErr := s.checkQuota(ownerID); apiErr != nil {
+	if apiErr := s.checkQuota(ownerID, isRoot); apiErr != nil {
 		return nil, apiErr
 	}
 
@@ -159,15 +159,16 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 	matchedJSON, _ := json.Marshal(matched)
 	specJSON, _ := json.Marshal(spec)
 	row := model.Workspace{
-		OwnerID:    ownerID,
-		Kind:       WorkspaceInference,
-		SourceKind: FavoriteModel,
-		SourceName: artifact.Model,
-		Name:       name,
-		Namespace:  s.cfg.StudioNamespace,
-		Phase:      model.WorkspaceCreating,
-		Matched:    string(matchedJSON),
-		Spec:       string(specJSON),
+		OwnerID:     ownerID,
+		Kind:        WorkspaceInference,
+		SourceKind:  FavoriteModel,
+		SourceName:  artifact.Model,
+		Name:        name,
+		Namespace:   s.cfg.StudioNamespace,
+		Phase:       model.WorkspaceCreating,
+		Matched:     string(matchedJSON),
+		Spec:        string(specJSON),
+		AdminExempt: isRoot,
 	}
 	if err := model.DB.Create(&row).Error; err != nil {
 		_ = s.cluster.DeleteInferenceService(context.WithoutCancel(ctx), s.cfg.StudioNamespace, name)

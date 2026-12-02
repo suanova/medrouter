@@ -174,9 +174,9 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 	}
 
 	// A model may be launched twice only when the kinds differ: deploying it
-	// and fine-tuning it are two workspaces. Within one kind each user holds a
-	// single workspace, so a second favorite of the same kind is refused until
-	// the existing one is deleted.
+	// and fine-tuning it are two workspaces. Regular users hold a single
+	// workspace per kind, so a second favorite of the same kind is refused
+	// until the existing one is deleted; administrators are exempt.
 	kind := WorkspaceNotebook
 	if sourceKind == FavoriteModel {
 		if strings.TrimSpace(datasetName) == "" {
@@ -185,27 +185,31 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 			kind = WorkspaceFinetune
 		}
 	}
-	var existing model.Workspace
-	err = model.DB.Where("owner_id = ? AND kind = ?", ownerID, kind).First(&existing).Error
-	if err == nil {
-		if existing.SourceKind == sourceKind && existing.SourceName == sourceName && sameFinetuneDataset(existing, datasetName) {
-			dto := toWorkspaceDTO(existing)
+	isRoot := ownerIsRoot(ownerID)
+	var existing []model.Workspace
+	if err := model.DB.Where("owner_id = ? AND kind = ?", ownerID, kind).Find(&existing).Error; err != nil {
+		return nil, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to read workspaces")
+	}
+	// Launching the same favorite again stays idempotent, including when an
+	// administrator holds several workspaces of this kind.
+	for _, row := range existing {
+		if row.SourceKind == sourceKind && row.SourceName == sourceName && sameFinetuneDataset(row, datasetName) {
+			dto := toWorkspaceDTO(row)
 			return &dto, nil
 		}
-		return nil, workspaceKindLimitError(kind, existing.Name)
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to read workspaces")
+	if !isRoot && len(existing) > 0 {
+		return nil, workspaceKindLimitError(kind, existing[0].Name)
 	}
 
 	if sourceKind == FavoriteModel {
 		if strings.TrimSpace(datasetName) == "" {
-			return s.createInference(ctx, ownerID, sourceName, versionRef)
+			return s.createInference(ctx, ownerID, sourceName, versionRef, isRoot)
 		}
-		return s.createFinetune(ctx, ownerID, sourceName, datasetName)
+		return s.createFinetune(ctx, ownerID, sourceName, datasetName, isRoot)
 	}
 
-	if apiErr := s.checkQuota(ownerID); apiErr != nil {
+	if apiErr := s.checkQuota(ownerID, isRoot); apiErr != nil {
 		return nil, apiErr
 	}
 
@@ -242,15 +246,16 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 	matchedJSON, _ := json.Marshal(matched)
 	specJSON, _ := json.Marshal(spec)
 	row := model.Workspace{
-		OwnerID:    ownerID,
-		SourceKind: sourceKind,
-		SourceName: sourceName,
-		Kind:       WorkspaceNotebook,
-		Name:       name,
-		Namespace:  s.cfg.StudioNamespace,
-		Phase:      model.WorkspaceCreating,
-		Matched:    string(matchedJSON),
-		Spec:       string(specJSON),
+		OwnerID:     ownerID,
+		SourceKind:  sourceKind,
+		SourceName:  sourceName,
+		Kind:        WorkspaceNotebook,
+		Name:        name,
+		Namespace:   s.cfg.StudioNamespace,
+		Phase:       model.WorkspaceCreating,
+		Matched:     string(matchedJSON),
+		Spec:        string(specJSON),
+		AdminExempt: isRoot,
 	}
 	if err := model.DB.Create(&row).Error; err != nil {
 		// The environment exists but is untracked. Delete it so a retry starts
@@ -632,7 +637,7 @@ func toWorkspaceDTO(row model.Workspace) WorkspaceDTO {
 // createFinetune builds a training Job for one model × dataset pair. The pair
 // is re-validated here even though the picker already filtered: the UI is a
 // convenience, not the boundary.
-func (s *WorkspaceService) createFinetune(ctx context.Context, ownerID int64, modelName, datasetName string) (*WorkspaceDTO, *common.APIError) {
+func (s *WorkspaceService) createFinetune(ctx context.Context, ownerID int64, modelName, datasetName string, isRoot bool) (*WorkspaceDTO, *common.APIError) {
 	datasetName = strings.TrimSpace(datasetName)
 	if datasetName == "" {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, "DATASET_REQUIRED",
@@ -666,7 +671,7 @@ func (s *WorkspaceService) createFinetune(ctx context.Context, ownerID int64, mo
 			"Fine-tuning currently needs the base weights on a host path")
 	}
 
-	if apiErr := s.checkQuota(ownerID); apiErr != nil {
+	if apiErr := s.checkQuota(ownerID, isRoot); apiErr != nil {
 		return nil, apiErr
 	}
 
@@ -703,15 +708,16 @@ func (s *WorkspaceService) createFinetune(ctx context.Context, ownerID int64, mo
 	matchedJSON, _ := json.Marshal(matched)
 	specJSON, _ := json.Marshal(spec)
 	row := model.Workspace{
-		OwnerID:    ownerID,
-		SourceKind: FavoriteModel,
-		SourceName: modelName,
-		Kind:       WorkspaceFinetune,
-		Name:       name,
-		Namespace:  s.cfg.StudioNamespace,
-		Phase:      model.WorkspaceCreating,
-		Matched:    string(matchedJSON),
-		Spec:       string(specJSON),
+		OwnerID:     ownerID,
+		SourceKind:  FavoriteModel,
+		SourceName:  modelName,
+		Kind:        WorkspaceFinetune,
+		Name:        name,
+		Namespace:   s.cfg.StudioNamespace,
+		Phase:       model.WorkspaceCreating,
+		Matched:     string(matchedJSON),
+		Spec:        string(specJSON),
+		AdminExempt: isRoot,
 	}
 	if err := model.DB.Create(&row).Error; err != nil {
 		_ = s.cluster.DeleteJob(context.WithoutCancel(ctx), s.cfg.StudioNamespace, name)
@@ -768,7 +774,25 @@ func isWorkspaceKindConflict(err error) bool {
 		(strings.Contains(message, "duplicate key") && strings.Contains(message, "workspaces"))
 }
 
-func (s *WorkspaceService) checkQuota(ownerID int64) *common.APIError {
+// ownerIsRoot reports whether ownerID is an administrator. Administrators are
+// exempt from the one-per-kind rule and the workspace quota. A failed lookup
+// keeps the limit in place rather than granting the exemption by accident.
+func ownerIsRoot(ownerID int64) bool {
+	if ownerID <= 0 {
+		return false
+	}
+	var user model.User
+	if err := model.DB.Select("id", "role").First(&user, ownerID).Error; err != nil {
+		return false
+	}
+	return user.IsRoot()
+}
+
+// checkQuota enforces the per-user workspace cap. Administrators are exempt.
+func (s *WorkspaceService) checkQuota(ownerID int64, isRoot bool) *common.APIError {
+	if isRoot {
+		return nil
+	}
 	var active int64
 	if err := model.DB.Model(&model.Workspace{}).Where("owner_id = ?", ownerID).Count(&active).Error; err != nil {
 		return common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to count workspaces")

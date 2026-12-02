@@ -359,6 +359,131 @@ func TestWorkspaceOnePerKind(t *testing.T) {
 	}
 }
 
+// TestWorkspaceAdminBypassesKindLimit covers the administrator exemption: the
+// one-per-kind rule and the workspace quota apply to regular users only.
+func TestWorkspaceAdminBypassesKindLimit(t *testing.T) {
+	favoriteTestDB(t)
+	seedRole := func(id int64, username string, role int) {
+		t.Helper()
+		if err := model.DB.Create(&model.User{
+			ID:           id,
+			Username:     username,
+			DisplayName:  username,
+			PasswordHash: "x",
+			Role:         role,
+			Status:       model.StatusEnabled,
+		}).Error; err != nil {
+			t.Fatalf("seed %s: %v", username, err)
+		}
+	}
+	seedRole(1, "admin", model.RoleRoot)
+	seedRole(2, "regular", model.RoleCommon)
+
+	cfg := studioConfig(false)
+	// A quota of one also proves administrators bypass the total cap.
+	cfg.StudioMaxWorkspaces = 1
+	starDataset(t, 1, "pubmedqa")
+	starDataset(t, 1, "chembl")
+	starDataset(t, 2, "pubmedqa")
+	starDataset(t, 2, "chembl")
+	svc := NewWorkspaceService(cfg, &fakeNotebooks{}, nil)
+
+	first, apiErr := svc.Create(context.Background(), 1, FavoriteDataset, "pubmedqa", "")
+	if apiErr != nil {
+		t.Fatalf("admin first notebook: %+v", apiErr)
+	}
+	second, apiErr := svc.Create(context.Background(), 1, FavoriteDataset, "chembl", "")
+	if apiErr != nil {
+		t.Fatalf("admin second notebook: %+v", apiErr)
+	}
+	if second.ID == first.ID {
+		t.Fatalf("admin second notebook reused id %d", first.ID)
+	}
+	// Re-launching the same favorite is still idempotent.
+	again, apiErr := svc.Create(context.Background(), 1, FavoriteDataset, "pubmedqa", "")
+	if apiErr != nil || again.ID != first.ID {
+		t.Fatalf("admin idempotent create = %+v / %v", again, apiErr)
+	}
+
+	var adminRows []model.Workspace
+	if err := model.DB.Where("owner_id = ? AND kind = ?", 1, WorkspaceNotebook).Find(&adminRows).Error; err != nil {
+		t.Fatalf("read admin rows: %v", err)
+	}
+	if len(adminRows) != 2 {
+		t.Fatalf("admin rows = %d, want 2", len(adminRows))
+	}
+	for _, row := range adminRows {
+		if !row.AdminExempt {
+			t.Fatalf("admin row %d must be exempt from the one-per-kind index", row.ID)
+		}
+	}
+
+	// A regular user keeps the old rule even when the quota is higher.
+	cfg.StudioMaxWorkspaces = 3
+	if _, apiErr := svc.Create(context.Background(), 2, FavoriteDataset, "pubmedqa", ""); apiErr != nil {
+		t.Fatalf("regular first notebook: %+v", apiErr)
+	}
+	if _, apiErr := svc.Create(context.Background(), 2, FavoriteDataset, "chembl", ""); apiErr == nil || apiErr.Code != "WORKSPACE_LIMIT_REACHED" {
+		t.Fatalf("regular second notebook = %+v", apiErr)
+	}
+}
+
+// TestWorkspaceAdminMultipleInference covers the deployment path: an
+// administrator can run several inference services at once, each under its own
+// route name, despite the per-kind rule and the quota.
+func TestWorkspaceAdminMultipleInference(t *testing.T) {
+	favoriteTestDB(t)
+	if err := model.DB.Create(&model.User{
+		ID: 1, Username: "admin", DisplayName: "admin", PasswordHash: "x",
+		Role: model.RoleRoot, Status: model.StatusEnabled,
+	}).Error; err != nil {
+		t.Fatalf("seed admin: %v", err)
+	}
+	cfg := studioConfig(false)
+	cfg.StudioMaxWorkspaces = 1
+	for _, name := range []string{"biomistral-7b", "medllama-8b"} {
+		if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, name); apiErr != nil {
+			t.Fatalf("star %s: %v", name, apiErr)
+		}
+	}
+	modelInfo := func(_ context.Context, name string) (ModelArtifact, bool) {
+		if name != "biomistral-7b" && name != "medllama-8b" {
+			return ModelArtifact{}, false
+		}
+		return ModelArtifact{
+			Name: name + "-bf16", Model: name,
+			Architecture: "mistral", Quantization: "bf16",
+			Storage: hostPathStorage(),
+		}, true
+	}
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(cfg, cluster, nil).WithDeployment(modelInfo, runtimeProfiles)
+
+	first, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "biomistral-7b", "")
+	if apiErr != nil {
+		t.Fatalf("admin first inference: %+v", apiErr)
+	}
+	second, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "medllama-8b", "")
+	if apiErr != nil {
+		t.Fatalf("admin second inference: %+v", apiErr)
+	}
+	if first.Name == second.Name {
+		t.Fatalf("inference route names collide: %q", first.Name)
+	}
+	var rows []model.Workspace
+	if err := model.DB.Where("owner_id = ? AND kind = ?", 1, WorkspaceInference).Find(&rows).Error; err != nil {
+		t.Fatalf("read inference rows: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("inference rows = %d, want 2", len(rows))
+	}
+	for _, row := range rows {
+		if !row.AdminExempt {
+			t.Fatalf("admin inference row %d must be exempt", row.ID)
+		}
+	}
+}
+
 func TestWorkspaceDryRunBlocksLifecycle(t *testing.T) {
 	favoriteTestDB(t)
 	starDataset(t, 1, "pubmedqa")
