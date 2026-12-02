@@ -1025,7 +1025,8 @@
     "preset": "预设",
     "presets": {
       "standard": "标准工具",
-      "ptc": "先规划后编码"
+      "ptc": "先规划后编码",
+      "chat": "纯问答"
     },
     "tooManyFiles_other": "最多只能附加 {{count}} 个文件。",
     "fileTooLarge": "单个文件不能超过 {{mb}} MB。",
