@@ -74,9 +74,10 @@ jobs:
   dsh-image:
     name: Build and push DSH runtime image
     runs-on: ubuntu-latest
-    # node_modules + the Office skills make this a slow build, and the ~2 GB
-    # push to Harbor can take a while on a busy runner.
-    timeout-minutes: 120
+    # A normal build and push finishes in ~5 minutes. BuildKit has no per-request
+    # deadline, so a stalled upload to Harbor otherwise hangs until the job
+    # timeout: cap it at 30 minutes and re-run instead of burning the runner.
+    timeout-minutes: 30
     env:
       IMAGE: harbor.isuanova.com/suanova/medrouter-dsh
       HAS_REGISTRY_CREDS: ${{ secrets.CI_BOT_PASSWORD != '' && vars.CI_BOT_NAME != '' }}
