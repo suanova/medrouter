@@ -45,7 +45,7 @@ interface ChatComposerProps {
   onCancel: () => void
 }
 
-const PRESETS = ['standard', 'ptc', 'chat'] as const
+const PRESETS = ['standard', 'ptc'] as const
 
 /**
  * Floating composer modelled on the dsh Web UI: one rounded card with the

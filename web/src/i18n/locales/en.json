@@ -1033,8 +1033,7 @@
     "preset": "Preset",
     "presets": {
       "standard": "Standard tools",
-      "ptc": "Plan, then code",
-      "chat": "Plain Q&A"
+      "ptc": "Plan, then code"
     },
     "tooManyFiles_one": "You can attach at most {{count}} file.",
     "tooManyFiles_other": "You can attach at most {{count}} files.",
