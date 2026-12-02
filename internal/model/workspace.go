@@ -17,26 +17,30 @@ const (
 	WorkspaceReady   = "ready"
 )
 
-// Workspace is one launched environment derived from a favorite. Each user may
-// hold at most one workspace per kind (notebook, inference, finetune); the
-// unique index on (owner_id, kind) is created in InitDB because it cannot be
-// added to an existing database that still holds duplicate rows.
+// Workspace is one launched environment derived from a favorite. Regular users
+// may hold at most one workspace per kind (notebook, inference, finetune);
+// workspaces started by administrators set AdminExempt=true so the partial
+// unique index on (owner_id, kind) does not apply to them.
 type Workspace struct {
-	ID           int64     `gorm:"primaryKey" json:"id"`
-	OwnerID      int64     `gorm:"not null" json:"-"`
-	Kind         string    `gorm:"size:16;not null" json:"kind"`
-	SourceKind   string    `gorm:"size:16;not null" json:"source_kind"`
-	SourceName   string    `gorm:"size:128;not null" json:"source_name"`
-	Name         string    `gorm:"size:128;not null" json:"name"`
-	Namespace    string    `gorm:"size:128;not null" json:"namespace"`
-	Phase        string    `gorm:"size:16;not null" json:"phase"`
-	Reason       string    `gorm:"size:255" json:"reason,omitempty"`
-	Endpoint     string    `gorm:"size:512" json:"endpoint,omitempty"`
-	Matched      string    `gorm:"size:1024" json:"matched"`
-	ModelVersion string    `gorm:"size:128" json:"model_version,omitempty"` // JSON: resources the backend chose
-	Spec         string    `gorm:"size:8192" json:"-"`                      // JSON: the CR spec that was requested
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID           int64  `gorm:"primaryKey" json:"id"`
+	OwnerID      int64  `gorm:"not null" json:"-"`
+	Kind         string `gorm:"size:16;not null" json:"kind"`
+	SourceKind   string `gorm:"size:16;not null" json:"source_kind"`
+	SourceName   string `gorm:"size:128;not null" json:"source_name"`
+	Name         string `gorm:"size:128;not null" json:"name"`
+	Namespace    string `gorm:"size:128;not null" json:"namespace"`
+	Phase        string `gorm:"size:16;not null" json:"phase"`
+	Reason       string `gorm:"size:255" json:"reason,omitempty"`
+	Endpoint     string `gorm:"size:512" json:"endpoint,omitempty"`
+	Matched      string `gorm:"size:1024" json:"matched"`
+	ModelVersion string `gorm:"size:128" json:"model_version,omitempty"` // JSON: resources the backend chose
+	Spec         string `gorm:"size:8192" json:"-"`                      // JSON: the CR spec that was requested
+	// AdminExempt marks a row outside the one-per-kind rule. It is set for
+	// workspaces started by administrators; the partial unique index only
+	// covers rows where it is false.
+	AdminExempt bool      `gorm:"not null;default:false" json:"-"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 func (Workspace) TableName() string { return "workspaces" }
