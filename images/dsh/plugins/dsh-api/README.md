@@ -34,6 +34,14 @@ DeepSeek Harness 的对外 HTTP API 插件，MedRouter 的「对话」页通过�
 - 会话文件本身按 cwd 分目录存放（`sessions/--<cwd 转义>--/<sessionId>/`），
   因此用户目录一分开，session 也随之分开。
 
+## 重启/换 Pod 后的会话恢复
+
+`state.bySession` 只在进程内存里。续会话带来一个本进程不认识的 `sessionId` 时，
+dsh-api 会先按 id 到持久化日志里查会话：如果会话存在且 `cwd` 属于调用者的
+workspace，就用 `agents.resume({ resumeSessionId })` 恢复并继续；只有日志不存在
+或不属于该用户时才返回 `unknown_session`。因此 dsh Pod 重启、缩容或多副本换 Pod
+后，空闲会话的下一条消息可以无感续上。
+
 注意：这是目录与归属层面的隔离，不是保密沙箱。agent 仍有 shell，可读取
 工作目录以外的文件；真正的读写边界由 dsh 的 sandbox 策略提供。生产部署应设置
 非空 `DSH_API_KEY` 且不要把 3080 直接暴露给不可信客户端——所有者身份是网关

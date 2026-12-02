@@ -29,7 +29,7 @@ dsh-api 不信任调用方声明的用户，只认网关注入的身份头，并
 | 面 | 行为 |
 |---|---|
 | 工作目录 | 新任务 `cwd = <workspace>/<userId>`；显式 `cwd` 必须在该目录内 |
-| 续会话 | 首轮 cwd 固定；跨用户或未知 `sessionId` 返回 `unknown_session` |
+| 续会话 | 首轮 cwd 固定；dsh-api 先按 id 从持久化日志恢复，跨用户或日志不存在才返回 `unknown_session` |
 | 任务查询 / 取消 | 任务 owner 不匹配（含无身份调用）一律 404 |
 | 产物下载 | 同上，且文件必须仍在该任务 cwd 内 |
 | 任务列表 | 先按 owner 过滤，再取最近 50 条 |
@@ -53,9 +53,11 @@ dsh-api 的任务表和运行中的 agent 句柄在进程内存里。为了扩�
 2. MedRouter 解析它的 Pod IP，用 `fnv32(userId) % len(pods)` 选一个 Pod；提交、
    轮询、取消、下载因此固定到同一副本。
 3. Pod 集合变化（扩缩容、重启）会改变哈希环：在途任务失败（内存记录消失）。
-   dsh-api 也只在进程内记录 `sessionId → task`，所以换 Pod 后旧 `sessionId` 会
-   返回 `unknown_session`；MedRouter 把它转成 `SESSION_EXPIRED`，页面清掉该会话
-   并在下一条消息时自动开新会话。工作区文件仍在共享卷上。
+   dsh-api 也只在进程内记录 `sessionId → task`；换 Pod 后旧 `sessionId` 会先按
+   持久化日志恢复（会话 cwd 属于该用户即可续上）。只有日志不存在或不属于该用户
+   才返回 `unknown_session`；MedRouter 把它转成 `SESSION_EXPIRED`，前端静默新建
+   会话并携带最近对话摘要重发，不再向用户显示“session no longer available”。
+   工作区文件仍在共享卷上。
 
 因此多副本与附件上传都要求 `ReadWriteMany` 数据卷；Chart 在渲染阶段拒绝
 `ReadWriteOnce` 的多副本或带上传的配置。

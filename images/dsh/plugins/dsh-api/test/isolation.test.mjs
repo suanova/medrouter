@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ensureDirectory, ownerFrom, resolveWorkspace } from '../lib/core.js'
+import { ensureDirectory, ownerFrom, persistedSessionMeta, resolveWorkspace } from '../lib/core.js'
 
 test('ownerFrom reads the header, the body, or both', () => {
   assert.deepEqual(ownerFrom({ headers: { 'x-dsh-user-id': '42' } }), { owner: '42' })
@@ -134,4 +134,48 @@ test('ensureDirectory reports failure instead of throwing', async () => {
   }
   assert.equal(await ensureDirectory(denied, '/data/workspace/7', 'task-1'), false)
   assert.equal(await ensureDirectory(undefined, '/data/workspace/7', 'task-1'), false)
+})
+
+test('persistedSessionMeta resumes an owned session and checks ownership', async () => {
+  const handle = (cwd, preset) => ({
+    agent: { session: { header: { cwd, ...(preset ? { agentPreset: preset } : {}) } } },
+    dispose: async () => {},
+  })
+  const ctx = {
+    get(name) {
+      if (name !== 'agents') return undefined
+      return {
+        resume: async ({ resumeSessionId }) => {
+          if (resumeSessionId !== 'sess-1') throw new Error('missing session')
+          return handle('/data/workspace/7/sub', 'chat')
+        },
+      }
+    },
+  }
+  const cfg = { defaultCwd: '/data/workspace' }
+  assert.deepEqual(await persistedSessionMeta(ctx, cfg, 'sess-1', '7'), {
+    cwd: '/data/workspace/7/sub',
+    preset: 'chat',
+  })
+  assert.equal(await persistedSessionMeta(ctx, cfg, 'sess-1', '8'), null)
+  assert.equal(await persistedSessionMeta(ctx, cfg, 'sess-1', undefined), null)
+  assert.equal(await persistedSessionMeta(ctx, cfg, 'missing', '7'), null)
+  assert.equal(await persistedSessionMeta({ get: () => undefined }, cfg, 'sess-1', '7'), null)
+})
+
+test('persistedSessionMeta accepts only root cwd for legacy ownerless sessions', async () => {
+  const ctx = {
+    get: () => ({
+      resume: async () => ({
+        agent: { session: { header: { cwd: '/data/workspace' } } },
+        dispose: async () => {},
+      }),
+    }),
+  }
+  const cfg = { defaultCwd: '/data/workspace/' }
+  assert.deepEqual(await persistedSessionMeta(ctx, cfg, 'sess-2', undefined), {
+    cwd: '/data/workspace',
+    preset: '',
+  })
+  assert.equal(await persistedSessionMeta(ctx, cfg, 'sess-2', '7'), null)
 })
