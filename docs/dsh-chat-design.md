@@ -62,19 +62,26 @@ dsh-api 的任务表和运行中的 agent 句柄在进程内存里。为了扩�
 
 ## 模型与预设
 
-- DSH 只服务用户在 Studio 部署的推理服务，不使用固定上游。dsh 容器启动时向
-  MedRouter 的 `/api/chat/runtime/models` 拉取全部 `running` 服务，为每个服务写一条
-  pi-ai `openai-completions` 路由；请求体里的 `model` 就是服务名，私有 AI 网关的
-  ext_proc 据此设置 `x-ai-eg-model` 并选中后端，客户端不需要自己加头。
-- 对话页只列出调用者自己的 running 服务；提交时后端再次校验归属与状态，然后
-  发送 `model=<服务名>`、`provider=mr-<服务名>`。其他用户、未运行或不存在的服务
-  返回 `MODEL_NOT_AVAILABLE`。
-- 推理服务集合变化时，MedRouter reconciler 计算哈希并 patch dsh Deployment 的
-  pod-template annotation，触发滚动重启；重启期间在途任务失败。没有 running
-  服务时页面提示去 Studio 部署。
-- 模型必须经 AI 网关提供 OpenAI 兼容的 `chat/completions` 且支持 tool calling
-  （vLLM/SGLang 需要在 runtime profile 中启用 tool parser），否则 agent 无法执行
-  工具、生成交付物。
+- DSH 默认只服务用户在 Studio 部署的推理服务。dsh 容器启动时向 MedRouter 的
+  `/api/chat/runtime/models` 拉取全部 `running` 服务，为每个服务写一条 pi-ai
+  `openai-completions` 路由；请求体里的 `model` 就是服务名，私有 AI 网关的 ext_proc
+  据此设置 `x-ai-eg-model` 并选中后端，客户端不需要自己加头。
+- 平台还可以通过 Secret 配置**外部 OpenAI 兼容模型**（各自的 `baseURL` / `apiKey` /
+  `model`）。MedRouter 读取挂载的 JSON，把这些条目一并放进同一个模型目录接口；dsh
+  为每个条目生成独立路由（provider = `mr-ext-<id>`，`baseURL` 和密钥来自条目本身）。
+  外部模型对所有用户可见，排在对话页模型下拉的最前面；提交时 MedRouter 发送
+  `model=<上游模型 id>`、`provider=mr-ext-<id>`。密钥经集群内接口传给 dsh 并以环境
+  变量注入，不写数据卷、不下发浏览器。
+- 对话页只列出调用者自己的 running 服务和平台级外部模型；提交时后端再次校验外部
+  目录或服务归属与状态。其他用户、未运行或不存在的服务返回 `MODEL_NOT_AVAILABLE`。
+  外部模型 id 与服务同名时外部条目优先（provider 前缀不同，路由不会冲突）。
+- 推理服务集合或外部模型配置变化时，MedRouter reconciler 计算哈希（外部条目包含
+  `baseURL` / `apiKey`，因此轮换密钥也会触发）并 patch dsh Deployment 的
+  pod-template annotation，触发滚动重启；重启期间在途任务失败。没有任何可用模型时
+  页面提示去 Studio 部署。
+- 模型必须经 AI 网关或外部端点提供 OpenAI 兼容的 `chat/completions` 且支持 tool
+  calling（vLLM/SGLang 需要在 runtime profile 中启用 tool parser），否则 agent 无法
+  执行工具、生成交付物。
 - 同一会话可以换模型，dsh 会在上下文里插入一条模型切换提示。
 - 预设（`standard` / `ptc` / `chat`）决定工具集，会话开始后不能更换；页面在第一轮之后
   锁定下拉。`chat` 是给指令跟随弱的小模型用的轻量预设（只挂一句 persona，无工具、

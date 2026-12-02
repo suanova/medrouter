@@ -82,11 +82,21 @@ func agentModelDisplay(row model.Workspace) string {
 
 // AgentModelCatalogHash identifies one set of model routes. The dsh Deployment
 // carries it as a pod-template annotation; a change there rolls the runtime so
-// its startup catalog includes the new set.
-func AgentModelCatalogHash(models []AgentModel) string {
+// its startup catalog includes the new set. External entries are hashed in
+// full (including the key) so rotating a key or changing a baseURL also rolls
+// the runtime.
+func AgentModelCatalogHash(models []AgentModel, external []ExternalAgentModel) string {
 	hasher := sha256.New()
 	for _, agentModel := range models {
 		_, _ = hasher.Write([]byte(agentModel.ID))
+		_, _ = hasher.Write([]byte{'\n'})
+	}
+	for _, entry := range external {
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			continue
+		}
+		_, _ = hasher.Write(raw)
 		_, _ = hasher.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(hasher.Sum(nil)[:8])
@@ -124,7 +134,26 @@ func (s *WorkspaceService) syncAgentCatalog(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	hash := AgentModelCatalogHash(models)
+	var external []ExternalAgentModel
+	if s.cfg != nil && s.cfg.DshExternalModelsFile != "" {
+		external, err = LoadExternalAgentModels(s.cfg.DshExternalModelsFile)
+		if err != nil {
+			// Keep the last applied catalog: rolling to a half-read Secret
+			// would drop every external route. Warn once, not every reconcile.
+			s.catalogMu.Lock()
+			warned := s.externalWarned
+			s.externalWarned = true
+			s.catalogMu.Unlock()
+			if !warned {
+				log.Printf("dsh catalog: external models: %v", err)
+			}
+			return
+		}
+		s.catalogMu.Lock()
+		s.externalWarned = false
+		s.catalogMu.Unlock()
+	}
+	hash := AgentModelCatalogHash(models, external)
 
 	s.catalogMu.Lock()
 	unchanged := hash == s.catalogHash

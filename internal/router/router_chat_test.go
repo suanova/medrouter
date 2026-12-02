@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -84,6 +85,13 @@ func (f *dshFake) snapshot() (user, prompt, session, preset, model, provider str
 
 func newChatTestApp(t *testing.T, fake *dshFake) *testApp {
 	t.Helper()
+	return newChatTestAppWith(t, fake, nil)
+}
+
+// newChatTestAppWith lets a test add DSH settings on top of the standard chat
+// configuration (for example an external model catalog file).
+func newChatTestAppWith(t *testing.T, fake *dshFake, mutate func(*config.Config)) *testApp {
+	t.Helper()
 	server := httptest.NewServer(fake.handler())
 	t.Cleanup(server.Close)
 	return newTestApp(t, func(cfg *config.Config) {
@@ -97,6 +105,9 @@ func newChatTestApp(t *testing.T, fake *dshFake) *testApp {
 		cfg.DshUploadMount = "/data/uploads"
 		cfg.DshUploadMaxBytes = 1 << 20
 		cfg.DshUploadMaxFiles = 5
+		if mutate != nil {
+			mutate(cfg)
+		}
 	})
 }
 
@@ -401,6 +412,111 @@ func TestChatUploadRejectsWrongContentType(t *testing.T) {
 	}
 	resp, env := app.request(http.MethodPost, "/api/chat/uploads", map[string]any{"file": "x"})
 	app.mustCode(resp, env, http.StatusUnsupportedMediaType, "INVALID_REQUEST", "JSON body on the upload route")
+}
+
+func TestChatExternalModels(t *testing.T) {
+	fake := &dshFake{}
+	var modelsPath string
+	app := newChatTestAppWith(t, fake, func(cfg *config.Config) {
+		cfg.DshExternalProviderPrefix = "mr-ext-"
+		cfg.DshExternalModelsFile = filepath.Join(t.TempDir(), "models.json")
+		modelsPath = cfg.DshExternalModelsFile
+	})
+	body := `{"models":[{"id":"deepseek-chat","name":"DeepSeek Chat","model":"deepseek-chat-v3",
+		"baseURL":"https://api.deepseek.com/v1","apiKey":"sk-ext","contextWindow":65536,"maxTokens":4096}]}`
+	if err := os.WriteFile(modelsPath, []byte(body), 0o600); err != nil {
+		t.Fatalf("write external models: %v", err)
+	}
+
+	app.registerOrFail("alice", "alice@example.com", "Password1abc")
+	if _, env := app.login("alice", "Password1abc"); !env.Success {
+		t.Fatalf("login alice: %+v", env)
+	}
+	_, selfEnv := app.self()
+	const serviceName = "alice-u1-svc"
+	seedInference(t, decodeUser(t, selfEnv).ID, serviceName, "alice-model", model.WorkspaceRunning)
+
+	// The picker lists configured external models first, then the caller's own
+	// running deployments, and defaults to the external one.
+	_, statusEnv := app.request(http.MethodGet, "/api/chat/status", nil)
+	app.mustSuccess(statusEnv, "status")
+	var status struct {
+		Models []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"models"`
+		DefaultModel string `json:"default_model"`
+	}
+	if err := json.Unmarshal(statusEnv.Data, &status); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if len(status.Models) != 2 {
+		t.Fatalf("status models = %+v", status.Models)
+	}
+	if status.Models[0].ID != "deepseek-chat" || status.Models[0].Name != "DeepSeek Chat" {
+		t.Fatalf("external model must come first: %+v", status.Models)
+	}
+	if status.Models[1].ID != serviceName {
+		t.Fatalf("workspace model missing: %+v", status.Models)
+	}
+	if status.DefaultModel != "deepseek-chat" {
+		t.Fatalf("default model = %q", status.DefaultModel)
+	}
+	// A browser must never receive the external API key.
+	if strings.Contains(string(statusEnv.Data), "sk-ext") {
+		t.Fatal("status leaked the external API key")
+	}
+
+	// Submitting the external selection sends its provider and upstream model
+	// id, not the deployed-service form.
+	_, submitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt": "hello",
+		"model":  "deepseek-chat",
+	})
+	app.mustSuccess(submitEnv, "external submit")
+	_, _, _, _, modelName, provider, _ := fake.snapshot()
+	if modelName != "deepseek-chat-v3" || provider != "mr-ext-deepseek-chat" {
+		t.Fatalf("external submit forwarded model/provider = %q/%q", modelName, provider)
+	}
+
+	// The runtime catalog carries the endpoint and key for the dsh container.
+	_, catalogEnv := app.request(http.MethodGet, "/api/chat/runtime/models", nil, func(req *http.Request) {
+		req.Header.Set("Authorization", "Bearer secret")
+	})
+	app.mustSuccess(catalogEnv, "catalog")
+	var catalog struct {
+		Models []struct {
+			ID            string `json:"id"`
+			Provider      string `json:"provider"`
+			Model         string `json:"model"`
+			BaseURL       string `json:"baseURL"`
+			APIKey        string `json:"apiKey"`
+			ContextWindow int    `json:"contextWindow"`
+			MaxTokens     int    `json:"maxTokens"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(catalogEnv.Data, &catalog); err != nil {
+		t.Fatalf("decode catalog: %v", err)
+	}
+	if len(catalog.Models) != 2 {
+		t.Fatalf("catalog = %+v", catalog.Models)
+	}
+	external := catalog.Models[0]
+	if external.ID != "deepseek-chat" || external.Provider != "mr-ext-deepseek-chat" ||
+		external.Model != "deepseek-chat-v3" || external.BaseURL != "https://api.deepseek.com/v1" ||
+		external.APIKey != "sk-ext" || external.ContextWindow != 65536 || external.MaxTokens != 4096 {
+		t.Fatalf("external catalog entry = %+v", external)
+	}
+	if catalog.Models[1].ID != serviceName || catalog.Models[1].BaseURL != "" {
+		t.Fatalf("workspace catalog entry = %+v", catalog.Models[1])
+	}
+
+	// Unknown ids are still rejected before they reach dsh.
+	resp, rejected := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt": "hello",
+		"model":  "not-a-model",
+	})
+	app.mustCode(resp, rejected, http.StatusOK, "MODEL_NOT_AVAILABLE", "unknown model")
 }
 
 func jsonNumber(id int64) string {

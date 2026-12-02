@@ -13,7 +13,7 @@ MedRouter 是一个面向 AI 模型的托管与分享平台（目标类似 Huggi
 - 数据集库列表 `/datasets` 与详情 `/datasets/$name`：读取 CubeStack `Dataset`，按语义名合并版本，展示格式、体积、记录数、版本与访问/去标识化/伦理等边界信息；与模型库独立降级
 - 数据集 / 模型文件浏览（配置 S3 后启用）：在详情页「文件」tab 读取 `Dataset.spec.storage.s3.uri` 或 `ModelVersion.spec.storage.s3.uri`，按目录分页浏览；浏览公开，下载需登录并由后端签发短期预签名 URL
 - 工作室 `/studio`：模型与数据集目录的入口页，展示两个目录的最近更新与接入状态；每个用户每类（推理服务 / 开发环境 / 微调）最多一个工作区，换目标需先删除现有的
-- 对话 `/chat`：接入集群里的 DeepSeek Harness（dsh）智能体，**只运行用户自己部署的推理服务**（模型下拉来自 Studio 部署且运行中的服务）；支持多轮会话、模型切换、预设、附件上传与产物下载；镜像内置演示文稿/医学写作/临床试验技能；对话历史存在浏览器，工作区、会话归属与产物按用户隔离
+- 对话 `/chat`：接入集群里的 DeepSeek Harness（dsh）智能体，模型下拉包含用户自己部署且运行中的推理服务，以及平台通过 Secret 配置的外部 OpenAI 兼容模型；支持多轮会话、模型切换、预设、附件上传与产物下载；镜像内置演示文稿/医学写作/临床试验技能；对话历史存在浏览器，工作区、会话归属与产物按用户隔离
 - 首页内容暂留空，仅保留站点导航
 - 生产模式由 Go 二进制内嵌前端静态资源，并支持部署在子路径（`BASE_PATH`）
 
@@ -218,6 +218,8 @@ CI 工作流 [`.github/workflows/kind-postgres.yaml`](.github/workflows/kind-pos
 | `DSH_DEFAULT_PRESET` | `chat` | 未指定预设时的默认值（`chat` 为轻量问答；tool-calling 模型用 `standard`） |
 | `DSH_MAX_PROMPT_CHARS` | `100000` | 单条消息字符上限 |
 | `DSH_PROVIDER_PREFIX` | `mr-` | dsh 为每个推理服务生成的 pi-ai provider 前缀 |
+| `DSH_EXTERNAL_MODELS_FILE` | 空 | 外部模型 JSON 目录路径（从 Secret 挂载），空 = 不启用 |
+| `DSH_EXTERNAL_PROVIDER_PREFIX` | `mr-ext-` | 外部模型的 pi-ai provider 前缀 |
 | `DSH_DEPLOYMENT_NAME` / `DSH_DEPLOYMENT_NAMESPACE` | 空 | 推理服务集合变化时由 MedRouter 滚动重启的 dsh Deployment |
 | `DSH_UPLOAD_ROOT` / `DSH_UPLOAD_MOUNT` | 空 | 与 dsh 共享的上传卷：网关侧路径 / 容器内路径，必须同时设置 |
 | `DSH_UPLOAD_MAX_BYTES` / `DSH_UPLOAD_MAX_FILES` | `25 MiB` / `10` | 单文件大小与每轮附件数上限 |

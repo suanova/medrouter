@@ -41,23 +41,29 @@ if [ -z "${DSH_BIND_HOST:-}" ]; then
 fi
 printf '%s\n' "$DSH_BIND_HOST" > /tmp/dsh-bind-host
 
-# 模型目录：DSH 只服务用户自己部署的推理服务。MedRouter 提供运行中的服务列表，
-# 这里为每个服务生成一条 pi-ai 的 openai-completions 路由；请求体里的 model 就是
-# 服务名，私有 AI 网关据此选中后端模型（客户端不需要自己加路由头）。文件随容器
-# 启动生成；服务集合变化时 MedRouter 会给 Deployment 打 annotation 触发滚动重启，
-# 从而重新拉取。
+# 模型目录：DSH 服务两类模型。
+#   1. 用户在 Studio 部署的推理服务（MedRouter 返回 id/name），统一走平台私有
+#      AI 网关；请求体里的 model 就是服务名，网关据此选中后端。
+#   2. 平台通过 Secret 配置的外部 OpenAI 兼容模型（返回 baseURL/model/apiKey），
+#      各自使用自己的端点和密钥，provider id 由 MedRouter 显式给出。
+# 文件随容器启动生成；模型集合或外部配置变化时 MedRouter 会给 Deployment 打
+# annotation 触发滚动重启，从而重新拉取。
 MODELS_FILE="$DSH_HOME/runtime-models.yml"
+EXTERNAL_ENV_FILE="/tmp/dsh-external-env"
+rm -f "$EXTERNAL_ENV_FILE"
 export DSH_LLM_BASE_URL="${DSH_LLM_BASE_URL:-http://cubestack-ai-private.envoy-gateway-system.svc.cluster.local/v1}"
 export DSH_LLM_CONTEXT_WINDOW="${DSH_LLM_CONTEXT_WINDOW:-32768}"
 export DSH_LLM_MAX_TOKENS="${DSH_LLM_MAX_TOKENS:-8192}"
-python3 - "$MODELS_FILE" <<'PY'
+python3 - "$MODELS_FILE" "$EXTERNAL_ENV_FILE" <<'PY'
 import json
 import os
+import shlex
 import sys
 import time
 import urllib.request
 
 path = sys.argv[1]
+env_path = sys.argv[2]
 url = os.environ.get("MEDROUTER_MODELS_URL", "")
 key = os.environ.get("DSH_API_KEY", "")
 base_url = os.environ.get("DSH_LLM_BASE_URL", "")
@@ -89,32 +95,59 @@ if url:
 
 quote = json.dumps
 lines = [
-    "# Generated at container start from MedRouter's running inference services.",
+    "# Generated at container start from MedRouter's running inference services",
+    "# and the platform's configured external models.",
     "- insert:",
     "    - id: llm-pi-ai",
     "      name: '@deepseek-ai/dsh-llm-pi-ai'",
     "      config:",
 ]
 routes = []
-for entry in models:
+# External API keys are exported as environment variables by the caller of this
+# script instead of being written into the YAML, so they stay out of the volume.
+exports = []
+for index, entry in enumerate(models):
     name = str(entry.get("id") or "").strip()
     if not name:
         continue
     display = str(entry.get("name") or name).strip() or name
-    provider = prefix + name
+    model_id = str(entry.get("model") or name).strip() or name
+    provider = str(entry.get("provider") or "").strip() or (prefix + name)
+    is_external = bool(entry.get("provider") or entry.get("baseURL"))
+    endpoint = str(entry.get("baseURL") or "").strip() or base_url
+    try:
+        ctx = int(entry.get("contextWindow") or context_window)
+        out = int(entry.get("maxTokens") or max_tokens)
+    except (TypeError, ValueError):
+        ctx, out = context_window, max_tokens
+
+    api_key = entry.get("apiKey")
+    if isinstance(api_key, str) and api_key.strip():
+        key_env = f"DSH_EXTERNAL_API_KEY_{index}"
+        exports.append(f"export {key_env}={shlex.quote(api_key)}")
+    elif is_external:
+        # Never send the shared gateway key to a third-party endpoint; a model
+        # that needs auth must configure its own key.
+        key_env = ""
+    else:
+        key_env = "DSH_API_KEY"
+
     routes += [
         f"          {quote(provider)}:",
         f"            displayName: {quote(display)}",
         "            api: openai-completions",
-        f"            baseURL: {quote(base_url)}",
-        "            apiKeyEnv: DSH_API_KEY",
-        f"            defaultContextWindow: {context_window}",
-        f"            defaultMaxTokens: {max_tokens}",
+        f"            baseURL: {quote(endpoint)}",
+    ]
+    if key_env:
+        routes.append(f"            apiKeyEnv: {key_env}")
+    routes += [
+        f"            defaultContextWindow: {ctx}",
+        f"            defaultMaxTokens: {out}",
         "            models:",
-        f"              - id: {quote(name)}",
+        f"              - id: {quote(model_id)}",
         f"                name: {quote(display)}",
-        f"                contextWindow: {context_window}",
-        f"                maxTokens: {max_tokens}",
+        f"                contextWindow: {ctx}",
+        f"                maxTokens: {out}",
     ]
 if routes:
     lines.append("        providers:")
@@ -124,8 +157,22 @@ else:
 
 with open(path, "w", encoding="utf-8") as handle:
     handle.write("\n".join(lines) + "\n")
+if exports:
+    fd = os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(exports) + "\n")
 print(f"dsh: wrote {len(models)} model route(s) to {path}", file=sys.stderr)
 PY
+
+# 外部模型的密钥由上面的 Python 以 export 语句写入临时文件，在这里导入当前
+# shell；exec 之后 dsh 与 pi-ai 都能读到。文件只存在到启动完成。
+if [ -s "$EXTERNAL_ENV_FILE" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$EXTERNAL_ENV_FILE"
+    set +a
+    rm -f "$EXTERNAL_ENV_FILE"
+fi
 
 # 启动器自己的选项（--patch）必须排在应用参数之前：解析器遇到第一个不认识的
 # 参数后，其余全部原样交给 web 应用（--no-open 等）。第二个 patch 是刚生成的

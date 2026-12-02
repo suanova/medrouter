@@ -87,6 +87,11 @@ data:
   DSH_REQUEST_TIMEOUT_SECONDS: {{ .Values.dsh.requestTimeoutSeconds | quote }}
   DSH_MAX_PROMPT_CHARS: {{ .Values.dsh.maxPromptChars | quote }}
   DSH_PROVIDER_PREFIX: {{ .Values.dsh.providerPrefix | quote }}
+  {{- if .Values.dsh.externalModels.existingSecret }}
+  # External model catalog, mounted from the same Secret in the Deployment.
+  DSH_EXTERNAL_MODELS_FILE: {{ printf "/etc/medrouter/dsh-external-models/%s" .Values.dsh.externalModels.key | quote }}
+  DSH_EXTERNAL_PROVIDER_PREFIX: {{ .Values.dsh.externalModels.providerPrefix | quote }}
+  {{- end }}
   {{- if .Values.dsh.uploads.enabled }}
   DSH_UPLOAD_ROOT: "/data/dsh"
   DSH_UPLOAD_MOUNT: {{ .Values.dsh.uploads.mount | quote }}

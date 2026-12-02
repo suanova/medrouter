@@ -177,6 +177,13 @@ type Config struct {
 	// DshProviderPrefix is the pi-ai provider id prefix the dsh runtime uses
 	// for each deployed inference service (provider = prefix + workspace name).
 	DshProviderPrefix string
+	// DshExternalModelsFile is a JSON document (mounted from a Secret) listing
+	// OpenAI-compatible models outside the platform's own deployments. Empty
+	// disables external models.
+	DshExternalModelsFile string
+	// DshExternalProviderPrefix namespaces those routes so an external id can
+	// never collide with a deployed service name.
+	DshExternalProviderPrefix string
 	// DshDeploymentName/Namespace identify the dsh Deployment MedRouter rolls
 	// when the set of running inference services changes, so the runtime
 	// regenerates its model catalog. Empty disables the sync.
@@ -337,6 +344,9 @@ func Load() (*Config, error) {
 		DshMaxPromptChars: intEnv("DSH_MAX_PROMPT_CHARS", 100000),
 		DshProviderPrefix: getenv("DSH_PROVIDER_PREFIX", "mr-"),
 
+		DshExternalModelsFile:     strings.TrimSpace(os.Getenv("DSH_EXTERNAL_MODELS_FILE")),
+		DshExternalProviderPrefix: getenv("DSH_EXTERNAL_PROVIDER_PREFIX", "mr-ext-"),
+
 		DshDeploymentName:      strings.TrimSpace(os.Getenv("DSH_DEPLOYMENT_NAME")),
 		DshDeploymentNamespace: strings.TrimSpace(os.Getenv("DSH_DEPLOYMENT_NAMESPACE")),
 
@@ -391,6 +401,14 @@ func Load() (*Config, error) {
 	}
 	if cfg.DshEnabled && cfg.DshDefaultPreset == "" {
 		cfg.DshDefaultPreset = "chat"
+	}
+	// The external model catalog is mounted from a Secret at a fixed path; a
+	// relative one would resolve against the working directory instead.
+	if cfg.DshExternalModelsFile != "" && !filepath.IsAbs(cfg.DshExternalModelsFile) {
+		return nil, fmt.Errorf("DSH_EXTERNAL_MODELS_FILE must be an absolute path")
+	}
+	if cfg.DshExternalProviderPrefix == "" {
+		cfg.DshExternalProviderPrefix = "mr-ext-"
 	}
 	// The catalog sync needs both identifiers; half a configuration would
 	// silently stop refreshing the runtime's model list.
