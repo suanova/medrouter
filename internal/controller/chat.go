@@ -181,11 +181,10 @@ func (cc *ChatController) Submit(c *gin.Context) {
 		Attachments: attachments,
 	})
 	if err != nil {
-		// A submit is the only place a 404 can mean the session is unknown: the
-		// task was created on a dsh pod that no longer holds it (scaled in,
-		// restarted, or more than one replica without matching routing). Tell
-		// the page so it can start a fresh session instead of retrying the
-		// same dead id forever.
+		// A submit is the only place a 404 can mean the session is unknown.
+		// dsh-api first tries to resume the persisted session; a 404 means the
+		// session log is missing or belongs to another user. Tell the page to
+		// start a fresh session instead of retrying the same dead id forever.
 		var dshErr *service.DshError
 		if req.SessionID != "" && errors.As(err, &dshErr) && dshErr.Status == http.StatusNotFound {
 			common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "SESSION_EXPIRED",

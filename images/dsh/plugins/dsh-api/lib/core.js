@@ -870,6 +870,49 @@ function taskSummary(task) {
 }
 
 /**
+ * A continuation normally finds its task in state.bySession. After a dsh
+ * restart (or a scale-in) that map is empty while the session log is still on
+ * the persistence volume. Probe the persisted session so the continuation can
+ * resume it instead of returning unknown_session.
+ *
+ * The probe resumes the agent, reads the session header, and disposes the
+ * handle; the real continuation resumes it again with the preset setup. That
+ * costs one extra log load only on the first message after a restart.
+ */
+async function persistedSessionMeta(ctx, cfg, sessionId, owner) {
+  const agents = ctx.get('agents')
+  if (!agents || typeof agents.resume !== 'function') return null
+  let handle
+  try {
+    handle = await agents.resume({ resumeSessionId: sessionId })
+  } catch {
+    return null
+  }
+  try {
+    const header = handle && handle.agent && handle.agent.session && handle.agent.session.header
+    const cwd = header && typeof header.cwd === 'string' ? header.cwd : ''
+    if (!cwd) return null
+    const root = String(cfg.defaultCwd || '').replace(/\/+$/, '')
+    if (!root) return null
+    if (owner) {
+      const owned = root + '/' + owner
+      if (cwd !== owned && !cwd.startsWith(owned + '/')) return null
+    } else if (cwd !== root) {
+      // Do not let an ownerless client resume a user-owned session.
+      return null
+    }
+    return {
+      cwd,
+      preset: header && typeof header.agentPreset === 'string' ? header.agentPreset : '',
+    }
+  } finally {
+    if (handle && typeof handle.dispose === 'function') {
+      try { await handle.dispose() } catch { /* agent already gone */ }
+    }
+  }
+}
+
+/**
  * Register the API routes and return the task store state.
  */
 function mountApi(ctx, cfg) {
@@ -925,7 +968,11 @@ function mountApi(ctx, cfg) {
       sessionId = body.sessionId
       knownTask = state.bySession.has(sessionId) ? state.tasks.get(state.bySession.get(sessionId)) : undefined
       if (!knownTask) {
-        return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
+        const persisted = await persistedSessionMeta(ctx, cfg, sessionId, owner)
+        if (!persisted) {
+          return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
+        }
+        knownTask = { owner, cwd: persisted.cwd, preset: persisted.preset, status: 'idle' }
       }
       // Same wording as an unknown session: a different owner must not learn
       // that this session exists.
@@ -945,7 +992,9 @@ function mountApi(ctx, cfg) {
 
     // Validate preset id up front so a typo fails at submit time.
     const agentPresets = ctx.get('agentPresets')
-    let preset = typeof body.preset === 'string' && body.preset !== '' ? body.preset : cfg.defaultPreset
+    let preset = typeof body.preset === 'string' && body.preset !== ''
+      ? body.preset
+      : (knownTask && knownTask.preset) || cfg.defaultPreset
     if (agentPresets && preset) {
       try {
         preset = (await agentPresets.resolve(preset)).id
@@ -1169,4 +1218,5 @@ export {
   ownerFrom,
   resolveWorkspace,
   ensureDirectory,
+  persistedSessionMeta,
 }
