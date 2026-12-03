@@ -641,6 +641,22 @@
   color: var(--ml-fg);
 }
 
+.ml-scope .ml-filter-more {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ml-muted);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ml-scope .ml-filter-more:hover {
+  color: var(--ml-fg);
+}
+
 .ml-scope .ml-filter-toggle,
 .ml-scope .ml-filter-drawer-head {
   display: none;

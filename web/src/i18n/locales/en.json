@@ -185,6 +185,8 @@
       "reset": "Reset all filters",
       "all": "All",
       "hint": "Select multiple",
+      "showMore": "Show {{count}} more",
+      "showLess": "Show less",
       "groups": {
         "department": "Department",
         "modality": "Modality",
