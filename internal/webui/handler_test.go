@@ -16,7 +16,7 @@ func testDist() fstest.MapFS {
 		},
 		"web/dist/static/js/index.abc123.js":   &fstest.MapFile{Data: []byte("console.log('ok')")},
 		"web/dist/static/css/index.abc123.css": &fstest.MapFile{Data: []byte("body{}")},
-		"web/dist/logo.svg":                    &fstest.MapFile{Data: []byte("<svg></svg>")},
+		"web/dist/favicon.png":                 &fstest.MapFile{Data: []byte("\x89PNG")},
 	}
 }
 
@@ -65,12 +65,12 @@ func TestServesSPAAndAssets(t *testing.T) {
 	}
 
 	// PUBLIC assets are served but revalidated.
-	rec = do(t, h, http.MethodGet, "/logo.svg")
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
-		t.Fatalf("logo = %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	rec = do(t, h, http.MethodGet, "/favicon.png")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("favicon = %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "no-cache" {
-		t.Fatalf("logo cache control = %q", cc)
+		t.Fatalf("favicon cache control = %q", cc)
 	}
 
 	// Missing assets are 404 rather than the SPA shell.
