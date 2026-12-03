@@ -602,14 +602,14 @@ export function DashboardPage() {
                   </dt>
                   <dd className='mt-1 truncate text-sm font-medium'>{user.username}</dd>
                 </div>
-                <div>
+                <div className='sm:col-span-2'>
                   <dt className='text-xs uppercase tracking-wide text-muted-foreground'>
                     {t('Email')}
                   </dt>
-                  <dd className='mt-1 flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium'>
-                    <span className='break-all'>{user.email || '—'}</span>
+                  <dd className='mt-1 flex min-w-0 flex-col items-start gap-1 text-sm font-medium'>
+                    <span className='max-w-full break-all'>{user.email || '—'}</span>
                     {user.email ? (
-                      <span className='shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground'>
+                      <span className='shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] font-normal text-muted-foreground'>
                         {user.email_verified ? t('Email verified') : t('Not verified')}
                       </span>
                     ) : null}
