@@ -1047,5 +1047,64 @@
     "promptTooLong": "Messages are limited to {{max}} characters.",
     "noModelsText": "No running inference service yet: deploy a model in Studio, then start a conversation on it.",
     "goStudio": "Open Studio"
+  },
+  "dashboard": {
+    "subtitle": "Your catalog, workbenches and conversations in one place.",
+    "actions": {
+      "chat": "Open chat",
+      "studio": "Go to Studio",
+      "models": "Browse models"
+    },
+    "stats": {
+      "models": "Models",
+      "datasets": "Datasets",
+      "favorites": "Starred",
+      "workbenches": "Workbenches",
+      "runningOf": "{{running}} running of {{total}}"
+    },
+    "start": {
+      "title": "Get started",
+      "email": "Verify your email",
+      "favorite": "Star a model or dataset",
+      "workspace": "Launch a workbench",
+      "chat": "Start a conversation",
+      "open": "Open",
+      "done": "You're all set."
+    },
+    "workspaces": {
+      "title": "Your workbenches",
+      "open": "Open Studio",
+      "empty": "No workbenches yet. Deploy a model or open a dataset in Studio.",
+      "meta": "{{kind}} · {{source}} · {{time}}"
+    },
+    "catalog": {
+      "title": "Catalog highlights",
+      "models": "Models",
+      "datasets": "Datasets",
+      "allModels": "View all models",
+      "allDatasets": "View all datasets",
+      "empty": "Catalog data is not available right now.",
+      "records_one": "{{value}} record",
+      "records_other": "{{value}} records"
+    },
+    "chat": {
+      "title": "Chat with your models",
+      "start": "Start a chat",
+      "available_one": "{{count}} model available",
+      "available_other": "{{count}} models available",
+      "empty": "Deploy a model in Studio to start a conversation.",
+      "disabled": "Chat is not enabled on this deployment.",
+      "deploy": "Deploy in Studio"
+    },
+    "favorites": {
+      "title": "Starred",
+      "browse": "Browse models",
+      "empty": "Star a model or dataset to keep it here.",
+      "model": "Model",
+      "dataset": "Dataset"
+    },
+    "account": {
+      "lastSignIn": "Last sign-in"
+    }
   }
 }
