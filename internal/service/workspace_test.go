@@ -834,6 +834,7 @@ func TestWorkspaceFineTuneRegistersModelVersion(t *testing.T) {
 		"medrouter.io/task":           "文本生成",
 		"medrouter.io/usage-boundary": "研究用途",
 		"medrouter.io/lora-adapter":   "must-not-win",
+		prewarmS3Annotation:           "s3://medrouter/models/biomistral-7b/bf16",
 	}
 	mvs := []kube.ModelVersion{base}
 	datasets := []kube.Dataset{dataset("medmcqa", "Parquet", TaskTextQA)}
@@ -881,6 +882,7 @@ func TestWorkspaceFineTuneRegistersModelVersion(t *testing.T) {
 		"medrouter.io/display-name":   "Bio-Mistral-7B",
 		"medrouter.io/task":           "文本生成",
 		"medrouter.io/usage-boundary": "研究用途",
+		prewarmS3Annotation:           "s3://medrouter/models/biomistral-7b/bf16",
 	} {
 		if annotations[key] != want {
 			t.Fatalf("annotation %s = %q, want %q (%+v)", key, annotations[key], want, annotations)
