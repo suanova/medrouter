@@ -75,9 +75,12 @@ export function ModelLibraryPage() {
   )
 
   const updateSearch = (patch: Partial<ModelSearch>) => {
+    // A search-param update is an in-place filter, not a page navigation;
+    // keep the catalog's scroll position while the user types or toggles facets.
     void navigate({
       search: (previous) => ({ ...previous, ...patch }),
       replace: true,
+      resetScroll: false,
     })
   }
 
