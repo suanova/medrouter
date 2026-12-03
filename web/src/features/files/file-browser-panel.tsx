@@ -46,11 +46,11 @@ interface FileBrowserPanelProps {
   fetchPreview: (params: FilePreviewParams) => Promise<FilePreview>
 }
 
-// Only S3-backed versions with a declared URI can be browsed online.
+// A version is browsable when an S3 URI is configured, either as its storage
+// strategy or through the medrouter.io/prewarm-s3-uri annotation on a
+// prewarmed HostPath version.
 function browsableVersions(versions: FileBrowserVersion[]): FileBrowserVersion[] {
-  return versions.filter(
-    (version) => version.storage.strategy.toUpperCase() === 'S3' && version.storage.uri_configured
-  )
+  return versions.filter((version) => version.storage.uri_configured)
 }
 
 // Text-like files never need a round trip to decide whether "Open" applies;

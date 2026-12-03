@@ -69,12 +69,14 @@ type ModelList struct {
 
 // StorageSummary deliberately omits host paths, S3 URIs and credential names.
 type StorageSummary struct {
-	Strategy              string `json:"strategy"`
-	StorageClass          string `json:"storage_class,omitempty"`
-	Capacity              string `json:"capacity,omitempty"`
-	PathConfigured        bool   `json:"path_configured"`
-	URIConfigured         bool   `json:"uri_configured"`
-	CredentialsConfigured bool   `json:"credentials_configured"`
+	Strategy       string `json:"strategy"`
+	StorageClass   string `json:"storage_class,omitempty"`
+	Capacity       string `json:"capacity,omitempty"`
+	PathConfigured bool   `json:"path_configured"`
+	// URIConfigured reports an S3 location, from storage.s3.uri or from the
+	// medrouter.io/prewarm-s3-uri annotation on a prewarmed HostPath version.
+	URIConfigured         bool `json:"uri_configured"`
+	CredentialsConfigured bool `json:"credentials_configured"`
 }
 
 type UsedByRef struct {

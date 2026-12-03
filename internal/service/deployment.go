@@ -269,6 +269,9 @@ var inheritedModelVersionAnnotations = []string{
 	"medrouter.io/license",
 	"medrouter.io/finetune",
 	"medrouter.io/finetune-tasks",
+	// The adapter lives inside the base model tree, so the derived version is
+	// browsable through the same prewarmed S3 copy as its base.
+	prewarmS3Annotation,
 }
 
 func inheritModelVersionAnnotations(dst, src map[string]string) {

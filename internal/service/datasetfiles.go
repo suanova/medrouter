@@ -162,6 +162,18 @@ type StorageResolver interface {
 	ResolveVersionStorage(ctx context.Context, name, versionRef string) (VersionStorage, bool, StorageStatus)
 }
 
+// storageUnavailable reports why a version cannot be browsed. An S3 URI is
+// enough: HostPath model versions carry one through the prewarm annotation.
+func storageUnavailable(version VersionStorage) string {
+	if version.S3URI != "" {
+		return ""
+	}
+	if version.Strategy != "S3" {
+		return FilesUnsupportedStorage
+	}
+	return FilesURIMissing
+}
+
 // FilesService resolves a version to its S3 location and serves one directory
 // level at a time. A nil store reports S3_DISABLED rather than failing the
 // request. It is shared by the dataset and model libraries.
@@ -350,8 +362,8 @@ func (s *FilesService) List(ctx context.Context, name, versionRef, rawPrefix, cu
 		Entries:     []FileEntry{},
 	}
 
-	if version.Strategy != "S3" {
-		return files.unavailable(FilesUnsupportedStorage, false), true
+	if reason := storageUnavailable(version); reason != "" {
+		return files.unavailable(reason, false), true
 	}
 	if s.store == nil {
 		return files.unavailable(FilesDisabled, false), true
@@ -405,8 +417,8 @@ func (s *FilesService) resolveFile(ctx context.Context, name, versionRef, rawPat
 		return objectLocation{}, "", "", false, false
 	}
 	loc = objectLocation{Version: version}
-	if version.Strategy != "S3" {
-		return loc, FilesUnsupportedStorage, "", false, true
+	if reason := storageUnavailable(version); reason != "" {
+		return loc, reason, "", false, true
 	}
 	if s.store == nil {
 		return loc, FilesDisabled, "", false, true
