@@ -17,7 +17,7 @@
 ## 2. 设计原则
 
 1. **按版本/ref 浏览**：文件属于某个 `ModelVersion`，不是整个模型；UI 先选版本（ref），再列目录。
-2. **只对能解析的存储提供列表**：`HostPath`/PVC 不通过 Web 后端直接读节点文件；首期只支持 `S3` 且有明确 `uri` 的 ref。
+2. **只对能解析的存储提供列表**：`HostPath`/PVC 不通过 Web 后端直接读节点文件；可浏览的来源是 `S3` 且有明确 `uri`，或 `HostPath` 且带 `medrouter.io/prewarm-s3-uri` 预热注解。
 3. **后端代理 S3，浏览器不接触凭据**：凭据只在服务端；列表返回相对路径；下载用短期 presigned URL（或同源流式代理，二选一）。
 4. **分层列目录，不一次性拉全量**：`delimiter="/"` + 分页；缓存 + singleflight；大目录可控。
 5. **诚实降级**：S3 未配置、URI 未声明、权限不足、超时都返回明确 reason，UI 给可操作提示，不显示空列表。
@@ -120,7 +120,8 @@ GET /api/models/:name/versions/:ref/files/download?path=config.json
 **URI 解析**：
 
 - 用 `spec.storage.s3.uri`（`s3://bucket/prefix`）。`prefix` 为空表示 bucket 根，存在越权/范围过大风险：要求至少一个非空 prefix，或在配置中显式允许根。
-- `uri` 缺失时（当前 model-collection 的 S3 示例就是靠 `modelPath` 覆盖）：该 ref 显示“文件位置未声明”，不猜。建议发布流水线给广场可见的 S3 版本补上 `s3.uri`，或新增注解 `medrouter.io/s3-uri` 作为覆盖（后端优先 CR，其次注解）。
+- `uri` 缺失时（当前 model-collection 的 S3 示例就是靠 `modelPath` 覆盖）：该 ref 显示“文件位置未声明”，不猜。建议发布流水线给广场可见的 S3 版本补上 `s3.uri`，或新增注解 `medrouter.io/s3-uri` 作为覆盖。
+- **HostPath + 预热**：`ModelVersion` 仍是 `strategy: HostPath` 时，用注解 `medrouter.io/prewarm-s3-uri` 指向预热器复制到节点的 S3 来源。模型详情按该注解浏览/下载；列表的 `storage` 仍如实返回 `HostPath`。注解与 `spec.storage.s3.uri` 同时存在时以注解法为准，因为它记录的是预热器实际落盘的那份副本。
 - 同一 model/version 的多个注册：按 ref 分别解析；UI 版本选择器标注存储形态（S3 / PVC）。
 
 ## 6. 缓存与性能
@@ -143,7 +144,7 @@ GET /api/models/:name/versions/:ref/files/download?path=config.json
 [文件] model.safetensors    4.8 GB   2026-11-01   下载
 ```
 
-- 版本下拉只列可浏览的 ref（S3 且有 uri）；其他版本标注“PVC/HostPath，暂不支持在线浏览”。
+- 版本下拉只列可浏览的 ref（S3 且有 `uri`，或 HostPath 且带 `medrouter.io/prewarm-s3-uri`）；其他版本标注“PVC/HostPath，暂不支持在线浏览”。
 - 目录行可点击进入；面包屑可回退；文件行有大小、修改时间、下载按钮。
 - 大列表分页/“加载更多”；当前目录内客户端过滤。
 - 状态：加载骨架、空目录、S3 不可用（含 reason + 重试）、未声明位置、无权限（申请访问 CTA）。

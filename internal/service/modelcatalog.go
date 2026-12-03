@@ -18,7 +18,16 @@ const (
 	negativeCatalogTTL    = 10 * time.Second
 	crdMissingCatalogTTL  = 60 * time.Second
 	minCatalogTTL         = time.Second
+
+	// prewarmS3Annotation records where the prewarmer copied this version's
+	// artifacts from. HostPath versions still serve from the node, but the
+	// annotation gives the portal an S3 location to browse and download.
+	prewarmS3Annotation = "medrouter.io/prewarm-s3-uri"
 )
+
+func prewarmS3URI(annotations map[string]string) string {
+	return strings.TrimSpace(annotations[prewarmS3Annotation])
+}
 
 // catalogSnapshot is an immutable view of one refresh attempt.
 type catalogSnapshot struct {
@@ -127,11 +136,19 @@ func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionR
 		}
 	}
 
+	// A prewarmed HostPath version points at S3 through the annotation. When
+	// both are present, the annotation wins: it is the copy the prewarmer
+	// actually populated, so it is the authoritative browsable location.
+	uri := s3URI(chosen.Spec.Storage.S3)
+	if prewarm := prewarmS3URI(chosen.Metadata.Annotations); prewarm != "" {
+		uri = prewarm
+	}
+
 	return VersionStorage{
 		Ref:      chosen.Metadata.Name,
 		Version:  chosen.Spec.Version,
 		Strategy: chosen.Spec.Storage.Strategy,
-		S3URI:    s3URI(chosen.Spec.Storage.S3),
+		S3URI:    uri,
 	}, true, status
 }
 

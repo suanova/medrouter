@@ -133,6 +133,58 @@ func TestModelFilesVersionSelection(t *testing.T) {
 	}
 }
 
+func TestModelFilesHostPathPrewarmAnnotation(t *testing.T) {
+	store := &fakeStore{
+		page: &s3.ListPage{
+			Objects: []s3.Object{{Key: "demo/2024/config.json", Size: 7}},
+		},
+		presignURL: "https://objects.example/x?sig=1",
+	}
+	version := modelVersionFixture("demo-2024", "demo", "2024", "HostPath", "")
+	version.Spec.Storage.HostPath = &kube.HostPathStorage{Path: "/mnt/models/demo"}
+	version.Metadata.Annotations = map[string]string{
+		prewarmS3Annotation: "s3://models/demo/2024-prewarm",
+	}
+	svc := newModelFilesService(t, []kube.ModelVersion{version}, store)
+
+	files, found := svc.List(context.Background(), "demo", "", "", "", 200)
+	if !found || files == nil || !files.Available {
+		t.Fatalf("files = %#v found=%v", files, found)
+	}
+	// The reported storage strategy stays HostPath; browsing uses the prewarm
+	// S3 copy.
+	if files.Storage != "HostPath" {
+		t.Fatalf("storage = %q", files.Storage)
+	}
+	if store.gotBucket != "models" || store.gotPrefix != "demo/2024-prewarm/" {
+		t.Fatalf("store call bucket=%q prefix=%q", store.gotBucket, store.gotPrefix)
+	}
+
+	download, found := svc.Download(context.Background(), "user-1", "demo", "", "config.json")
+	if !found || download == nil || !download.Available {
+		t.Fatalf("download = %#v found=%v", download, found)
+	}
+	if store.gotBucket != "models" || store.gotKey != "demo/2024-prewarm/config.json" {
+		t.Fatalf("store call bucket=%q key=%q", store.gotBucket, store.gotKey)
+	}
+}
+
+func TestModelFilesPrewarmAnnotationOverridesStorageURI(t *testing.T) {
+	store := &fakeStore{page: &s3.ListPage{}}
+	version := modelVersionFixture("demo-2024", "demo", "2024", "S3", "s3://models/from-storage")
+	version.Metadata.Annotations = map[string]string{
+		prewarmS3Annotation: "s3://models/from-prewarm",
+	}
+	svc := newModelFilesService(t, []kube.ModelVersion{version}, store)
+
+	if _, found := svc.List(context.Background(), "demo", "", "", "", 200); !found {
+		t.Fatal("version should be found")
+	}
+	if store.gotBucket != "models" || store.gotPrefix != "from-prewarm/" {
+		t.Fatalf("store call bucket=%q prefix=%q", store.gotBucket, store.gotPrefix)
+	}
+}
+
 func TestModelFilesOnUnavailableCatalog(t *testing.T) {
 	cfg := filesTestConfig()
 	catalog := NewModelCatalog(cfg, &fakeSource{mvErr: errors.New("cluster down")})

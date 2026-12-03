@@ -295,7 +295,7 @@ func versionDetail(mv kube.ModelVersion, latest bool, profiles []kube.RuntimePro
 		Architecture:       mv.Spec.Architecture,
 		Quantization:       mv.Spec.Quantization,
 		Description:        annotationText(mv.Metadata.Annotations, annotationDescription, maxDescription),
-		Storage:            storageSummary(mv.Spec.Storage),
+		Storage:            modelStorageSummary(mv),
 		StorageResolved:    conditionState(mv.Status.Conditions, conditionStorageResolved),
 		InUse:              conditionState(mv.Status.Conditions, conditionInUse),
 		RootPathResolved:   strings.TrimSpace(mv.Status.RootPath) != "",
@@ -317,6 +317,17 @@ func contains(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// modelStorageSummary is storageSummary plus the prewarm S3 source. The
+// annotation does not change where the version is stored, but it does make the
+// version browsable/downloadable through the portal.
+func modelStorageSummary(mv kube.ModelVersion) StorageSummary {
+	out := storageSummary(mv.Spec.Storage)
+	if prewarmS3URI(mv.Metadata.Annotations) != "" {
+		out.URIConfigured = true
+	}
+	return out
 }
 
 func storageSummary(storage kube.ModelStorage) StorageSummary {

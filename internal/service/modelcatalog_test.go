@@ -358,3 +358,27 @@ func TestMedicineAnnotationsProjectToList(t *testing.T) {
 		t.Fatalf("distributions = %#v", got)
 	}
 }
+
+func TestBuildModelDetailPrewarmS3MakesHostPathBrowsable(t *testing.T) {
+	base := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	mv := testModelVersion("biomistral-7b-medmcqa-u3-lora", "biomistral-7b", "medmcqa-u3-lora", "mistral", "bf16", base, map[string]string{
+		prewarmS3Annotation: "s3://medrouter/models/biomistral-7b/bf16",
+	})
+	mv.Spec.Storage = kube.ModelStorage{
+		Strategy: "HostPath",
+		HostPath: &kube.HostPathStorage{Path: "/mnt/cephfs/models/BioMistral-7B"},
+	}
+
+	list := BuildCatalogList([]kube.ModelVersion{mv}, nil, nil, base.Add(time.Hour))
+	detail, ok := BuildModelDetail(list, []kube.ModelVersion{mv}, nil, "biomistral-7b")
+	if !ok {
+		t.Fatal("model not found")
+	}
+	storage := detail.Versions[0].Storage
+	if storage.Strategy != "HostPath" || !storage.PathConfigured {
+		t.Fatalf("storage = %#v", storage)
+	}
+	if !storage.URIConfigured {
+		t.Fatalf("prewarm S3 URI should mark the version browsable: %#v", storage)
+	}
+}
