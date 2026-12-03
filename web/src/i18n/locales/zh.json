@@ -185,6 +185,8 @@
       "reset": "重置全部筛选",
       "all": "全部",
       "hint": "可多选",
+      "showMore": "展开更多 {{count}} 项",
+      "showLess": "收起",
       "groups": {
         "department": "科室",
         "modality": "模态",

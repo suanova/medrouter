@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { FacetKey, FacetValue, Facets, ModelFilterState } from '../filters'
@@ -14,6 +15,7 @@ interface FilterSidebarProps {
 }
 
 const GROUPS: FacetKey[] = [...FACET_KEYS]
+const COLLAPSED_OPTIONS = 5
 
 export function FilterSidebar({
   facets,
@@ -25,6 +27,7 @@ export function FilterSidebar({
   onClose,
 }: FilterSidebarProps) {
   const { t } = useTranslation()
+  const [expanded, setExpanded] = useState<Partial<Record<FacetKey, boolean>>>({})
 
   return (
     <aside
@@ -51,6 +54,14 @@ export function FilterSidebar({
           }
         }
         if (options.length === 0) return null
+        const expandedGroup = Boolean(expanded[key])
+        const visibleOptions = expandedGroup
+          ? options
+          : options.filter(
+              (option, index) =>
+                index < COLLAPSED_OPTIONS || selected.includes(option.value)
+            )
+        const hiddenCount = options.length - visibleOptions.length
         return (
           <div className='ml-filter-group' key={key}>
             <h2 className='ml-filter-title'>{t(`models.filters.groups.${key}`)}</h2>
@@ -63,7 +74,7 @@ export function FilterSidebar({
               >
                 {t('models.filters.all')}
               </button>
-              {options.map((option) => {
+              {visibleOptions.map((option) => {
                 const active = selected.includes(option.value)
                 return (
                   <button
@@ -79,6 +90,20 @@ export function FilterSidebar({
                 )
               })}
             </div>
+            {options.length > COLLAPSED_OPTIONS && (expandedGroup || hiddenCount > 0) ? (
+              <button
+                type='button'
+                className='ml-filter-more'
+                aria-expanded={expandedGroup}
+                onClick={() =>
+                  setExpanded((current) => ({ ...current, [key]: !current[key] }))
+                }
+              >
+                {expandedGroup
+                  ? t('models.filters.showLess')
+                  : t('models.filters.showMore', { count: hiddenCount })}
+              </button>
+            ) : null}
           </div>
         )
       })}
