@@ -68,15 +68,12 @@
   height: 28px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--st-border);
-  border-radius: var(--st-radius);
-  background: var(--st-surface);
-  color: var(--st-fg);
 }
 
-.site-brand-mark svg {
-  width: 16px;
-  height: 16px;
+.site-brand-mark img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
 }
 
 .site-brand-name {
