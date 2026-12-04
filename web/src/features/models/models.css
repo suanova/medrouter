@@ -840,15 +840,78 @@
     box-shadow 0.15s ease;
 }
 
-.ml-scope .ml-model-card:hover {
-  border-color: color-mix(in oklch, var(--ml-accent) 45%, var(--ml-border));
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px color-mix(in oklch, var(--ml-accent) 14%, transparent);
-}
-
 .ml-scope .ml-model-card:focus-visible {
   outline: 2px solid var(--ml-accent);
   outline-offset: 2px;
+}
+
+/* The card is one big link; the star sits beside it so the two remain
+   separate interactive elements. */
+.ml-scope .ml-model-card-wrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  transition: transform 0.15s ease;
+}
+
+.ml-scope .ml-model-card-wrap:hover {
+  transform: translateY(-1px);
+}
+
+.ml-scope .ml-model-card-wrap:hover > .ml-model-card {
+  border-color: color-mix(in oklch, var(--ml-accent) 45%, var(--ml-border));
+  box-shadow: 0 6px 18px color-mix(in oklch, var(--ml-accent) 14%, transparent);
+}
+
+.ml-scope .ml-model-card-wrap > .ml-model-card {
+  flex: 1;
+}
+
+.ml-scope .ml-card-star {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ml-radius);
+  background: transparent;
+  color: var(--ml-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.ml-scope .ml-card-star svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ml-scope .ml-card-star:hover {
+  background: var(--ml-accent-soft);
+  color: var(--ml-accent-ink);
+}
+
+.ml-scope .ml-card-star.is-starred {
+  color: var(--ml-accent-ink);
+}
+
+.ml-scope .ml-card-star:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: 1px;
+}
+
+.ml-scope .ml-card-star:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ml-scope .ml-model-card-wrap .ml-model-top {
+  padding-right: 26px;
 }
 
 .ml-model-top {
@@ -1097,6 +1160,9 @@
 }
 
 .ml-detail-head-main {
+  /* An explicit basis keeps long titles/meta from pushing the actions onto a
+     second, left-aligned row at desktop widths. */
+  flex: 1 1 360px;
   min-width: 0;
 }
 
@@ -1159,7 +1225,9 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  flex: none;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .ml-tabs {

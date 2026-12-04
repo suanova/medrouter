@@ -31,13 +31,16 @@ function currentPath(): string {
 interface StarButtonProps {
   kind: FavoriteKind
   name: string
+  /** `icon` renders a compact, label-less button for cards and other dense surfaces. */
+  variant?: 'default' | 'icon'
 }
 
 /**
- * Stars one catalog entry. This is the only way an entry enters the studio's
- * one-click list, so it lives on the detail pages rather than the list pages.
+ * Stars one catalog entry, the only way an entry enters the studio's
+ * one-click list. It appears on the detail pages and, in its icon form, on
+ * the catalog cards so users can star without opening the entry.
  */
-export function StarButton({ kind, name }: StarButtonProps) {
+export function StarButton({ kind, name, variant = 'default' }: StarButtonProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -68,6 +71,22 @@ export function StarButton({ kind, name }: StarButtonProps) {
       return
     }
     mutation.mutate()
+  }
+
+  if (variant === 'icon') {
+    return (
+      <button
+        type='button'
+        className={starred ? 'ml-card-star is-starred' : 'ml-card-star'}
+        aria-pressed={starred}
+        aria-label={starred ? t('favorites.remove') : t('favorites.add')}
+        disabled={mutation.isPending}
+        onClick={onClick}
+        title={starred ? t('favorites.remove') : t('favorites.add')}
+      >
+        <Star aria-hidden='true' fill={starred ? 'currentColor' : 'none'} />
+      </button>
+    )
   }
 
   return (
