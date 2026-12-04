@@ -338,6 +338,8 @@ function FavoriteCard({
   // disable it.
   const deploying = inference?.phase === 'creating'
   const running = inference?.phase === 'running'
+  const selectedVersion = versions.find((version) => version.ref === versionRef)
+  const runnable = selectedVersion?.runnable ?? false
 
   return (
     <article className='st-fav'>
@@ -393,7 +395,13 @@ function FavoriteCard({
           </button>
         ) : null}
         {isModel ? (
-          <button type='button' className='ml-btn ml-btn-secondary st-fav-btn' onClick={onFinetune}>
+          <button
+            type='button'
+            className='ml-btn ml-btn-secondary st-fav-btn'
+            onClick={onFinetune}
+            disabled={!runnable}
+            title={!runnable ? t('studio.favorites.notRunnable') : undefined}
+          >
             {t('studio.favorites.finetune')}
           </button>
         ) : null}
@@ -410,7 +418,8 @@ function FavoriteCard({
           <button
             type='button'
             className='ml-btn ml-btn-primary st-fav-btn'
-            disabled={pending || deploying}
+            disabled={pending || deploying || !runnable}
+            title={!runnable ? t('studio.favorites.notRunnable') : undefined}
             onClick={() => onLaunch(versionRef || undefined)}
           >
             {pending || deploying ? (

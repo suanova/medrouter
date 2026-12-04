@@ -163,6 +163,10 @@ type ModelArtifact struct {
 	// Adapter is the LoRA adapter directory relative to Storage, when this
 	// version is a fine-tune rather than a standalone model.
 	Adapter string
+	// Runnable gates one-click deploy and fine-tune. It comes from the
+	// medrouter.io/runnable annotation on the chosen ModelVersion.
+	Runnable    bool
+	Accelerator string
 }
 
 // Artifact resolves a model or a specific ModelVersion name. When given a model
@@ -200,6 +204,8 @@ func (c *ModelCatalog) Artifact(ctx context.Context, ref string) (ModelArtifact,
 		Quantization: match.Spec.Quantization,
 		Storage:      match.Spec.Storage,
 		Adapter:      match.Metadata.Annotations["medrouter.io/lora-adapter"],
+		Runnable:     annotationBool(match.Metadata.Annotations, annotationRunnable),
+		Accelerator:  annotationText(match.Metadata.Annotations, annotationAccelerator, 40),
 	}, true
 }
 

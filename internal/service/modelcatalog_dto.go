@@ -54,6 +54,8 @@ type ModelSummary struct {
 	CompatibleProfileCount int       `json:"compatible_profile_count"`
 	UsedByCount            int       `json:"used_by_count"`
 	Featured               bool      `json:"featured"`
+	Runnable               bool      `json:"runnable"`
+	Accelerator            string    `json:"accelerator,omitempty"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`
 }
@@ -128,6 +130,8 @@ type ModelVersionDetail struct {
 	RootPathResolved   bool           `json:"root_path_resolved"`
 	UsedBy             []UsedByRef    `json:"used_by"`
 	CompatibleProfiles []string       `json:"compatible_profiles"`
+	Runnable           bool           `json:"runnable"`
+	Accelerator        string         `json:"accelerator,omitempty"`
 	CreatedAt          time.Time      `json:"created_at"`
 }
 

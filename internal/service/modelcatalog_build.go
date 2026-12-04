@@ -20,6 +20,10 @@ const (
 	annotationTags        = "medrouter.io/tags"
 	annotationUsage       = "medrouter.io/usage-boundary"
 	annotationFeatured    = "medrouter.io/featured"
+	// A ModelVersion is launchable only when it is explicitly marked runnable.
+	// The one-click deploy and fine-tune paths both gate on this.
+	annotationRunnable    = "medrouter.io/runnable"
+	annotationAccelerator = "medrouter.io/accelerator"
 
 	// Annotation keys introduced by the medicine bundle annotations. The
 	// multi-valued ones (departments, modalities, tasks, distribution) take a
@@ -167,6 +171,8 @@ func summarizeGroup(group modelGroup, profiles []kube.RuntimeProfile) ModelSumma
 		LatestVersion:   latest.Spec.Version,
 		VersionCount:    len(group.versions),
 		Featured:        strings.EqualFold(strings.TrimSpace(annotations[annotationFeatured]), "true"),
+		Runnable:        annotationBool(annotations, annotationRunnable),
+		Accelerator:     annotationText(annotations, annotationAccelerator, 40),
 		Tags:            tags(annotations, latest),
 	}
 	if summary.Publisher == "" {
@@ -302,6 +308,8 @@ func versionDetail(mv kube.ModelVersion, latest bool, profiles []kube.RuntimePro
 		UsedBy:             usedBy,
 		CompatibleProfiles: names,
 		CreatedAt:          mv.Metadata.CreationTimestamp.UTC(),
+		Runnable:           annotationBool(mv.Metadata.Annotations, annotationRunnable),
+		Accelerator:        annotationText(mv.Metadata.Annotations, annotationAccelerator, 40),
 	}
 }
 
@@ -487,6 +495,10 @@ func annotationText(annotations map[string]string, key string, limit int) string
 		return ""
 	}
 	return truncateText(stripControl(raw), limit)
+}
+
+func annotationBool(annotations map[string]string, key string) bool {
+	return strings.EqualFold(strings.TrimSpace(annotations[key]), "true")
 }
 
 // listAnnotation splits a comma-separated annotation value (ASCII ",", Chinese

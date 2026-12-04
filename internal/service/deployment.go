@@ -96,6 +96,10 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "VERSION_MISMATCH",
 			"That version belongs to a different model")
 	}
+	if !artifact.Runnable {
+		return nil, common.NewAPIErrorStatus(http.StatusConflict, "MODEL_NOT_RUNNABLE",
+			"This model version is not marked runnable")
+	}
 	profile, ok := matchProfile(s.profiles(ctx), artifact.Architecture, artifact.Quantization)
 	if !ok {
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "NO_PROFILE",
@@ -272,6 +276,10 @@ var inheritedModelVersionAnnotations = []string{
 	// The adapter lives inside the base model tree, so the derived version is
 	// browsable through the same prewarmed S3 copy as its base.
 	prewarmS3Annotation,
+	// A fine-tuned version is deployable exactly when its base is, and it
+	// carries the same accelerator hint.
+	annotationRunnable,
+	annotationAccelerator,
 }
 
 func inheritModelVersionAnnotations(dst, src map[string]string) {
