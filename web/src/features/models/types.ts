@@ -132,10 +132,17 @@ export interface ModelOverviewBenchmark {
   source?: string
 }
 
+export interface ModelOverviewExample {
+  title: string
+  prompt?: string
+  expected?: string
+}
+
 export interface ModelOverview {
   model: string
   description?: string
   intended_use?: string
+  examples?: ModelOverviewExample[]
   limitations?: string[]
   contraindications?: string[]
   out_of_scope?: string[]

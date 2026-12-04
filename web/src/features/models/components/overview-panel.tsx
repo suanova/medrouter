@@ -42,6 +42,37 @@ function LongFormOverview({ overview }: { overview: ModelOverview }) {
         </section>
       ) : null}
 
+      {overview.examples?.length ? (
+        <section className='ml-overview-sec'>
+          <h3 className='ml-sub-h'>{t('models.detail.overview.examplesTitle')}</h3>
+          <div className='ml-overview-examples'>
+            {overview.examples.map((ex, i) => (
+              <div key={i} className='ml-overview-example'>
+                {ex.title ? (
+                  <h4 className='ml-overview-example-title'>{ex.title}</h4>
+                ) : null}
+                {ex.prompt ? (
+                  <div>
+                    <span className='ml-b-label'>
+                      {t('models.detail.overview.examplePromptLabel')}
+                    </span>
+                    <p className='ml-overview-para'>{ex.prompt}</p>
+                  </div>
+                ) : null}
+                {ex.expected ? (
+                  <div>
+                    <span className='ml-b-label'>
+                      {t('models.detail.overview.exampleExpectedLabel')}
+                    </span>
+                    <p className='ml-overview-para'>{ex.expected}</p>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {(overview.limitations?.length ||
         overview.contraindications?.length ||
         overview.out_of_scope?.length) ? (

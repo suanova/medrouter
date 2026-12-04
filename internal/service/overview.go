@@ -19,12 +19,22 @@ type OverviewBenchmark struct {
 	Source string `yaml:"source,omitempty" json:"source,omitempty"`
 }
 
+// OverviewExample is a worked example that shows a task the model is good at.
+// Prompt carries the input/task description; Expected describes the intended
+// answer direction and the safety boundary (e.g. "draft only, not a diagnosis").
+type OverviewExample struct {
+	Title    string `yaml:"title" json:"title"`
+	Prompt   string `yaml:"prompt,omitempty" json:"prompt,omitempty"`
+	Expected string `yaml:"expected,omitempty" json:"expected,omitempty"`
+}
+
 type ModelOverview struct {
 	// Model is the strong-validation anchor: must equal ModelVersion.spec.model.
 	Model string `yaml:"model" json:"model"`
 
 	Description       string              `yaml:"description,omitempty" json:"description,omitempty"`
 	IntendedUse       string              `yaml:"intendedUse,omitempty" json:"intended_use,omitempty"`
+	Examples          []OverviewExample   `yaml:"examples,omitempty" json:"examples,omitempty"`
 	Limitations       []string            `yaml:"limitations,omitempty" json:"limitations,omitempty"`
 	Contraindications []string            `yaml:"contraindications,omitempty" json:"contraindications,omitempty"`
 	OutOfScope        []string            `yaml:"outOfScope,omitempty" json:"out_of_scope,omitempty"`
