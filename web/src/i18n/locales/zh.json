@@ -206,7 +206,9 @@
       "unknownPublisher": "未标注发布者",
       "versions": "{{count}} 个版本",
       "runtimes": "{{count}} 个兼容运行时",
-      "updated": "更新于 {{time}}"
+      "updated": "更新于 {{time}}",
+      "runnable": "可运行",
+      "runnableHint": "该模型可以在 Studio 中启动。"
     },
     "empty": {
       "title": "没有匹配的模型",
@@ -249,6 +251,9 @@
       "overview": {
         "descriptionTitle": "模型介绍",
         "intendedUseTitle": "预期用途",
+        "examplesTitle": "擅长示例",
+        "examplePromptLabel": "输入 / 任务",
+        "exampleExpectedLabel": "预期方向",
         "limitationsTitle": "局限",
         "contraindicationsTitle": "禁忌/不适用",
         "outOfScopeTitle": "超出范围",
@@ -656,7 +661,8 @@
       "actionFailed": "操作未能完成。",
       "noEndpoint": "这个工作台还没有入口地址。",
       "errorTitle": "工作台加载失败",
-      "errorText": "请稍后重试。"
+      "errorText": "请稍后重试。",
+      "openChat": "对话"
     },
     "footer": {
       "source": "工作台 · 收藏"

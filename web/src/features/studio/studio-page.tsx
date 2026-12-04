@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   BookOpen,
   ExternalLink,
@@ -49,6 +49,7 @@ export function StudioPage() {
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const user = useAuthStore((state) => state.user)
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [plan, setPlan] = useState<Workspace | null>(null)
   const [finetuneModel, setFinetuneModel] = useState<string | null>(null)
 
@@ -127,6 +128,13 @@ export function StudioPage() {
   })
 
   const openWorkspace = async (workspace: Workspace) => {
+    if (workspace.kind === 'inference') {
+      void navigate({
+        to: '/chat',
+        search: { model: workspace.name, new: String(Date.now()) },
+      })
+      return
+    }
     if (!workspace.endpoint) {
       toast.info(t('studio.workspace.noEndpoint'))
       return
@@ -412,7 +420,7 @@ function FavoriteCard({
             onClick={() => onOpen(inference)}
           >
             <ExternalLink aria-hidden='true' />
-            {t('studio.workspace.open')}
+            {t('studio.workspace.openChat')}
           </button>
         ) : (
           <button
