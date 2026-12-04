@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Cpu, Layers } from 'lucide-react'
+import { Cpu, Layers, Play } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { formatRelativeTime, initials } from '../format'
@@ -36,6 +36,15 @@ export function ModelCard({ model }: ModelCardProps) {
           </span>
           <span className='ml-model-name'>{model.display_name}</span>
         </div>
+        {model.runnable ? (
+          <span
+            className='ml-runnable-badge'
+            title={t('models.cards.runnableHint')}
+          >
+            <Play aria-hidden='true' />
+            {t('models.cards.runnable')}
+          </span>
+        ) : null}
         {model.task ? <span className='ml-task-chip'>{model.task}</span> : null}
       </div>
 
@@ -54,8 +63,9 @@ export function ModelCard({ model }: ModelCardProps) {
                 ? 'ml-usage-badge is-gated'
                 : 'ml-usage-badge'
             }
+            title={model.usage_boundary}
           >
-            {model.usage_boundary}
+            <span className='ml-usage-text'>{model.usage_boundary}</span>
           </span>
         ) : null}
         {model.tags.slice(0, 2).map((tag) => (

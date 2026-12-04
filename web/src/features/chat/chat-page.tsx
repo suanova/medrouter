@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
@@ -42,6 +42,38 @@ export function ChatPage() {
   } = useChatConversations(user?.id ?? null, defaultPreset, defaultModel)
   const { sendPrompt, cancel, sending, canceling } = useChatTask(updateConversation)
   useChatPolling(activeConversation, updateConversation)
+
+  const search = useSearch({ from: '/_authenticated/chat' })
+  const navigate = useNavigate()
+  const launched = useRef('')
+  const refetched = useRef('')
+
+  // The Studio Open button lands here with model=<inference service> and a
+  // unique nonce. Create a fresh conversation once the model list confirms the
+  // deployment is running, then clear the query so a reload does not repeat it.
+  useEffect(() => {
+    const requestedModel = search.model
+    const nonce = search.new
+    if (!requestedModel || !nonce || !status) {
+      return
+    }
+    const key = `${requestedModel}:${nonce}`
+    if (!models.some((option) => option.id === requestedModel)) {
+      // A deployment may have just started; ask the catalog once for a fresh
+      // model list instead of silently opening the default conversation.
+      if (refetched.current !== key) {
+        refetched.current = key
+        void statusQuery.refetch()
+      }
+      return
+    }
+    if (launched.current === key) {
+      return
+    }
+    launched.current = key
+    createConversation({ model: requestedModel })
+    void navigate({ to: '/chat', search: {}, replace: true })
+  }, [createConversation, models, navigate, search.model, search.new, status, statusQuery])
 
   const enabled = Boolean(status?.enabled)
   const running = Boolean(

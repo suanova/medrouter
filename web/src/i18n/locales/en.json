@@ -206,7 +206,9 @@
       "unknownPublisher": "Unannotated publisher",
       "versions": "{{count}} versions",
       "runtimes": "{{count}} compatible runtimes",
-      "updated": "Updated {{time}}"
+      "updated": "Updated {{time}}",
+      "runnable": "Runnable",
+      "runnableHint": "This model can be launched from Studio."
     },
     "empty": {
       "title": "No matching models",
@@ -249,6 +251,9 @@
       "overview": {
         "descriptionTitle": "Description",
         "intendedUseTitle": "Intended Use",
+        "examplesTitle": "Examples",
+        "examplePromptLabel": "Input / Task",
+        "exampleExpectedLabel": "Expected direction",
         "limitationsTitle": "Limitations",
         "contraindicationsTitle": "Contraindications",
         "outOfScopeTitle": "Out of scope",
@@ -662,7 +667,8 @@
       "actionFailed": "The action could not be completed.",
       "noEndpoint": "This workspace has no endpoint yet.",
       "errorTitle": "Workspaces could not be loaded",
-      "errorText": "Try again in a moment."
+      "errorText": "Try again in a moment.",
+      "openChat": "Chat"
     },
     "footer": {
       "source": "Workbenches · Starred"
