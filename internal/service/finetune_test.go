@@ -33,7 +33,7 @@ func dataset(name, format, task string) kube.Dataset {
 
 func modelVersion(model, architecture string, meta map[string]string) kube.ModelVersion {
 	return kube.ModelVersion{
-		Metadata: kube.ObjectMeta{Name: model},
+		Metadata: kube.ObjectMeta{Name: model, Annotations: map[string]string{annotationRunnable: "true"}},
 		Spec:     kube.ModelVersionSpec{Model: model, Architecture: architecture, Meta: meta},
 	}
 }
@@ -154,7 +154,7 @@ func TestFineTuneTargetsReadsAnnotations(t *testing.T) {
 	// ModelVersion.spec is immutable in the cluster, so existing records carry
 	// the capability as annotations instead.
 	mv := modelVersion("biomistral-7b", "mistral", nil)
-	mv.Metadata.Annotations = map[string]string{
+	mv.Metadata.Annotations = map[string]string{annotationRunnable: "true",
 		annotationFineTune:      "lora",
 		annotationFineTuneTasks: "text-qa",
 	}
@@ -173,12 +173,26 @@ func TestFineTuneSpecMetaWinsOverAnnotations(t *testing.T) {
 		metaFinetune: "none",
 		metaTasks:    "text-qa",
 	})
-	mv.Metadata.Annotations = map[string]string{
+	mv.Metadata.Annotations = map[string]string{annotationRunnable: "true",
 		annotationFineTune:      "lora",
 		annotationFineTuneTasks: "text-qa",
 	}
 	targets := finetuneService([]kube.ModelVersion{mv}, nil).Targets(context.Background(), "biomistral-7b")
 	if targets.Available {
 		t.Fatalf("spec.meta.finetune=none should win: %+v", targets)
+	}
+}
+
+func TestFineTuneTargetsRequiresRunnable(t *testing.T) {
+	mv := modelVersion("biomistral-7b", "mistral", map[string]string{
+		metaFinetune: "lora",
+		metaTasks:    "text-qa",
+	})
+	delete(mv.Metadata.Annotations, annotationRunnable)
+	datasets := []kube.Dataset{dataset("medmcqa", "Parquet", TaskTextQA)}
+
+	targets := finetuneService([]kube.ModelVersion{mv}, datasets).Targets(context.Background(), "biomistral-7b")
+	if targets.Available || targets.Reason != FineTuneNotRunnable {
+		t.Fatalf("targets = %+v", targets)
 	}
 }

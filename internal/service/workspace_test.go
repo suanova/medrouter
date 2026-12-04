@@ -453,7 +453,7 @@ func TestWorkspaceAdminMultipleInference(t *testing.T) {
 		return ModelArtifact{
 			Name: name + "-bf16", Model: name,
 			Architecture: "mistral", Quantization: "bf16",
-			Storage: hostPathStorage(),
+			Storage: hostPathStorage(), Runnable: true,
 		}, true
 	}
 	cluster := &fakeNotebooks{}
@@ -718,7 +718,7 @@ func deployableModel(context.Context, string) (ModelArtifact, bool) {
 	return ModelArtifact{
 		Name: "biomistral-7b-bf16", Model: "biomistral-7b",
 		Architecture: "mistral", Quantization: "bf16",
-		Storage: hostPathStorage(),
+		Storage: hostPathStorage(), Runnable: true,
 	}, true
 }
 
@@ -808,7 +808,7 @@ func TestWorkspaceDeployNeedsMatchingProfile(t *testing.T) {
 		t.Fatalf("star: %v", apiErr)
 	}
 	unknown := func(context.Context, string) (ModelArtifact, bool) {
-		return ModelArtifact{Name: "esm2-fp32", Model: "esm2", Architecture: "esm2", Quantization: "fp32", Storage: hostPathStorage()}, true
+		return ModelArtifact{Name: "esm2-fp32", Model: "esm2", Architecture: "esm2", Quantization: "fp32", Storage: hostPathStorage(), Runnable: true}, true
 	}
 	svc := NewWorkspaceService(studioConfig(true), nil, nil).WithDeployment(unknown, runtimeProfiles)
 
@@ -827,7 +827,7 @@ func TestWorkspaceFineTuneRegistersModelVersion(t *testing.T) {
 		metaFinetune: "lora", metaTasks: "text-qa",
 	})
 	base.Metadata.Name = "biomistral-7b-bf16"
-	base.Metadata.Annotations = map[string]string{
+	base.Metadata.Annotations = map[string]string{annotationRunnable: "true",
 		"ai.cubestack.io/publisher":   "BioMistral",
 		"ai.cubestack.io/description": "Bio-Mistral-7B base description",
 		"medrouter.io/display-name":   "Bio-Mistral-7B",
@@ -902,7 +902,7 @@ func TestWorkspaceDeployFineTunedVersionUsesLoRA(t *testing.T) {
 		return ModelArtifact{
 			Name: "biomistral-7b-medmcqa-u1-lora", Model: "biomistral-7b",
 			Architecture: "mistral", Quantization: "bf16",
-			Storage: hostPathStorage(),
+			Storage: hostPathStorage(), Runnable: true,
 			Adapter: ".adapters/biomistral-7b-medmcqa-u1-lora",
 		}, true
 	}
@@ -1169,18 +1169,18 @@ func TestWorkspaceDeployChosenVersion(t *testing.T) {
 		case "biomistral-7b":
 			return ModelArtifact{
 				Name: "biomistral-7b-medmcqa-u1-lora", Model: "biomistral-7b",
-				Architecture: "mistral", Quantization: "bf16", Storage: hostPathStorage(),
+				Architecture: "mistral", Quantization: "bf16", Storage: hostPathStorage(), Runnable: true,
 				Adapter: ".adapters/biomistral-7b-medmcqa-u1-lora",
 			}, true
 		case "biomistral-7b-bf16":
 			return ModelArtifact{
 				Name: "biomistral-7b-bf16", Model: "biomistral-7b",
-				Architecture: "mistral", Quantization: "bf16", Storage: hostPathStorage(),
+				Architecture: "mistral", Quantization: "bf16", Storage: hostPathStorage(), Runnable: true,
 			}, true
 		case "lavamed-7b-bf16":
 			return ModelArtifact{
 				Name: "lavamed-7b-bf16", Model: "lavamed-7b",
-				Architecture: "llava-1.5", Quantization: "bf16", Storage: hostPathStorage(),
+				Architecture: "llava-1.5", Quantization: "bf16", Storage: hostPathStorage(), Runnable: true,
 			}, true
 		}
 		return ModelArtifact{}, false
@@ -1267,5 +1267,25 @@ func TestWorkspaceInferenceUsesOperatorPhase(t *testing.T) {
 	list, _ = svc.List(1)
 	if list[0].Phase != model.WorkspaceFailed || list[0].Reason != "ModelStorageIncompatible" {
 		t.Fatalf("failed workspace = %+v", list[0])
+	}
+}
+
+func TestWorkspaceDeployRequiresRunnable(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	notRunnable := func(context.Context, string) (ModelArtifact, bool) {
+		return ModelArtifact{
+			Name: "biomistral-7b-bf16", Model: "biomistral-7b",
+			Architecture: "mistral", Quantization: "bf16",
+			Storage: hostPathStorage(),
+		}, true
+	}
+	svc := NewWorkspaceService(studioConfig(true), nil, nil).WithDeployment(notRunnable, runtimeProfiles)
+
+	_, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "biomistral-7b", "")
+	if apiErr == nil || apiErr.Code != "MODEL_NOT_RUNNABLE" {
+		t.Fatalf("apiErr = %+v", apiErr)
 	}
 }

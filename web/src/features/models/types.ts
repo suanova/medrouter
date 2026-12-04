@@ -48,6 +48,8 @@ export interface ModelSummary {
   compatible_profile_count: number
   used_by_count: number
   featured: boolean
+  runnable?: boolean
+  accelerator?: string
   created_at: string
   updated_at: string
 }
@@ -117,6 +119,8 @@ export interface ModelVersionDetail {
   root_path_resolved: boolean
   used_by: UsedByRef[]
   compatible_profiles: string[]
+  runnable?: boolean
+  accelerator?: string
   created_at: string
 }
 

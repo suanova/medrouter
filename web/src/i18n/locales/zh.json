@@ -624,7 +624,8 @@
       "finetune": "微调",
       "deploying": "部署中…",
       "version": "版本",
-      "latest": "最新"
+      "latest": "最新",
+      "notRunnable": "该模型未标记为可运行。"
     },
     "workspace": {
       "title": "工作台",
@@ -699,7 +700,8 @@
         "NO_RECIPE": "这个模型还没有训练配方。",
         "MODEL_NOT_FOUND": "目录里没有这个模型。",
         "CATALOG_UNAVAILABLE": "目录当前不可用。",
-        "default": "该模型暂不支持微调。"
+        "default": "该模型暂不支持微调。",
+        "MODEL_NOT_RUNNABLE": "该模型尚未标记为可运行。"
       },
       "tasks": {
         "text-qa": "文本问答",

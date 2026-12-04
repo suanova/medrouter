@@ -630,7 +630,8 @@
       "finetune": "Fine-tune",
       "deploying": "Deploying…",
       "version": "Version",
-      "latest": "latest"
+      "latest": "latest",
+      "notRunnable": "This model is not marked runnable."
     },
     "workspace": {
       "title": "Workbenches",
@@ -705,7 +706,8 @@
         "NO_RECIPE": "This model has no training recipe yet.",
         "MODEL_NOT_FOUND": "This model is not in the catalog.",
         "CATALOG_UNAVAILABLE": "The catalog is unavailable right now.",
-        "default": "Fine-tuning is not available for this model."
+        "default": "Fine-tuning is not available for this model.",
+        "MODEL_NOT_RUNNABLE": "This model is not marked runnable yet."
       },
       "tasks": {
         "text-qa": "Text QA",

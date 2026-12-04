@@ -107,6 +107,7 @@ const (
 	FineTuneNoRecipe     = "NO_RECIPE"
 	FineTuneModelMissing = "MODEL_NOT_FOUND"
 	FineTuneUnavailable  = "CATALOG_UNAVAILABLE"
+	FineTuneNotRunnable  = "MODEL_NOT_RUNNABLE"
 )
 
 // FineTuneService resolves the model/dataset compatibility needed by the
@@ -136,6 +137,10 @@ func (s *FineTuneService) Targets(ctx context.Context, model string) *FineTuneTa
 	versions := versionsForModel(modelSnap.mvs, model)
 	if len(versions) == 0 {
 		out.Reason = FineTuneModelMissing
+		return out
+	}
+	if !versionsRunnable(versions) {
+		out.Reason = FineTuneNotRunnable
 		return out
 	}
 
@@ -201,6 +206,18 @@ func versionsForModel(versions []kube.ModelVersion, model string) []kube.ModelVe
 		}
 	}
 	return out
+}
+
+// versionsRunnable reports whether at least one version is explicitly marked
+// medrouter.io/runnable=true. Fine-tuning a model that cannot be deployed is
+// never offered, because the resulting adapter could not be served.
+func versionsRunnable(versions []kube.ModelVersion) bool {
+	for _, version := range versions {
+		if annotationBool(version.Metadata.Annotations, annotationRunnable) {
+			return true
+		}
+	}
+	return false
 }
 
 // modelCapability prefers an annotated version (meta.finetune/meta.tasks) and
