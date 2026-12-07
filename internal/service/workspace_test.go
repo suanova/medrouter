@@ -25,6 +25,8 @@ type fakeNotebooks struct {
 	inferencePhase          string
 	inferenceReason         string
 	inferenceEndpoint       string
+	inferenceRoute          bool
+	unpublished             []string
 	modelVersions           []string
 	modelVersionSpecs       []map[string]any
 	modelVersionAnnotations []map[string]string
@@ -144,7 +146,16 @@ func (f *fakeNotebooks) GetInferenceService(_ context.Context, _, _ string) (kub
 	if f.inferenceEndpoint != "" {
 		service.Status.Endpoint = &kube.InferenceEndpoint{Internal: f.inferenceEndpoint}
 	}
+	if f.inferenceRoute {
+		service.Spec.Route = &kube.InferenceServiceRoute{AIGatewayRouter: "cubestack-ai-gateway-private"}
+	}
 	return service, f.found, f.err
+}
+
+func (f *fakeNotebooks) UnpublishInferenceService(_ context.Context, _, name string) error {
+	f.unpublished = append(f.unpublished, name)
+	f.inferenceRoute = false
+	return f.err
 }
 
 func (f *fakeNotebooks) DeleteInferenceService(_ context.Context, _, name string) error {
@@ -738,6 +749,11 @@ func runtimeProfiles(context.Context) []kube.RuntimeProfile {
 				Engine:            kube.Engine{Name: "sglang", Version: "0.5.14"},
 				ModelRequirements: kube.ModelRequirements{Architectures: []string{"mistral"}, Quantization: []string{"bf16"}},
 			}},
+		{Metadata: kube.ObjectMeta{Name: "metax-custom-medsam"},
+			Spec: kube.RuntimeProfileSpec{
+				Engine:            kube.Engine{Name: "custom", Version: "1.0"},
+				ModelRequirements: kube.ModelRequirements{Architectures: []string{"medsam"}, Quantization: []string{"fp32"}},
+			}},
 	}
 }
 
@@ -803,6 +819,70 @@ func TestWorkspaceDeployCreatesInferenceService(t *testing.T) {
 	route := spec["route"].(map[string]any)
 	if route["aigatewayRouter"] != "cubestack-ai-gateway-private" {
 		t.Fatalf("route = %+v", route)
+	}
+}
+
+// customDeployableModel is a non-chat model served by a custom engine, like
+// MedSAM or an NER service.
+func customDeployableModel(context.Context, string) (ModelArtifact, bool) {
+	return ModelArtifact{
+		Name: "medsam-fp32", Model: "medsam",
+		Architecture: "medsam", Quantization: "fp32",
+		Storage: hostPathStorage(), Runnable: true,
+	}, true
+}
+
+func TestWorkspaceDeployOmitsGatewayRouteForNonChatEngine(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "medsam"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(studioConfig(false), cluster, nil).WithDeployment(customDeployableModel, runtimeProfiles)
+
+	if _, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "medsam", ""); apiErr != nil {
+		t.Fatalf("Create: %v", apiErr)
+	}
+	spec := cluster.specs[0]
+	if _, published := spec["route"]; published {
+		t.Fatalf("non-chat service was published: %+v", spec)
+	}
+}
+
+func TestWorkspaceReconcileUnpublishesStaleNonChatRoute(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "medsam"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	cluster := &fakeNotebooks{found: true, inferenceRoute: true, inferencePhase: "Ready"}
+	svc := NewWorkspaceService(studioConfig(false), cluster, nil).WithDeployment(customDeployableModel, runtimeProfiles)
+
+	workspace, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "medsam", "")
+	if apiErr != nil {
+		t.Fatalf("Create: %v", apiErr)
+	}
+	svc.Reconcile(context.Background())
+
+	if len(cluster.unpublished) != 1 || cluster.unpublished[0] != workspace.Name {
+		t.Fatalf("unpublished = %+v, want %s", cluster.unpublished, workspace.Name)
+	}
+}
+
+func TestWorkspaceReconcileKeepsChatRoute(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	cluster := &fakeNotebooks{found: true, inferenceRoute: true, inferencePhase: "Ready"}
+	svc := NewWorkspaceService(studioConfig(false), cluster, nil).WithDeployment(deployableModel, runtimeProfiles)
+
+	if _, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "biomistral-7b", ""); apiErr != nil {
+		t.Fatalf("Create: %v", apiErr)
+	}
+	svc.Reconcile(context.Background())
+
+	if len(cluster.unpublished) != 0 {
+		t.Fatalf("chat service was unpublished: %+v", cluster.unpublished)
 	}
 }
 

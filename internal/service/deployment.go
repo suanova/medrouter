@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -110,12 +111,21 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 	}
 
 	name := inferenceName(artifact.Model, ownerID)
+	engine := profile.Spec.Engine.Name
+	// Only chat-capable engines are published to the AI gateway. Its catalog is
+	// shared and bounded, and a non-chat service (NER, CLIP, segmentation) has
+	// no OpenAI-compatible path to serve there; publishing it would consume a
+	// slot a chat model needs. Non-chat services keep their ClusterIP endpoint
+	// for the native 模型试用 tab.
+	publish := ChatCapableEngine(engine)
 	matched := MatchedResources{
-		Image:        profile.Spec.Engine.Name + " " + profile.Spec.Engine.Version,
+		Image:        engine + " " + profile.Spec.Engine.Version,
 		Profile:      profile.Metadata.Name,
 		ModelVersion: artifact.Name,
-		Router:       s.cfg.StudioGatewayRouter,
 		Adapter:      artifact.Adapter,
+	}
+	if publish {
+		matched.Router = s.cfg.StudioGatewayRouter
 	}
 	overrides := map[string]any{}
 	if artifact.Adapter != "" {
@@ -128,10 +138,12 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		"modelRef":   artifact.Name,
 		"profileRef": profile.Metadata.Name,
 		"overrides":  overrides,
-		"route": map[string]any{
+	}
+	if publish {
+		spec["route"] = map[string]any{
 			"aigatewayRouter": s.cfg.StudioGatewayRouter,
 			"modelName":       name,
-		},
+		}
 	}
 	invokeSpec, _ := InvokeSpecFromAnnotations(artifact.Annotations)
 	if s.cfg.StudioDryRun {
@@ -189,26 +201,35 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 	return &dto, nil
 }
 
-// inferenceState projects an InferenceService onto the studio phases.
-func (s *WorkspaceService) inferenceState(ctx context.Context, row model.Workspace) (phase, reason, endpoint string, ok bool) {
-	service, found, err := s.cluster.GetInferenceService(ctx, row.Namespace, row.Name)
-	if err != nil || !found {
-		return "", "", "", false
-	}
+// projectInferenceState maps an InferenceService onto the studio phases.
+func projectInferenceState(service kube.InferenceService) (phase, reason, endpoint string) {
 	endpoint = kube.InferenceServiceEndpoint(service)
 	status, statusReason := kube.InferenceServiceState(service)
 	switch status {
 	case "Ready":
-		return model.WorkspaceRunning, "", endpoint, true
+		return model.WorkspaceRunning, "", endpoint
 	case "Failed":
-		return model.WorkspaceFailed, statusReason, endpoint, true
+		return model.WorkspaceFailed, statusReason, endpoint
 	case "":
 		// No phase yet: fall back to what the service reports about itself.
 		if kube.InferenceServiceReady(service) {
-			return model.WorkspaceRunning, "", endpoint, true
+			return model.WorkspaceRunning, "", endpoint
 		}
 	}
-	return model.WorkspaceCreating, "", endpoint, true
+	return model.WorkspaceCreating, "", endpoint
+}
+
+// retireNonChatRoute unpublishes a deployment that predates the rule that only
+// chat engines get a gateway route. The shared catalog is bounded and a
+// non-chat service published there takes a slot a chat model needs, while
+// offering no OpenAI-compatible path for clients to call.
+func (s *WorkspaceService) retireNonChatRoute(ctx context.Context, row model.Workspace, service kube.InferenceService) {
+	if ChatCapableEngine(agentModelEngine(row)) || !service.HasRoute() {
+		return
+	}
+	if err := s.cluster.UnpublishInferenceService(ctx, row.Namespace, row.Name); err != nil {
+		log.Printf("studio: unpublish non-chat model %s/%s: %v", row.Namespace, row.Name, err)
+	}
 }
 
 // advanceFineTune registers the adapter as a ModelVersion once training
