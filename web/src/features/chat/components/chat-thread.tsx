@@ -45,8 +45,16 @@ export function ChatThread({ conversation, enabled }: ChatThreadProps) {
   )
 }
 
+/** Error codes the agent or the API can emit, mapped to translated copy. */
+const CHAT_ERROR_KEYS: Record<string, string> = {
+  MODEL_NO_ROUTE: 'chat.errors.noRoute',
+  MODEL_NOT_CHAT_CAPABLE: 'chat.errors.notChat',
+  MODEL_NOT_AVAILABLE: 'chat.errors.notAvailable',
+}
+
 function Turn({ turn }: { turn: ChatTurn }) {
   const { t } = useTranslation()
+  const errorKey = turn.errorCode ? CHAT_ERROR_KEYS[turn.errorCode] : undefined
   return (
     <article className='chat-turn'>
       <div className='chat-msg chat-msg-user'>
@@ -75,7 +83,11 @@ function Turn({ turn }: { turn: ChatTurn }) {
             {t('chat.working')}
           </p>
         ) : null}
-        {turn.error ? <p className='chat-error' role='alert'>{turn.error}</p> : null}
+        {turn.error ? (
+          <p className='chat-error' role='alert'>
+            {errorKey ? t(errorKey) : turn.error}
+          </p>
+        ) : null}
         {turn.toolCalls.length > 0 ? <ToolCalls calls={turn.toolCalls} /> : null}
         {turn.artifacts.length > 0 && turn.taskId ? (
           <Artifacts taskId={turn.taskId} artifacts={turn.artifacts} />

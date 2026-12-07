@@ -87,6 +87,20 @@ func New(d Deps) *gin.Engine {
 	protected.DELETE("/studio/workspaces/:id", d.Studio.DeleteWorkspace)
 	protected.GET("/studio/finetune/targets", d.Studio.FineTuneTargets)
 
+	// Studio model runs carry base64 images/volumes, so they get a dedicated
+	// group with a larger JSON body limit and the same origin/auth gates.
+	invokeLimit := d.Config.StudioInvokeMaxBytes
+	if invokeLimit <= 1<<20 {
+		invokeLimit = 1<<20 + 1
+	}
+	invokes := engine.Group(apiPrefix)
+	invokes.Use(
+		middleware.RequireSameOrigin(d.Config.PublicOrigin),
+		middleware.LimitLargeJSONBody(invokeLimit),
+		middleware.RequireAuth(d.Sessions),
+	)
+	invokes.POST("/studio/models/:name/invoke", d.Studio.InvokeModel)
+
 	// DeepSeek Harness agent behind the 对话 page. Every route forwards the
 	// authenticated user id to dsh-api, which scopes workspaces and sessions
 	// per account.

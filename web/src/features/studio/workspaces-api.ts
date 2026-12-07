@@ -37,6 +37,8 @@ export interface Workspace {
   reason?: string
   endpoint?: string
   matched: MatchedResources
+  /** Native task a running custom model exposes; empty for chat/notebooks. */
+  invoke_kind?: 'ner' | 'zeroshot' | 'rerank' | 'segment' | 'totalseg'
   /** Set by the server when STUDIO_DRY_RUN is on: nothing was created. */
   dry_run?: boolean
   created_at?: string

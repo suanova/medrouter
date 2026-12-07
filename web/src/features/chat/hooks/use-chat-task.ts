@@ -130,6 +130,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
                 ...item,
                 state: 'failed',
                 error: retryMessage,
+                errorCode: apiErrorCode(retryError) ?? undefined,
                 finishedAt: Date.now(),
               })),
               sessionId: '',
@@ -142,6 +143,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
             ...item,
             state: 'failed',
             error: message,
+            errorCode: apiErrorCode(error) ?? undefined,
             finishedAt: Date.now(),
           })),
           sessionId: current.sessionId,
@@ -234,6 +236,7 @@ export function useChatPolling(
               ...item,
               state: 'failed',
               error: message,
+              errorCode: apiErrorCode(error) ?? (notFound ? 'TASK_NOT_FOUND' : undefined),
               finishedAt: Date.now(),
             })),
             // The task lived on a pod that no longer knows it; continuation

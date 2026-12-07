@@ -24,6 +24,7 @@ type fakeNotebooks struct {
 	inferenceReady          bool
 	inferencePhase          string
 	inferenceReason         string
+	inferenceEndpoint       string
 	modelVersions           []string
 	modelVersionSpecs       []map[string]any
 	modelVersionAnnotations []map[string]string
@@ -139,6 +140,9 @@ func (f *fakeNotebooks) GetInferenceService(_ context.Context, _, _ string) (kub
 	}
 	if f.inferencePhase != "" {
 		service.Status.Phase = &kube.InferenceServicePhase{Name: f.inferencePhase, Reason: f.inferenceReason}
+	}
+	if f.inferenceEndpoint != "" {
+		service.Status.Endpoint = &kube.InferenceEndpoint{Internal: f.inferenceEndpoint}
 	}
 	return service, f.found, f.err
 }

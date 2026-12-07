@@ -137,8 +137,11 @@ func validateExternalAgentModel(entry ExternalAgentModel) error {
 }
 
 // ListChatAgentModels is the Chat page's picker: external models first, then
-// the caller's own running deployments, skipping ids already listed. External
-// models are platform-wide, so every account sees them.
+// the caller's own running deployments, skipping ids already listed. Only
+// deployments whose serving engine offers a chat API are included; custom NER,
+// embedding or segmentation services run as inference services but cannot
+// answer a chat turn. External models are platform-wide, so every account sees
+// them.
 func ListChatAgentModels(ownerID int64, externalFile string) ([]AgentModel, error) {
 	external, err := LoadExternalAgentModels(externalFile)
 	if err != nil {
@@ -155,6 +158,9 @@ func ListChatAgentModels(ownerID int64, externalFile string) ([]AgentModel, erro
 		seen[entry.ID] = struct{}{}
 	}
 	for _, entry := range running {
+		if !ChatCapableEngine(entry.Engine) {
+			continue
+		}
 		if _, duplicate := seen[entry.ID]; duplicate {
 			continue
 		}

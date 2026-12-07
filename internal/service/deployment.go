@@ -133,6 +133,7 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 			"modelName":       name,
 		},
 	}
+	invokeSpec, _ := InvokeSpecFromAnnotations(artifact.Annotations)
 	if s.cfg.StudioDryRun {
 		return &WorkspaceDTO{
 			Kind:       WorkspaceInference,
@@ -142,6 +143,7 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 			Namespace:  s.cfg.StudioNamespace,
 			Phase:      WorkspacePlanned,
 			Matched:    matched,
+			InvokeKind: invokeSpec.Action,
 			DryRun:     true,
 		}, nil
 	}
@@ -172,6 +174,8 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		Phase:       model.WorkspaceCreating,
 		Matched:     string(matchedJSON),
 		Spec:        string(specJSON),
+		InvokeKind:  invokeSpec.Action,
+		InvokePath:  invokeSpec.Path,
 		AdminExempt: isRoot,
 	}
 	if err := model.DB.Create(&row).Error; err != nil {
@@ -280,6 +284,9 @@ var inheritedModelVersionAnnotations = []string{
 	// carries the same accelerator hint.
 	annotationRunnable,
 	annotationAccelerator,
+	// A fine-tune keeps the base version's native task unless its own version
+	// is annotated differently later.
+	NoOpenAIAnnotation,
 }
 
 func inheritModelVersionAnnotations(dst, src map[string]string) {

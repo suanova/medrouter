@@ -82,6 +82,8 @@ export interface ChatTurn {
   toolCalls: unknown[]
   artifacts: ChatArtifact[]
   error?: string
+  /** Stable error code the UI can translate; raw text stays in `error`. */
+  errorCode?: string
   startedAt: number
   finishedAt?: number
 }

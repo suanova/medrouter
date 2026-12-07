@@ -167,6 +167,9 @@ type ModelArtifact struct {
 	// medrouter.io/runnable annotation on the chosen ModelVersion.
 	Runnable    bool
 	Accelerator string
+	// Annotations are the ModelVersion's metadata annotations, used to decide
+	// whether the deployed version is offered in 模型试用.
+	Annotations map[string]string
 }
 
 // Artifact resolves a model or a specific ModelVersion name. When given a model
@@ -206,6 +209,7 @@ func (c *ModelCatalog) Artifact(ctx context.Context, ref string) (ModelArtifact,
 		Adapter:      match.Metadata.Annotations["medrouter.io/lora-adapter"],
 		Runnable:     annotationBool(match.Metadata.Annotations, annotationRunnable),
 		Accelerator:  annotationText(match.Metadata.Annotations, annotationAccelerator, 40),
+		Annotations:  match.Metadata.Annotations,
 	}, true
 }
 

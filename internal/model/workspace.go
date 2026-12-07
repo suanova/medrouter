@@ -35,6 +35,12 @@ type Workspace struct {
 	Matched      string `gorm:"size:1024" json:"matched"`
 	ModelVersion string `gorm:"size:128" json:"model_version,omitempty"` // JSON: resources the backend chose
 	Spec         string `gorm:"size:8192" json:"-"`                      // JSON: the CR spec that was requested
+	// InvokeKind/InvokePath mirror the ModelVersion's medrouter.io/no-openai
+	// annotation. Together they decide whether the deployment appears in
+	// 模型试用, which task form it gets, and which upstream path is called; the
+	// reconciler keeps them in sync.
+	InvokeKind string `gorm:"size:16" json:"-"`
+	InvokePath string `gorm:"size:256" json:"-"`
 	// AdminExempt marks a row outside the one-per-kind rule. It is set for
 	// workspaces started by administrators; the partial unique index only
 	// covers rows where it is false.

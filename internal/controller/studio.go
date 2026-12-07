@@ -24,14 +24,21 @@ type StudioController struct {
 	favorites  *service.FavoriteService
 	workspaces *service.WorkspaceService
 	finetune   *service.FineTuneService
+	invoker    *service.ModelInvoker
 }
 
 func NewStudioController(
 	favorites *service.FavoriteService,
 	workspaces *service.WorkspaceService,
 	finetune *service.FineTuneService,
+	invoker *service.ModelInvoker,
 ) *StudioController {
-	return &StudioController{favorites: favorites, workspaces: workspaces, finetune: finetune}
+	return &StudioController{
+		favorites:  favorites,
+		workspaces: workspaces,
+		finetune:   finetune,
+		invoker:    invoker,
+	}
 }
 
 func (h *StudioController) requireUser(c *gin.Context) (*int64, bool) {
@@ -115,6 +122,39 @@ func (h *StudioController) ListWorkspaces(c *gin.Context) {
 		return
 	}
 	common.Success(c, gin.H{"workspaces": workspaces})
+}
+
+// InvokeModel runs one task of a deployed custom model (NER, retrieval,
+// segmentation). The AI gateway cannot route these native paths, so the server
+// calls the service endpoint directly after checking ownership.
+func (h *StudioController) InvokeModel(c *gin.Context) {
+	userID, ok := h.requireUser(c)
+	if !ok {
+		return
+	}
+	if h.invoker == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, "STUDIO_UNAVAILABLE",
+			"The studio is not available"))
+		return
+	}
+	var req service.InvokeRequest
+	// Segmentation tasks take far longer than the server's global JSON
+	// deadline, and the body may carry a base64 volume. Extend both ends of
+	// this one request before reading it; the service still caps the upstream
+	// call per task.
+	responseController := http.NewResponseController(c.Writer)
+	_ = responseController.SetReadDeadline(time.Now().Add(5 * time.Minute))
+	_ = responseController.SetWriteDeadline(time.Now().Add(35 * time.Minute))
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_REQUEST", "Invalid request body"))
+		return
+	}
+	result, apiErr := h.invoker.Invoke(c.Request.Context(), *userID, c.Param("name"), req)
+	if apiErr != nil {
+		common.Fail(c, apiErr)
+		return
+	}
+	common.Success(c, gin.H{"result": result})
 }
 
 // CreateWorkspace launches the environment for one starred entry. Everything

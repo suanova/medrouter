@@ -95,6 +95,12 @@ export function StudioPage() {
         workspace.source_name === favorite.name
     )
 
+  // Custom models expose a native task (NER, retrieval, segmentation) instead
+  // of a chat API; they run from the Chat page's 模型运行 tab.
+  const openRun = (workspace: Workspace) => {
+    void navigate({ to: '/chat', search: { tab: 'run', model: workspace.name } })
+  }
+
   const launchMutation = useMutation({
     mutationFn: ({ favorite, version }: { favorite: Favorite; version?: string }) =>
       createWorkspace(favorite.kind, favorite.name, undefined, version),
@@ -282,6 +288,11 @@ export function StudioPage() {
                     }
                     onDelete={() => deleteMutation.mutate(workspace)}
                     onOpen={() => openWorkspace(workspace)}
+                    onRun={
+                      workspace.invoke_kind && workspace.phase === 'running'
+                        ? () => openRun(workspace)
+                        : undefined
+                    }
                   />
                 ))}
               </div>
@@ -454,6 +465,7 @@ function WorkspaceCard({
   onToggle,
   onDelete,
   onOpen,
+  onRun,
 }: {
   workspace: Workspace
   locale: string
@@ -461,6 +473,7 @@ function WorkspaceCard({
   onToggle: () => void
   onDelete: () => void
   onOpen: () => void
+  onRun?: () => void
 }) {
   const { t } = useTranslation()
   const Icon =
@@ -503,6 +516,12 @@ function WorkspaceCard({
           {workspace.created_at ? formatRelativeTime(workspace.created_at, locale) : ''}
         </span>
         <span className='st-work-actions'>
+          {onRun ? (
+            <button type='button' className='ml-btn ml-btn-secondary st-work-btn' onClick={onRun}>
+              <Play aria-hidden='true' />
+              {t('studio.workspace.run')}
+            </button>
+          ) : null}
           {workspace.kind === 'notebook' && active ? (
             <button type='button' className='ml-btn ml-btn-secondary st-work-btn' onClick={onOpen}>
               <ExternalLink aria-hidden='true' />

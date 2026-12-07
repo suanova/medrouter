@@ -660,6 +660,7 @@
       "open": "Open",
       "stop": "Stop",
       "start": "Start",
+      "run": "Try",
       "delete": "Delete",
       "deleted": "{{name}} deleted.",
       "note": "One click from a star",
@@ -669,6 +670,56 @@
       "errorTitle": "Workspaces could not be loaded",
       "errorText": "Try again in a moment.",
       "openChat": "Chat"
+    },
+    "run": {
+      "title": "Try models",
+      "note": "Call a deployed special-purpose model by task",
+      "kinds": {
+        "ner": "Entity extraction",
+        "zeroshot": "Zero-shot classification",
+        "rerank": "Retrieval rerank",
+        "segment": "Image segmentation",
+        "totalseg": "Whole-body segmentation"
+      },
+      "hints": {
+        "ner": "Paste clinical text; the model returns entity spans and categories.",
+        "zeroshot": "Upload an image with candidate labels; the model scores each label.",
+        "rerank": "Enter a query and candidate documents; the model scores relevance.",
+        "segment": "Upload an image and draw a box around the lesion; the model returns a mask.",
+        "totalseg": "Upload a NIfTI volume; the model returns a segmentation archive."
+      },
+      "fields": {
+        "text": "Text",
+        "query": "Query",
+        "articles": "Candidate documents (one per line)",
+        "image": "Image",
+        "labels": "Candidate labels (comma separated)",
+        "box": "Lesion box (pixel coordinates)",
+        "x1": "X1",
+        "y1": "Y1",
+        "x2": "X2",
+        "y2": "Y2",
+        "nifti": "NIfTI volume",
+        "task": "Segmentation task"
+      },
+      "placeholders": {
+        "text": "Paste a clinical note or lab report…",
+        "articles": "One title or abstract per line…",
+        "labels": "pleural effusion, pneumothorax, pneumonia, normal"
+      },
+      "run": "Run",
+      "running": "Running…",
+      "failed": "The model call failed.",
+      "noEntities": "No entities were detected.",
+      "entity": "Category",
+      "word": "Entity",
+      "score": "Score",
+      "span": "Span",
+      "mask": "Segmentation mask",
+      "downloadMask": "Download mask",
+      "downloadZip": "Download segmentation",
+      "emptyTitle": "No special-purpose model available to try yet",
+      "emptyText": "Deploy one in Studio (NER / retrieval / segmentation), then come back here to try it."
     },
     "footer": {
       "source": "Workbenches · Starred"
@@ -1006,6 +1057,13 @@
   "Chat": "Chat",
   "chat": {
     "title": "Chat",
+    "tabs": {
+      "chat": "Chat",
+      "run": "Try models"
+    },
+    "runKicker": "MODEL HUB · TRY MODELS",
+    "runTitle": "Try models",
+    "runLead": "Pick a deployed special-purpose model and try it on its task: entity extraction, zero-shot classification, retrieval rerank and segmentation.",
     "lead": "Run a DeepSeek Harness agent that can read files, write documents and hand back what it produced. Every account works in its own directory.",
     "localHistory": "History stays in this browser",
     "panelNote": "dsh · user-scoped workspace",
@@ -1053,8 +1111,13 @@
     "presetLocked": "The preset is chosen when a conversation starts. Start a new conversation to switch.",
     "model": "Model",
     "promptTooLong": "Messages are limited to {{max}} characters.",
-    "noModelsText": "No running inference service yet: deploy a model in Studio, then start a conversation on it.",
-    "goStudio": "Open Studio"
+    "noModelsText": "No chat-capable model yet: deploy one on a chat runtime (vLLM / SGLang) in Studio, then start a conversation on it.",
+    "goStudio": "Open Studio",
+    "errors": {
+      "noRoute": "The gateway has no route for this model yet. Ask an administrator to configure it.",
+      "notChat": "This model does not provide a chat interface. Use it in Studio instead.",
+      "notAvailable": "That model is not available right now; pick another one from the list."
+    }
   },
   "dashboard": {
     "subtitle": "Your catalog, workbenches and conversations in one place.",
