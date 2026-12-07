@@ -57,6 +57,31 @@ func LimitUploadBody(maxBytes int64) gin.HandlerFunc {
 	}
 }
 
+// LimitLargeJSONBody caps a JSON route above the default API body limit. Studio
+// model runs carry base64-encoded images and volumes, which do not fit in the
+// 1 MiB every other JSON endpoint shares.
+func LimitLargeJSONBody(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if maxBytes <= 0 {
+			maxBytes = 1 << 20
+		}
+		if c.Request.ContentLength > maxBytes {
+			common.AbortFail(c, common.NewAPIErrorStatus(http.StatusRequestEntityTooLarge,
+				"INVALID_REQUEST", "Request body is too large"))
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+		if strings.EqualFold(c.Request.Method, http.MethodPost) {
+			if contentType := c.ContentType(); contentType != "" && contentType != "application/json" {
+				common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnsupportedMediaType,
+					"INVALID_REQUEST", "Content-Type must be application/json"))
+				return
+			}
+		}
+		c.Next()
+	}
+}
+
 // SecurityHeaders sets conservative defaults for both API and static replies.
 func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {

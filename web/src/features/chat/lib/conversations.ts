@@ -108,6 +108,22 @@ function taskErrorText(task: ChatTask): string {
   return ''
 }
 
+/**
+ * Maps upstream model errors to stable codes the thread translates. The AI
+ * gateway reports a missing model route differently from a service that has no
+ * chat endpoint; both used to reach the user as a raw 404 body.
+ */
+function taskErrorCode(task: ChatTask): string | undefined {
+  const message = task.error?.message ?? ''
+  if (/no matching route|not configured in the gateway/i.test(message)) {
+    return 'MODEL_NO_ROUTE'
+  }
+  if (/\b404\b/.test(message) && /not found/i.test(message)) {
+    return 'MODEL_NOT_CHAT_CAPABLE'
+  }
+  return task.error?.code || undefined
+}
+
 /** Fold a polled task into the turn that submitted it. */
 export function applyTaskToTurn(turn: ChatTurn, task: ChatTask): ChatTurn {
   const state = turnStateFromTask(task)
@@ -122,6 +138,7 @@ export function applyTaskToTurn(turn: ChatTurn, task: ChatTask): ChatTurn {
     toolCalls: Array.isArray(task.toolCalls) ? task.toolCalls : turn.toolCalls,
     artifacts: Array.isArray(task.artifacts) ? task.artifacts : turn.artifacts,
     error: state === 'failed' ? taskErrorText(task) : undefined,
+    errorCode: state === 'failed' ? taskErrorCode(task) : undefined,
     finishedAt: state === 'running' ? undefined : (task.finishedAt ?? Date.now()),
   }
 }

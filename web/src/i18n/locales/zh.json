@@ -654,6 +654,7 @@
       "open": "打开",
       "stop": "停止",
       "start": "启动",
+      "run": "试用",
       "delete": "删除",
       "deleted": "已删除 {{name}}。",
       "note": "收藏后一键启动",
@@ -663,6 +664,56 @@
       "errorTitle": "工作台加载失败",
       "errorText": "请稍后重试。",
       "openChat": "对话"
+    },
+    "run": {
+      "title": "模型试用",
+      "note": "按任务直接调用已部署的专用模型",
+      "kinds": {
+        "ner": "实体抽取",
+        "zeroshot": "零样本分类",
+        "rerank": "检索重排",
+        "segment": "图像分割",
+        "totalseg": "全身分割"
+      },
+      "hints": {
+        "ner": "输入病历文本，模型返回实体 span 与类别。",
+        "zeroshot": "上传图像并给出候选标签，模型返回每个标签的匹配分数。",
+        "rerank": "输入查询和候选文档，模型返回相关性分数。",
+        "segment": "上传图像并框选病灶，模型返回分割掩码。",
+        "totalseg": "上传 NIfTI 体积，模型返回分割结果压缩包。"
+      },
+      "fields": {
+        "text": "文本",
+        "query": "查询",
+        "articles": "候选文档（每行一篇）",
+        "image": "图像",
+        "labels": "候选标签（逗号分隔）",
+        "box": "病灶框（像素坐标）",
+        "x1": "X1",
+        "y1": "Y1",
+        "x2": "X2",
+        "y2": "Y2",
+        "nifti": "NIfTI 文件",
+        "task": "分割任务"
+      },
+      "placeholders": {
+        "text": "粘贴一段病历或检验报告…",
+        "articles": "每行一篇标题或摘要…",
+        "labels": "胸腔积液, 气胸, 肺炎, 正常"
+      },
+      "run": "运行",
+      "running": "运行中…",
+      "failed": "调用失败。",
+      "noEntities": "没有识别到实体。",
+      "entity": "类别",
+      "word": "实体",
+      "score": "分数",
+      "span": "位置",
+      "mask": "分割掩码",
+      "downloadMask": "下载掩码",
+      "downloadZip": "下载分割结果",
+      "emptyTitle": "还没有可试用的专用模型",
+      "emptyText": "先在工作室部署一个专用模型（NER / 检索 / 分割），再回到这里试用。"
     },
     "footer": {
       "source": "工作台 · 收藏"
@@ -999,6 +1050,13 @@
   },
   "chat": {
     "title": "对话",
+    "tabs": {
+      "chat": "对话",
+      "run": "模型试用"
+    },
+    "runKicker": "MODEL HUB · 模型试用",
+    "runTitle": "模型试用",
+    "runLead": "选择一个已部署运行的专用模型，按任务直接试用：实体抽取、零样本分类、检索重排、图像分割。",
     "lead": "运行 DeepSeek Harness 智能体：它能在你的专属工作目录里读写文件、生成文档，并把产物交还给你。",
     "localHistory": "历史记录保存在本浏览器",
     "panelNote": "dsh · 按用户隔离的工作区",
@@ -1044,8 +1102,13 @@
     "presetLocked": "预设只能在会话开始时选择；换预设请新建对话。",
     "model": "模型",
     "promptTooLong": "消息最多 {{max}} 个字符。",
-    "noModelsText": "还没有运行中的推理服务：先在 Studio 部署一个模型，再回到这里对话。",
-    "goStudio": "去 Studio 部署"
+    "noModelsText": "还没有可对话的模型：先在 Studio 部署一个运行在对话引擎（vLLM / SGLang）上的模型，再回到这里对话。",
+    "goStudio": "去 Studio 部署",
+    "errors": {
+      "noRoute": "网关尚未配置该模型的对话路由，请联系管理员。",
+      "notChat": "该模型没有可用的对话接口，请到 Studio 使用对应功能。",
+      "notAvailable": "该模型当前不可用，请从列表中选择其他模型。"
+    }
   },
   "Chat": "对话",
   "dashboard": {

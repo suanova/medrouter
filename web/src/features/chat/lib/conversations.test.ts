@@ -85,6 +85,35 @@ describe('applyTaskToTurn', () => {
     expect(updated.state).toBe('failed')
     expect(updated.reply).toBe('partial')
     expect(updated.error).toContain('task timed out')
+    expect(updated.errorCode).toBe('timeout')
+  })
+
+  it('classifies gateway model errors so the thread can translate them', () => {
+    const noRoute = applyTaskToTurn(turn(), task({
+      status: 'failed',
+      reply: undefined,
+      error: {
+        code: 'PI_AI_ERROR',
+        message:
+          '404 No matching route found. It is likely because the model specified in your request is not configured in the Gateway. (PI_AI_ERROR)',
+      },
+    }))
+    expect(noRoute.errorCode).toBe('MODEL_NO_ROUTE')
+
+    const notChat = applyTaskToTurn(turn(), task({
+      status: 'failed',
+      reply: undefined,
+      error: { code: 'PI_AI_ERROR', message: '404 {"detail":"Not Found"} (PI_AI_ERROR)' },
+    }))
+    expect(notChat.errorCode).toBe('MODEL_NOT_CHAT_CAPABLE')
+  })
+
+  it('clears a stale error code when a later poll succeeds', () => {
+    const existing = turn({ state: 'failed', error: 'boom', errorCode: 'MODEL_NO_ROUTE' })
+    const updated = applyTaskToTurn(existing, task({ status: 'completed', reply: 'ok' }))
+    expect(updated.state).toBe('done')
+    expect(updated.error).toBeUndefined()
+    expect(updated.errorCode).toBeUndefined()
   })
 
   it('does not erase data when a poll omits fields', () => {

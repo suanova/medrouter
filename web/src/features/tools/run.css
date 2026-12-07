@@ -1,0 +1,227 @@
+/* Model runs: shared by the Chat run tab and any Studio entry point. */
+
+.ml-scope .st-run {
+  margin-top: 0;
+}
+
+.ml-scope .st-run-body {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ml-scope .st-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ml-scope .st-run-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: var(--ml-bg);
+  color: var(--ml-fg);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.ml-scope .st-run-item:hover {
+  border-color: color-mix(in oklch, var(--ml-accent) 45%, var(--ml-border));
+}
+
+.ml-scope .st-run-item.is-active {
+  border-color: var(--ml-accent);
+  background: var(--ml-accent-soft);
+}
+
+.ml-scope .st-run-item strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ml-scope .st-run-item span {
+  font-family: var(--ml-mono);
+  font-size: 10.5px;
+  color: var(--ml-muted);
+}
+
+.ml-scope .st-run-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: var(--ml-bg);
+}
+
+.ml-scope .st-run-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ml-muted);
+}
+
+.ml-scope .st-run-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ml-muted);
+}
+
+.ml-scope .st-run-field input,
+.ml-scope .st-run-field textarea,
+.ml-scope .st-run-field select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: var(--ml-surface);
+  color: var(--ml-fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ml-scope .st-run-field input[type='file'] {
+  padding: 7px 9px;
+  font-family: var(--ml-mono);
+  font-size: 11.5px;
+}
+
+.ml-scope .st-run-field input:focus-visible,
+.ml-scope .st-run-field textarea:focus-visible,
+.ml-scope .st-run-field select:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: 1px;
+}
+
+.ml-scope .st-run-field small {
+  font-family: var(--ml-mono);
+  font-size: 11px;
+  color: var(--ml-muted);
+}
+
+.ml-scope .st-run-box {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ml-scope .st-run-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ml-scope .st-run-error {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: var(--ml-radius);
+  background: var(--ml-danger-soft);
+  color: var(--ml-danger-ink);
+  font-size: 12.5px;
+}
+
+.ml-scope .st-run-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ml-muted);
+}
+
+.ml-scope .st-run-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.ml-scope .st-run-table th,
+.ml-scope .st-run-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--ml-border);
+  text-align: left;
+}
+
+.ml-scope .st-run-table th {
+  font-family: var(--ml-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ml-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ml-scope .st-run-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ml-scope .st-run-scores li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--ml-radius);
+  background: var(--ml-surface);
+  font-size: 12.5px;
+}
+
+.ml-scope .st-run-score-value {
+  flex: none;
+  font-family: var(--ml-mono);
+  font-size: 12px;
+  color: var(--ml-accent-ink);
+}
+
+.ml-scope .st-run-score-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ml-scope .st-run-mask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ml-scope .st-run-mask img {
+  max-width: 100%;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  image-rendering: pixelated;
+}
+
+.ml-scope .st-run-mask-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--ml-mono);
+  font-size: 11.5px;
+  color: var(--ml-muted);
+}
+
+@media (max-width: 860px) {
+  .ml-scope .st-run-body {
+    grid-template-columns: 1fr;
+  }
+
+  .ml-scope .st-run-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

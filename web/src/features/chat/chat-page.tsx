@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
+import { WORKSPACES_QUERY_KEY, fetchWorkspaces } from '@/features/studio/workspaces-api'
+import { RunWorkspaces } from '@/features/tools/run-workspaces'
 import { apiErrorMessage } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -24,6 +26,11 @@ export function ChatPage() {
     queryKey: ['chat', 'status'],
     queryFn: fetchChatStatus,
     staleTime: 60_000,
+  })
+  const workspacesQuery = useQuery({
+    queryKey: WORKSPACES_QUERY_KEY,
+    queryFn: fetchWorkspaces,
+    enabled: Boolean(user),
   })
   const status = statusQuery.data
   const defaultPreset = status?.default_preset || 'standard'
@@ -45,6 +52,7 @@ export function ChatPage() {
 
   const search = useSearch({ from: '/_authenticated/chat' })
   const navigate = useNavigate()
+  const tab = search.tab ?? 'chat'
   const launched = useRef('')
   const refetched = useRef('')
 
@@ -144,6 +152,10 @@ export function ChatPage() {
     }
   }, [activeConversation, cancel])
 
+  const selectTab = (next: 'chat' | 'run') => {
+    void navigate({ to: '/chat', search: { ...search, tab: next } })
+  }
+
   return (
     <div className='ml-scope'>
       <SiteHeader />
@@ -151,78 +163,113 @@ export function ChatPage() {
         <div className='ml-container chat-container'>
           <header className='chat-page-head'>
             <div>
-              <p className='chat-kicker'>DSH · DeepSeek Harness</p>
-              <h1>{t('chat.title')}</h1>
-              <p className='chat-lead'>{t('chat.lead')}</p>
+              <p className='chat-kicker'>
+                {tab === 'chat' ? 'DSH · DeepSeek Harness' : t('chat.runKicker')}
+              </p>
+              <h1>{tab === 'chat' ? t('chat.title') : t('chat.runTitle')}</h1>
+              <p className='chat-lead'>{tab === 'chat' ? t('chat.lead') : t('chat.runLead')}</p>
             </div>
-            <span className='chat-local-note'>{t('chat.localHistory')}</span>
+            {tab === 'chat' ? (
+              <span className='chat-local-note'>{t('chat.localHistory')}</span>
+            ) : null}
           </header>
 
-          {statusQuery.isError ? (
-            <div className='chat-banner is-error' role='alert'>
-              <AlertTriangle aria-hidden='true' />
-              {apiErrorMessage(statusQuery.error) ?? t('chat.statusFailed')}
-            </div>
-          ) : null}
-          {statusQuery.isPending ? (
-            <div className='chat-banner'>
-              <Loader2 aria-hidden='true' className='chat-spinner' />
-              {t('chat.loading')}
-            </div>
-          ) : null}
-          {status && !enabled ? (
-            <div className='chat-banner is-warning' role='status'>
-              <AlertTriangle aria-hidden='true' />
-              {t('chat.disabledText')}
-            </div>
-          ) : null}
-          {status && enabled && !hasModels ? (
-            <div className='chat-banner is-warning' role='status'>
-              <AlertTriangle aria-hidden='true' />
-              <span>
-                {t('chat.noModelsText')}{' '}
-                <Link to='/studio' className='chat-banner-link'>
-                  {t('chat.goStudio')}
-                </Link>
-              </span>
-            </div>
-          ) : null}
-
-          <div className='chat-shell'>
-            <ConversationList
-              conversations={conversations}
-              activeId={activeId}
-              onSelect={selectConversation}
-              onCreate={handleCreate}
-              onDelete={removeConversation}
-            />
-            <section className='chat-panel' aria-label={t('chat.title')}>
-              <div className='chat-panel-head'>
-                <div>
-                  <h2>{activeConversation?.title || t('chat.untitled')}</h2>
-                  <p>{t('chat.panelNote')}</p>
-                </div>
-                {running ? <span className='chat-live'>{t('chat.running')}</span> : null}
-              </div>
-              <ChatThread conversation={activeConversation} enabled={enabled} />
-              <ChatComposer
-                disabled={!enabled || statusQuery.isPending || !hasModels}
-                sending={sending}
-                canceling={canceling}
-                running={running}
-                uploads={status?.uploads ?? null}
-                preset={activeConversation?.preset ?? defaultPreset}
-                presetLocked={Boolean(activeConversation && activeConversation.turns.length > 0)}
-                onPresetChange={handlePresetChange}
-                models={models}
-                model={activeConversation?.model || defaultModel}
-                onModelChange={handleModelChange}
-                maxPromptChars={status?.max_prompt_chars ?? 100000}
-                onSend={handleSend}
-                onCancel={handleCancel}
-              />
-            </section>
+          <div className='chat-tabs' role='tablist' aria-label={t('chat.title')}>
+            <button
+              type='button'
+              role='tab'
+              aria-selected={tab === 'chat'}
+              className={tab === 'chat' ? 'chat-tab is-active' : 'chat-tab'}
+              onClick={() => selectTab('chat')}
+            >
+              {t('chat.tabs.chat')}
+            </button>
+            <button
+              type='button'
+              role='tab'
+              aria-selected={tab === 'run'}
+              className={tab === 'run' ? 'chat-tab is-active' : 'chat-tab'}
+              onClick={() => selectTab('run')}
+            >
+              {t('chat.tabs.run')}
+            </button>
           </div>
+
+          {tab === 'run' ? (
+            <RunWorkspaces
+              key={search.model ?? 'run'}
+              workspaces={workspacesQuery.data ?? []}
+              initialName={search.model}
+            />
+          ) : (
+            <>
+              {statusQuery.isError ? (
+                <div className='chat-banner is-error' role='alert'>
+                  <AlertTriangle aria-hidden='true' />
+                  {apiErrorMessage(statusQuery.error) ?? t('chat.statusFailed')}
+                </div>
+              ) : null}
+              {statusQuery.isPending ? (
+                <div className='chat-banner'>
+                  <Loader2 aria-hidden='true' className='chat-spinner' />
+                  {t('chat.loading')}
+                </div>
+              ) : null}
+              {status && !enabled ? (
+                <div className='chat-banner is-warning' role='status'>
+                  <AlertTriangle aria-hidden='true' />
+                  {t('chat.disabledText')}
+                </div>
+              ) : null}
+              {status && enabled && !hasModels ? (
+                <div className='chat-banner is-warning' role='status'>
+                  <AlertTriangle aria-hidden='true' />
+                  <span>
+                    {t('chat.noModelsText')}{' '}
+                    <Link to='/studio' className='chat-banner-link'>
+                      {t('chat.goStudio')}
+                    </Link>
+                  </span>
+                </div>
+              ) : null}
+
+              <div className='chat-shell'>
+                <ConversationList
+                  conversations={conversations}
+                  activeId={activeId}
+                  onSelect={selectConversation}
+                  onCreate={handleCreate}
+                  onDelete={removeConversation}
+                />
+                <section className='chat-panel' aria-label={t('chat.title')}>
+                  <div className='chat-panel-head'>
+                    <div>
+                      <h2>{activeConversation?.title || t('chat.untitled')}</h2>
+                      <p>{t('chat.panelNote')}</p>
+                    </div>
+                    {running ? <span className='chat-live'>{t('chat.running')}</span> : null}
+                  </div>
+                  <ChatThread conversation={activeConversation} enabled={enabled} />
+                  <ChatComposer
+                    disabled={!enabled || statusQuery.isPending || !hasModels}
+                    sending={sending}
+                    canceling={canceling}
+                    running={running}
+                    uploads={status?.uploads ?? null}
+                    preset={activeConversation?.preset ?? defaultPreset}
+                    presetLocked={Boolean(activeConversation && activeConversation.turns.length > 0)}
+                    onPresetChange={handlePresetChange}
+                    models={models}
+                    model={activeConversation?.model || defaultModel}
+                    onModelChange={handleModelChange}
+                    maxPromptChars={status?.max_prompt_chars ?? 100000}
+                    onSend={handleSend}
+                    onCancel={handleCancel}
+                  />
+                </section>
+              </div>
+            </>
+          )}
         </div>
       </main>
     </div>

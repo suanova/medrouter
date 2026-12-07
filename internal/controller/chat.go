@@ -172,6 +172,22 @@ func (cc *ChatController) Submit(c *gin.Context) {
 			"That model is not available; pick one from the list"))
 		return
 	}
+	// Deployments served by a non-chat engine (NER, embeddings, segmentation)
+	// would reach the AI gateway and fail there with an opaque 404. External
+	// models are platform-configured chat endpoints and skip this check.
+	if route.Provider == cc.cfg.DshProviderPrefix+model {
+		found, chatCapable, capErr := service.RunningAgentModelChatCapable(user.ID, model)
+		if capErr != nil {
+			log.Printf("chat: check model capability for user %d: %v", user.ID, capErr)
+			common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
+			return
+		}
+		if found && !chatCapable {
+			common.Fail(c, common.NewAPIErrorStatus(http.StatusConflict, "MODEL_NOT_CHAT_CAPABLE",
+				"That model does not provide a chat API; use it in Studio instead"))
+			return
+		}
+	}
 	task, err := cc.dsh.Submit(c.Request.Context(), user.ID, service.DshSubmitInput{
 		Prompt:      prompt,
 		SessionID:   req.SessionID,

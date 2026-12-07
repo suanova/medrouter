@@ -467,7 +467,7 @@ helm upgrade --install medrouter ./helm/medrouter-chart -n medrouter --create-na
 ### 模型来源与刷新
 
 - 用户在 Studio 部署模型后，`InferenceService` 就绪，workspace 的 `phase` 变为 `running`。
-- 对话页的模型下拉 = 平台配置的外部模型（如有）+ 当前用户 `running` 的推理服务；显示 `ModelVersion` 名称（外部模型显示配置里的 `name`），提交的 id 是服务名（如 `biomistral-7b-u3-svc`）或外部模型的 `id`。
+- 对话页的模型下拉 = 平台配置的外部模型（如有）+ 当前用户 `running` 且运行在对话引擎（vLLM/SGLang）上的推理服务；显示 `ModelVersion` 名称（外部模型显示配置里的 `name`），提交的 id 是服务名（如 `biomistral-7b-u3-svc`）或外部模型的 `id`。
 - dsh 容器启动时调用 MedRouter 的 `/api/chat/runtime/models`（`Authorization: Bearer $DSH_API_KEY`）拿到**全部** running 服务与外部模型配置，为每个条目生成一条 pi-ai 路由：
   - 部署服务：provider id = `dsh.providerPrefix` + 服务名（默认 `mr-<服务名>`），model id = 服务名，`baseURL` = `dsh.llm.baseURL`；请求体里的 `model` 就是服务名，私有 AI 网关的 ext_proc 会据此设置 `x-ai-eg-model` 并选中后端，客户端不需要自己加头
   - 外部模型：provider id = `dsh.externalModels.providerPrefix` + `id`（默认 `mr-ext-<id>`），`baseURL` / `model` / 密钥来自 Secret 条目
@@ -477,6 +477,26 @@ helm upgrade --install medrouter ./helm/medrouter-chart -n medrouter --create-na
 - 部署的模型必须通过 AI 网关提供 OpenAI 兼容的 `chat/completions`，并且支持 tool
   calling（vLLM/SGLang 需要在 runtime profile 里开启对应的 tool parser）；否则智能体
   可以回答，但无法调用工具或产出文件。
+
+### 模型试用
+
+- 对话页的「模型试用」tab 列出当前用户 `running`、且其 `ModelVersion` 带
+  `medrouter.io/no-openai` 注解的推理服务。注解统一表示"该模型不提供 OpenAI 兼容的
+  chat API"，注解的**值描述它自己的原生 API**，不再依赖模型名硬编码。
+- 值是一段 JSON：`action` 决定任务表单和请求构造，`path` 是服务端调用的上游路径
+  （可省略，按 action 使用默认值）：
+
+  ```yaml
+  metadata:
+    annotations:
+      medrouter.io/no-openai: '{"action":"ner","path":"/predict"}'
+  ```
+
+- `action` 取值：`ner`、`zeroshot`、`rerank`、`segment`、`totalseg`（也接受
+  `zero-shot`、`total-seg` 等常见写法）；缺省、非法 action 或非法 path（必须是以
+  `/` 开头的绝对路径，不能带 scheme/`..`）不展示。
+- MedRouter 部署时读取注解并写入 workspace，reconciler 会持续同步，增删注解无需重新部署；调用时服务端再次校验归属、运行状态和 action，并**直连服务原生 API**（路径来自注解），不经过只接受标准 AI API 路径的 AI 网关。
+- 例：`kubectl annotate modelversion openmed-ner-fp16 'medrouter.io/no-openai={"action":"ner","path":"/predict"}' --overwrite`
 
 ### 外部模型（可选）
 

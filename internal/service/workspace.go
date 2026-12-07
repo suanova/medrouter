@@ -101,7 +101,10 @@ type WorkspaceDTO struct {
 	Matched      MatchedResources `json:"matched"`
 	DryRun       bool             `json:"dry_run,omitempty"`
 	ModelVersion string           `json:"model_version,omitempty"`
-	CreatedAt    string           `json:"created_at,omitempty"`
+	// InvokeKind names the native task a running custom model exposes, so the
+	// Studio can render the right form. Empty for chat models and notebooks.
+	InvokeKind string `json:"invoke_kind,omitempty"`
+	CreatedAt  string `json:"created_at,omitempty"`
 }
 
 // WorkspaceService turns a favorite into a running environment. It owns the
@@ -363,12 +366,26 @@ func (s *WorkspaceService) Reconcile(ctx context.Context) {
 	}
 	for _, row := range rows {
 		if row.Kind == WorkspaceInference {
-			phase, reason, endpoint, ok := s.inferenceState(ctx, row)
-			if !ok || (phase == row.Phase && reason == row.Reason && endpoint == row.Endpoint) {
+			updates := map[string]any{}
+			if phase, reason, endpoint, ok := s.inferenceState(ctx, row); ok &&
+				(phase != row.Phase || reason != row.Reason || endpoint != row.Endpoint) {
+				updates["phase"] = phase
+				updates["reason"] = reason
+				updates["endpoint"] = endpoint
+			}
+			// The ModelVersion annotation decides whether this deployment is
+			// offered in 模型试用 and which native API it declares; re-read it
+			// so adding or removing the annotation takes effect without
+			// redeploying.
+			if spec, ok := InvokeSpecForWorkspace(ctx, s.cluster, row); ok &&
+				(spec.Action != row.InvokeKind || spec.Path != row.InvokePath) {
+				updates["invoke_kind"] = spec.Action
+				updates["invoke_path"] = spec.Path
+			}
+			if len(updates) == 0 {
 				continue
 			}
-			model.DB.Model(&model.Workspace{}).Where("id = ?", row.ID).
-				Updates(map[string]any{"phase": phase, "reason": reason, "endpoint": endpoint})
+			model.DB.Model(&model.Workspace{}).Where("id = ?", row.ID).Updates(updates)
 			continue
 		}
 		if row.Kind == WorkspaceFinetune {
@@ -624,6 +641,7 @@ func toWorkspaceDTO(row model.Workspace) WorkspaceDTO {
 		Reason:       row.Reason,
 		Endpoint:     row.Endpoint,
 		ModelVersion: row.ModelVersion,
+		InvokeKind:   row.InvokeKind,
 	}
 	if row.Matched != "" {
 		_ = json.Unmarshal([]byte(row.Matched), &dto.Matched)

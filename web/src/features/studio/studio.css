@@ -652,6 +652,3 @@
   background: var(--ml-success-soft);
 }
 
-.ml-scope .st-work-phase.is-succeeded i {
-  background: var(--ml-success);
-}

@@ -117,14 +117,18 @@ func newTestApp(t *testing.T, mutate func(*config.Config)) *testApp {
 			service.NewDatasetCatalog(cfg, kube.DisabledSource),
 			nil,
 		),
-		Studio: controller.NewStudioController(
-			service.NewFavoriteService(),
-			service.NewWorkspaceService(cfg, nil, nil),
-			service.NewFineTuneService(
-				service.NewModelCatalog(cfg, kube.DisabledSource),
-				service.NewDatasetCatalog(cfg, kube.DisabledSource),
-			),
-		),
+		Studio: func() *controller.StudioController {
+			workspaces := service.NewWorkspaceService(cfg, nil, nil)
+			return controller.NewStudioController(
+				service.NewFavoriteService(),
+				workspaces,
+				service.NewFineTuneService(
+					service.NewModelCatalog(cfg, kube.DisabledSource),
+					service.NewDatasetCatalog(cfg, kube.DisabledSource),
+				),
+				service.NewModelInvoker(cfg, workspaces),
+			)
+		}(),
 		Chat:     controller.NewChatController(cfg, service.NewDshClient(cfg)),
 		Sessions: sessions,
 	})

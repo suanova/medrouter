@@ -24,9 +24,15 @@ type InferenceServiceStatus struct {
 	// Ready or Failed. It is absent until the first verdict.
 	Phase      *InferenceServicePhase `json:"phase,omitempty"`
 	Conditions []Condition            `json:"conditions"`
+	// Endpoint is the current operator shape: {"internal": "svc.ns.svc:30000"}.
+	Endpoint *InferenceEndpoint `json:"endpoint,omitempty"`
 	// Endpoints is intentionally free-form: the operator has changed its shape
 	// once already, and the studio only needs an address when one is present.
 	Endpoints []map[string]any `json:"endpoints"`
+}
+
+type InferenceEndpoint struct {
+	Internal string `json:"internal"`
 }
 
 type InferenceServicePhase struct {
@@ -134,6 +140,11 @@ func InferenceServiceReady(service InferenceService) bool {
 // InferenceServiceEndpoint returns the first endpoint address the operator
 // published, if any.
 func InferenceServiceEndpoint(service InferenceService) string {
+	if service.Status.Endpoint != nil {
+		if internal := service.Status.Endpoint.Internal; internal != "" {
+			return internal
+		}
+	}
 	for _, endpoint := range service.Status.Endpoints {
 		for _, key := range []string{"address", "url"} {
 			if value, ok := endpoint[key].(string); ok && value != "" {
