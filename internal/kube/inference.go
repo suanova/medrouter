@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 const (
@@ -13,10 +14,31 @@ const (
 	modelVersionBase     = "/apis/ai.cubestack.io/v1alpha1/modelversions"
 )
 
-// InferenceService decodes the status the studio projects.
+// InferenceService decodes the spec facts the studio reconciles and the status
+// it projects.
 type InferenceService struct {
 	Metadata ObjectMeta             `json:"metadata"`
+	Spec     InferenceServiceSpec   `json:"spec"`
 	Status   InferenceServiceStatus `json:"status"`
+}
+
+// InferenceServiceRoute is one service's gateway publication. The operator
+// treats an absent route, or one without an aigatewayRouter, as not published:
+// the service is then reachable only through its ClusterIP endpoint.
+type InferenceServiceRoute struct {
+	AIGatewayRouter string `json:"aigatewayRouter,omitempty"`
+	ModelName       string `json:"modelName,omitempty"`
+}
+
+type InferenceServiceSpec struct {
+	Route *InferenceServiceRoute `json:"route,omitempty"`
+}
+
+// HasRoute reports whether the service is published to a gateway. Decoding the
+// route (rather than accepting any non-null JSON) keeps an empty object, or an
+// object with an empty router, from being mistaken for a publication.
+func (s InferenceService) HasRoute() bool {
+	return s.Spec.Route != nil && strings.TrimSpace(s.Spec.Route.AIGatewayRouter) != ""
 }
 
 type InferenceServiceStatus struct {
@@ -65,6 +87,14 @@ func (c *Client) GetInferenceService(ctx context.Context, namespace, name string
 		return InferenceService{}, false, err
 	}
 	return service, true, nil
+}
+
+// UnpublishInferenceService removes the gateway route from one service without
+// touching its workload, leaving the ClusterIP endpoint in place. A merge patch
+// with a null route is idempotent, so the reconciler can retry safely.
+func (c *Client) UnpublishInferenceService(ctx context.Context, namespace, name string) error {
+	return c.send(ctx, http.MethodPatch, fmt.Sprintf(inferenceServiceBase, namespace)+"/"+name,
+		"application/merge-patch+json", map[string]any{"spec": map[string]any{"route": nil}}, nil)
 }
 
 // DeleteInferenceService removes one service.

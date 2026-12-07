@@ -46,6 +46,7 @@ type WorkspaceCluster interface {
 
 	CreateInferenceService(ctx context.Context, namespace, name string, labels map[string]string, spec map[string]any) (kube.InferenceService, error)
 	GetInferenceService(ctx context.Context, namespace, name string) (kube.InferenceService, bool, error)
+	UnpublishInferenceService(ctx context.Context, namespace, name string) error
 	DeleteInferenceService(ctx context.Context, namespace, name string) error
 
 	CreateModelVersion(ctx context.Context, name string, labels, annotations map[string]string, spec map[string]any) error
@@ -366,9 +367,14 @@ func (s *WorkspaceService) Reconcile(ctx context.Context) {
 	}
 	for _, row := range rows {
 		if row.Kind == WorkspaceInference {
+			service, found, err := s.cluster.GetInferenceService(ctx, row.Namespace, row.Name)
+			if err != nil || !found {
+				continue
+			}
+			s.retireNonChatRoute(ctx, row, service)
 			updates := map[string]any{}
-			if phase, reason, endpoint, ok := s.inferenceState(ctx, row); ok &&
-				(phase != row.Phase || reason != row.Reason || endpoint != row.Endpoint) {
+			if phase, reason, endpoint := projectInferenceState(service); phase != row.Phase ||
+				reason != row.Reason || endpoint != row.Endpoint {
 				updates["phase"] = phase
 				updates["reason"] = reason
 				updates["endpoint"] = endpoint
