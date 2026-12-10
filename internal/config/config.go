@@ -292,12 +292,14 @@ func Load() (*Config, error) {
 		SMSVerificationEnabled: boolEnv("SMS_VERIFICATION_ENABLED", appEnv != "production"),
 		SMSDebugMode:           boolEnv("SMS_DEBUG_MODE", appEnv != "production"),
 		AllowSMSDebugInProd:    boolEnv("ALLOW_SMS_DEBUG_IN_PRODUCTION", false),
-		USMSEndpoint:           strings.TrimSpace(getenv("USMS_ENDPOINT", "https://api.usuanova.com/")),
-		USMSPublicKey:          os.Getenv("USMS_PUBLIC_KEY"),
-		USMSPrivateKey:         os.Getenv("USMS_PRIVATE_KEY"),
-		USMSProjectID:          os.Getenv("USMS_PROJECT_ID"),
-		USMSTemplateID:         os.Getenv("USMS_TEMPLATE_ID"),
-		USMSSignature:          os.Getenv("USMS_SIGNATURE"),
+		USMSEndpoint:   strings.TrimSpace(getenv("USMS_ENDPOINT", "https://api.usuanova.com/")),
+		// Trimmed: a Secret created with --from-file keeps the trailing
+		// newline, and one stray byte changes the signature (RetCode 171).
+		USMSPublicKey:  strings.TrimSpace(os.Getenv("USMS_PUBLIC_KEY")),
+		USMSPrivateKey: strings.TrimSpace(os.Getenv("USMS_PRIVATE_KEY")),
+		USMSProjectID:  strings.TrimSpace(os.Getenv("USMS_PROJECT_ID")),
+		USMSTemplateID: strings.TrimSpace(os.Getenv("USMS_TEMPLATE_ID")),
+		USMSSignature:  strings.TrimSpace(os.Getenv("USMS_SIGNATURE")),
 		USMSTimeout:            secondsEnv("USMS_TIMEOUT_SECONDS", 8),
 
 		GitHubClientID:     os.Getenv("GITHUB_CLIENT_ID"),
