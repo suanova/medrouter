@@ -68,11 +68,13 @@ func (s *UserService) Register(input RegisterInput, ip, userAgent string) (*mode
 
 	channel := strings.ToLower(strings.TrimSpace(input.Channel))
 	if channel == "" {
+		// Phone is the default channel; older clients that only send an email
+		// still fall through to the email branch.
 		switch {
-		case email != "":
-			channel = model.ChannelEmail
 		case phone != "":
 			channel = model.ChannelSMS
+		case email != "":
+			channel = model.ChannelEmail
 		}
 	}
 

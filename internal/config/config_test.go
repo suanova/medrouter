@@ -17,6 +17,9 @@ var envKeys = []string{
 	"SMTP_TIMEOUT_SECONDS",
 	"VERIFICATION_CODE_TTL_SECONDS", "VERIFICATION_MAX_ATTEMPTS",
 	"VERIFICATION_RESEND_COOLDOWN_SECONDS", "VERIFICATION_IP_HOURLY_LIMIT",
+	"SMS_VERIFICATION_ENABLED", "SMS_DEBUG_MODE", "ALLOW_SMS_DEBUG_IN_PRODUCTION",
+	"USMS_ENDPOINT", "USMS_PUBLIC_KEY", "USMS_PRIVATE_KEY", "USMS_PROJECT_ID",
+	"USMS_TEMPLATE_ID", "USMS_SIGNATURE", "USMS_TIMEOUT_SECONDS",
 	"GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET",
 	"GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
 	"OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_DISPLAY_NAME", "OIDC_SCOPES",
@@ -63,8 +66,12 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	if cfg.AppEnv != "development" || cfg.SessionSecret != DefaultDevSessionSecret {
 		t.Fatalf("unexpected development config: %+v", cfg)
 	}
-	if !cfg.EmailVerificationEnabled || !cfg.EmailDebugMode {
-		t.Fatalf("development defaults should enable verification and debug mail")
+	// Phone/SMS is the default verification channel; email is opt-in.
+	if !cfg.SMSVerificationEnabled || !cfg.SMSDebugMode {
+		t.Fatalf("development defaults should enable SMS verification in debug mode")
+	}
+	if cfg.EmailVerificationEnabled || !cfg.EmailDebugMode {
+		t.Fatalf("development defaults should leave email verification off")
 	}
 	if cfg.PublicOrigin != "http://localhost:5173" {
 		t.Fatalf("public origin = %q", cfg.PublicOrigin)

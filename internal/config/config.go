@@ -267,7 +267,9 @@ func Load() (*Config, error) {
 		SQLitePath:     getenv("SQLITE_PATH", "data/medrouter.db"),
 		DBMaxOpenConns: intEnv("DB_MAX_OPEN_CONNS", 10),
 
-		EmailVerificationEnabled: boolEnv("EMAIL_VERIFICATION_ENABLED", true),
+		// Phone/SMS is the default sign-up verification channel; email codes stay
+		// available but are opt-in.
+		EmailVerificationEnabled: boolEnv("EMAIL_VERIFICATION_ENABLED", false),
 		EmailDebugMode:           boolEnv("EMAIL_DEBUG_MODE", appEnv != "production"),
 		AllowEmailDebugInProd:    boolEnv("ALLOW_EMAIL_DEBUG_IN_PRODUCTION", false),
 		SMTPHost:                 os.Getenv("SMTP_HOST"),
@@ -283,7 +285,11 @@ func Load() (*Config, error) {
 		VerificationResend:      secondsEnv("VERIFICATION_RESEND_COOLDOWN_SECONDS", 60),
 		VerificationIPHourly:    intEnv("VERIFICATION_IP_HOURLY_LIMIT", 10),
 
-		SMSVerificationEnabled: boolEnv("SMS_VERIFICATION_ENABLED", false),
+		// On by default outside production, where debug mode logs the code
+		// instead of sending it. Production must opt in together with the USMS
+		// credentials (see the guard below), so an upgrade never turns into an
+		// outage on a host that has no SMS gateway configured.
+		SMSVerificationEnabled: boolEnv("SMS_VERIFICATION_ENABLED", appEnv != "production"),
 		SMSDebugMode:           boolEnv("SMS_DEBUG_MODE", appEnv != "production"),
 		AllowSMSDebugInProd:    boolEnv("ALLOW_SMS_DEBUG_IN_PRODUCTION", false),
 		USMSEndpoint:           strings.TrimSpace(getenv("USMS_ENDPOINT", "https://api.usuanova.com/")),

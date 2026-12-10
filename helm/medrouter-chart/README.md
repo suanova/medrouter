@@ -237,9 +237,34 @@ gateway:
 
 （网关侧的 `URLRewrite` 可以让浏览器停在 `/` 而把请求改写到 `/medrouter`，但应用的静态资源、前端路由都以 `BASE_PATH` 为准，两边不一致会出现白屏或 404，chart 不提供这种半改写方案。）
 
-## 邮箱验证与 OAuth
+## 手机短信验证（默认）与 OAuth
 
-默认关闭邮箱验证，新装环境不需要 SMTP。开启时必须同时配置 SMTP，否则 Chart 在渲染阶段就会失败：
+默认的注册验证方式是**手机短信验证码**，走算丰云 USMS 网关（`https://api.usuanova.com/`）。`config.SMS_VERIFICATION_ENABLED` 默认为 `true`，所以部署前必须把下面四项配齐，否则应用在 production 下会拒绝启动（Chart 自身的 NOTES 也会提示）：
+
+```bash
+--set-string secrets.USMS_PUBLIC_KEY=<AccessKey ID> \
+--set-string secrets.USMS_PRIVATE_KEY=<AccessKey Secret> \
+--set-string config.USMS_PROJECT_ID=<项目 ID> \
+--set-string config.USMS_TEMPLATE_ID=<短信模板 ID> \
+--set-string config.USMS_SIGNATURE=<审核通过的短信签名>
+```
+
+- `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` 属于凭据，**只**通过 Secret（`secret.create=true` 时由 chart 生成 `medrouter-secret`，否则用 `secret.existingSecret`）以 `secretKeyRef` 注入容器。它们与对象存储的 S3/US3 凭据（`datasetFiles.credentials.existingSecret` → `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`）完全独立，不复用、不共享 Secret。
+- `USMS_PROJECT_ID` / `USMS_TEMPLATE_ID` / `USMS_SIGNATURE` / `USMS_ENDPOINT` / `USMS_TIMEOUT_SECONDS` 是非敏感配置，进 ConfigMap。
+- 凭据只填一半（有 ID 没 Secret，或有 key 没模板 ID）时 Chart 在渲染阶段就会失败；三项全空时不拦渲染，由应用启动时报错，方便 `helm template` 在干净仓库上直接可用。
+
+调试模式（验证码写日志而不是发短信）在生产环境需要显式放行：
+
+```bash
+--set config.SMS_DEBUG_MODE=true \
+--set config.ALLOW_SMS_DEBUG_IN_PRODUCTION=true
+```
+
+想换回邮箱验证，把 `config.SMS_VERIFICATION_ENABLED` 置 `false`，再按下面开启 SMTP；两套通道可以同时开，注册页默认仍选手机号。
+
+## 邮箱验证（可选，默认关闭）
+
+`config.EMAIL_VERIFICATION_ENABLED` 默认 `false`。开启时必须同时配置 SMTP，否则 Chart 在渲染阶段就会失败：
 
 ```bash
 --set config.EMAIL_VERIFICATION_ENABLED=true \

@@ -23,7 +23,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: status } = useStatus()
-  const emailEnabled = status?.email_verification_enabled ?? true
+  const emailEnabled = status?.email_verification_enabled ?? false
   const smsEnabled = status?.sms_verification_enabled ?? false
   const verificationEnabled = emailEnabled || smsEnabled
   const registerEnabled = status?.register_enabled ?? true
@@ -32,7 +32,8 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
-      channel: emailEnabled ? 'email' : 'sms',
+      // Phone is the default channel: only fall back to email when SMS is off.
+      channel: smsEnabled ? 'sms' : 'email',
       username: '',
       email: '',
       phone: '',

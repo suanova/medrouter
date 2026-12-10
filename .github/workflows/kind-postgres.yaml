@@ -61,6 +61,12 @@ jobs:
           grep -q "cloudnative-pg" /tmp/default.yaml
           # The app must consume the generated DSN secret, never a SQLite path.
           grep -q "medrouter-postgres-dsn" /tmp/default.yaml
+          # Phone/SMS is the default sign-up verification channel: its knobs go
+          # through the ConfigMap, the USMS access keys through key refs.
+          grep -q 'SMS_VERIFICATION_ENABLED: "true"' /tmp/default.yaml
+          grep -q 'USMS_ENDPOINT: "https://api.usuanova.com/"' /tmp/default.yaml
+          grep -q "name: USMS_PUBLIC_KEY" /tmp/default.yaml
+          grep -q "key: USMS_PRIVATE_KEY" /tmp/default.yaml
           if grep -q "SQLITE_PATH" /tmp/default.yaml; then
             echo "unexpected SQLITE_PATH in managed PostgreSQL mode"
             exit 1
@@ -377,6 +383,11 @@ jobs:
           reject --set-string secrets.POSTGRES_PASSWORD='p@ss'
           reject --set database.postgres.backups.enabled=true --set database.postgres.backups.method=fileArchiving
           reject --set config.EMAIL_VERIFICATION_ENABLED=true
+          # Half-configured USMS credentials or a debug channel in production
+          # must never render.
+          reject --set-string secrets.USMS_PUBLIC_KEY=abc
+          reject --set-string config.USMS_TEMPLATE_ID=123 --set config.SMS_VERIFICATION_ENABLED=true
+          reject --set config.SMS_DEBUG_MODE=true
           reject --set config.extra.MODEL_LIBRARY_ENABLED=true
           reject --set config.extra.DATASET_LIBRARY_ENABLED=true
           reject --set modelLibrary.cacheTTLSeconds=0
@@ -426,12 +437,15 @@ jobs:
           # (modelLibrary.overviewNamespace), so the Role/RoleBinding the chart
           # renders there needs the namespace to exist before install.
           kubectl create namespace cubestack-system --dry-run=client -o yaml | kubectl apply -f -
+          # SMS verification is on by default and refuses to boot without USMS
+          # credentials, which CI does not have; turn it off for this install.
           helm install medrouter helm/medrouter-chart \
             --namespace medrouter \
             --set image.repository=medrouter \
             --set-string image.tag=ci \
             --set image.pullPolicy=Never \
             --set config.PUBLIC_ORIGIN=http://localhost:3000 \
+            --set config.SMS_VERIFICATION_ENABLED=false \
             --set gateway.enabled=false \
             --set database.postgres.instances=3 \
             --set database.postgres.resources.requests.cpu=100m \

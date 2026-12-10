@@ -477,9 +477,31 @@ config:
   # Registration email verification is off by default so a fresh install needs
   # no SMTP. Turn it on together with SMTP_HOST/SMTP_USERNAME and
   # secrets.SMTP_PASSWORD.
+  # Legacy channel. Phone/SMS is the default sign-up verification now; keep
+  # this false unless SMTP is fully configured and you really want email codes.
   EMAIL_VERIFICATION_ENABLED: "false"
   EMAIL_DEBUG_MODE: "false"
   ALLOW_EMAIL_DEBUG_IN_PRODUCTION: "false"
+
+  # Phone/SMS verification through the USMS gateway (api.usuanova.com). This is
+  # the default verification channel. The USMS access keys are NOT here: they
+  # live under `secrets` (USMS_PUBLIC_KEY / USMS_PRIVATE_KEY) and reach the
+  # container through secretKeyRef, independent of the S3/US3 credentials.
+  #
+  # Production cannot start with this on unless USMS_* credentials, a template
+  # and a signature are present (or SMS_DEBUG_MODE is on and explicitly
+  # allowed), so fill them in before installing.
+  SMS_VERIFICATION_ENABLED: "true"
+  SMS_DEBUG_MODE: "false"
+  ALLOW_SMS_DEBUG_IN_PRODUCTION: "false"
+  USMS_ENDPOINT: "https://api.usuanova.com/"
+  # Project that owns the SMS template, visible in the USMS console.
+  USMS_PROJECT_ID: ""
+  # Message template id; the code is passed as the first template parameter.
+  USMS_TEMPLATE_ID: ""
+  # SMS signature (sender name) approved in the USMS console.
+  USMS_SIGNATURE: ""
+  USMS_TIMEOUT_SECONDS: "8"
 
   # Empty means auto: true for an https PUBLIC_ORIGIN, false for http (so
   # port-forward over http still works). Set explicitly to override.
@@ -543,6 +565,12 @@ secrets:
   GOOGLE_CLIENT_SECRET: ""
   OIDC_CLIENT_SECRET: ""
   INITIAL_ADMIN_PASSWORD: ""
+  # USMS AccessKey pair for SMS verification. Mounted as USMS_PUBLIC_KEY /
+  # USMS_PRIVATE_KEY through secretKeyRef. These are unrelated to the S3/US3
+  # object-storage credentials (datasetFiles.credentials.*), which are mounted
+  # separately as S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY.
+  USMS_PUBLIC_KEY: ""
+  USMS_PRIVATE_KEY: ""
   # Shared secret between MedRouter, dsh-api and the internal model-catalog
   # endpoint. Generated when empty and secret.create=true, and reused across
   # upgrades via lookup.
