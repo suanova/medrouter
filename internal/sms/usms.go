@@ -12,9 +12,6 @@ import (
 	"github.com/ucloud/ucloud-sdk-go/ucloud/auth"
 )
 
-// DefaultUSMSEndpoint is the nearest-region gateway published for USMS.
-const DefaultUSMSEndpoint = "https://api.usuanova.com/"
-
 // USMSConfig configures the USMS (算丰云短信服务) client.
 //
 // The vendor issues PublicKey/PrivateKey pairs from the API key console, and
@@ -22,6 +19,8 @@ const DefaultUSMSEndpoint = "https://api.usuanova.com/"
 // approved template; the variable list is fixed by that template, so the
 // code and the validity window are passed positionally in that order.
 type USMSConfig struct {
+	// Endpoint overrides the SDK's built-in gateway (api.ucloud.cn). Leave it
+	// empty unless a deployment publishes its own host.
 	Endpoint   string
 	PublicKey  string
 	PrivateKey string
@@ -43,15 +42,18 @@ type USMSClient struct {
 }
 
 func NewUSMSClient(cfg USMSConfig) *USMSClient {
-	if cfg.Endpoint == "" {
-		cfg.Endpoint = DefaultUSMSEndpoint
-	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 8 * time.Second
 	}
 
 	ucloudConfig := ucloud.NewConfig()
-	ucloudConfig.BaseUrl = cfg.Endpoint
+	// NewConfig already points BaseUrl at the public gateway. Only an explicit
+	// override replaces it: the brand's domain resolves to the same IP but the
+	// gateway routes by Host, and the tenant partition behind it does not know
+	// this account (RetCode 172).
+	if endpoint := strings.TrimSpace(cfg.Endpoint); endpoint != "" {
+		ucloudConfig.BaseUrl = endpoint
+	}
 	// The SDK omits an empty ProjectId instead of sending it blank, which is
 	// what a primary account needs; a sub-account must configure one.
 	ucloudConfig.ProjectId = strings.TrimSpace(cfg.ProjectID)

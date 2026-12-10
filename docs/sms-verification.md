@@ -36,7 +36,7 @@
 |---|---|---|
 | 170 | 缺失 API 签名 | 请求没带 `Signature` |
 | 171 | API 签名错误 | `USMS_PRIVATE_KEY` 错、公私钥写反、或值里多了空格/换行 |
-| 172 | 账号不存在 | `USMS_PUBLIC_KEY` 错（最常见：把 Secret 填进了 PublicKey、或复制时带了换行） |
+| 172 | 账号不存在 | `USMS_PUBLIC_KEY` 错（最常见：把 Secret 填进了 PublicKey、或复制时带了换行）；或 `USMS_ENDPOINT` 指向了同 IP、不同 Host 的租户分区，账号只存在于 `api.ucloud.cn`——留空用 SDK 默认值即可 |
 | 290 / 291 | 项目未授权 / 无该 Action 权限 | 让主账号把项目授权给这个子账号 |
 | 292 | 项目不存在 | `USMS_PROJECT_ID` 填错；主账号可留空，留空时客户端不会发这个参数 |
 | 18013 | 短信余量不足 | 买套餐包 |

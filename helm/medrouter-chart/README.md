@@ -239,7 +239,7 @@ gateway:
 
 ## 手机短信验证（默认）与 OAuth
 
-默认的注册验证方式是**手机短信验证码**，走算丰云 USMS 网关（`https://api.usuanova.com/`）。`config.SMS_VERIFICATION_ENABLED` 默认为 `true`，所以部署前必须把下面四项配齐，否则应用在 production 下会拒绝启动（Chart 自身的 NOTES 也会提示）：
+默认的注册验证方式是**手机短信验证码**，走 UCloud USMS 网关。网关地址用 SDK 自带的默认值（`https://api.ucloud.cn`），**`config.USMS_ENDPOINT` 一般留空即可**；只有部署方另行发布了网关域名时才需要覆盖。`config.SMS_VERIFICATION_ENABLED` 默认为 `true`，所以部署前必须把下面几项配齐，否则应用在 production 下会拒绝启动（Chart 自身的 NOTES 也会提示）：
 
 ```bash
 --set-string usms.credentials.publicKey=<AccessKey ID> \

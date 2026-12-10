@@ -292,7 +292,11 @@ func Load() (*Config, error) {
 		SMSVerificationEnabled: boolEnv("SMS_VERIFICATION_ENABLED", appEnv != "production"),
 		SMSDebugMode:           boolEnv("SMS_DEBUG_MODE", appEnv != "production"),
 		AllowSMSDebugInProd:    boolEnv("ALLOW_SMS_DEBUG_IN_PRODUCTION", false),
-		USMSEndpoint:   strings.TrimSpace(getenv("USMS_ENDPOINT", "https://api.usuanova.com/")),
+		// Empty keeps the SDK's default gateway (api.ucloud.cn). Set it only
+		// when a deployment publishes its own host: a brand domain can resolve
+		// to the same IP yet route to a tenant partition that does not contain
+		// this account, which the gateway reports as RetCode 172.
+		USMSEndpoint: strings.TrimSpace(os.Getenv("USMS_ENDPOINT")),
 		// Trimmed: a Secret created with --from-file keeps the trailing
 		// newline, and one stray byte changes the signature (RetCode 171).
 		USMSPublicKey:  strings.TrimSpace(os.Getenv("USMS_PUBLIC_KEY")),
@@ -300,7 +304,7 @@ func Load() (*Config, error) {
 		USMSProjectID:  strings.TrimSpace(os.Getenv("USMS_PROJECT_ID")),
 		USMSTemplateID: strings.TrimSpace(os.Getenv("USMS_TEMPLATE_ID")),
 		USMSSignature:  strings.TrimSpace(os.Getenv("USMS_SIGNATURE")),
-		USMSTimeout:            secondsEnv("USMS_TIMEOUT_SECONDS", 8),
+		USMSTimeout:    secondsEnv("USMS_TIMEOUT_SECONDS", 8),
 
 		GitHubClientID:     os.Getenv("GITHUB_CLIENT_ID"),
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),

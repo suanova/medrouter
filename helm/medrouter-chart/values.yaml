@@ -483,8 +483,8 @@ config:
   EMAIL_DEBUG_MODE: "false"
   ALLOW_EMAIL_DEBUG_IN_PRODUCTION: "false"
 
-  # Phone/SMS verification through the USMS gateway (api.usuanova.com). This is
-  # the default verification channel. The USMS access keys are NOT here: they
+  # Phone/SMS verification through the USMS gateway (SDK default
+  # https://api.ucloud.cn). This is the default verification channel. The USMS access keys are NOT here: they
   # live under `secrets` (USMS_PUBLIC_KEY / USMS_PRIVATE_KEY) and reach the
   # container through secretKeyRef, independent of the S3/US3 credentials.
   #
@@ -494,7 +494,10 @@ config:
   SMS_VERIFICATION_ENABLED: "true"
   SMS_DEBUG_MODE: "false"
   ALLOW_SMS_DEBUG_IN_PRODUCTION: "false"
-  USMS_ENDPOINT: "https://api.usuanova.com/"
+  # Optional gateway override. Empty is correct: it keeps the SDK default. A
+  # brand domain can resolve to the same IP yet route to a tenant partition
+  # that does not know the account (RetCode 172).
+  USMS_ENDPOINT: ""
   # Project that owns the SMS template, visible in the USMS console.
   USMS_PROJECT_ID: ""
   # Message template id; the code is passed as the first template parameter.

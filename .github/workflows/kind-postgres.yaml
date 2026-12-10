@@ -64,7 +64,9 @@ jobs:
           # Phone/SMS is the default sign-up verification channel: its knobs go
           # through the ConfigMap, the USMS access keys through key refs.
           grep -q 'SMS_VERIFICATION_ENABLED: "true"' /tmp/default.yaml
-          grep -q 'USMS_ENDPOINT: "https://api.usuanova.com/"' /tmp/default.yaml
+          # The gateway address is left to the SDK default, so it must render
+          # empty rather than pin a brand domain.
+          grep -q 'USMS_ENDPOINT: ""' /tmp/default.yaml
           grep -q "name: medrouter-usms-credentials" /tmp/default.yaml
           grep -q "name: USMS_PUBLIC_KEY" /tmp/default.yaml
           grep -q 'key: "USMS_PRIVATE_KEY"' /tmp/default.yaml
