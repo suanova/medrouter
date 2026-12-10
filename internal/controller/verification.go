@@ -17,7 +17,9 @@ func NewVerificationController(verification *service.VerificationService) *Verif
 }
 
 type sendCodeRequest struct {
+	Channel string `json:"channel"`
 	Email   string `json:"email"`
+	Phone   string `json:"phone"`
 	Purpose string `json:"purpose"`
 }
 
@@ -31,7 +33,12 @@ func (h *VerificationController) Send(c *gin.Context) {
 	if purpose == "" {
 		purpose = model.PurposeRegister
 	}
-	if apiErr := h.verification.Send(req.Email, purpose, c.ClientIP()); apiErr != nil {
+	if apiErr := h.verification.Send(service.VerificationRequest{
+		Channel: req.Channel,
+		Email:   req.Email,
+		Phone:   req.Phone,
+		Purpose: purpose,
+	}, c.ClientIP()); apiErr != nil {
 		common.Fail(c, apiErr)
 		return
 	}

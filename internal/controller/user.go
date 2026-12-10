@@ -24,6 +24,8 @@ func NewUserController(cfg *config.Config, users *service.UserService, sessions 
 type registerRequest struct {
 	Username         string `json:"username"`
 	Email            string `json:"email"`
+	Phone            string `json:"phone"`
+	Channel          string `json:"channel"`
 	Password         string `json:"password"`
 	VerificationCode string `json:"verification_code"`
 }
@@ -37,6 +39,8 @@ func (h *UserController) Register(c *gin.Context) {
 	user, apiErr := h.users.Register(service.RegisterInput{
 		Username:         req.Username,
 		Email:            req.Email,
+		Phone:            req.Phone,
+		Channel:          req.Channel,
 		Password:         req.Password,
 		VerificationCode: req.VerificationCode,
 	}, c.ClientIP(), c.Request.UserAgent())

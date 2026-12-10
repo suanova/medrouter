@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { loginSchema, registerSchema } from './schemas'
+import {
+  isValidMainlandMobile,
+  loginSchema,
+  normalizePhoneForValidation,
+  registerSchema,
+} from './schemas'
 
 const valid = {
   username: 'alice_01',
@@ -79,6 +84,37 @@ describe('registerSchema', () => {
   it('requires a password confirmation', () => {
     expect(errorsFor({ confirmPassword: '' }).confirmPassword).toBe(
       'Please confirm your password'
+    )
+  })
+})
+
+describe('phone channel registration', () => {
+  it('accepts a mainland mobile number', () => {
+    const result = registerSchema.safeParse({ ...valid, channel: 'sms', phone: '13812345678' })
+    expect(result.success).toBe(true)
+  })
+
+  it.each(['+8613812345678', '(86)13812345678', '008613812345678', '86 138 1234 5678'])(
+    'normalises %s to the bare national number',
+    (input) => {
+      expect(normalizePhoneForValidation(input)).toBe('13812345678')
+      expect(isValidMainlandMobile(input)).toBe(true)
+    }
+  )
+
+  it.each(['12345678901', '1381234567', 'not-a-number'])('rejects %s', (phone) => {
+    const errors = errorsFor({ channel: 'sms', phone })
+    expect(errors.phone).toBe('Please enter a valid mainland mobile phone number')
+  })
+
+  it('requires a phone number when the channel is sms', () => {
+    const errors = errorsFor({ channel: 'sms', phone: '' })
+    expect(errors.phone).toBe('Please enter your mobile phone number')
+  })
+
+  it('ignores the email requirement on the sms channel', () => {
+    expect(errorsFor({ channel: 'sms', phone: '13812345678', email: 'not-an-email' }).email).toBe(
+      undefined
     )
   })
 })

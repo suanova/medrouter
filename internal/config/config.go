@@ -63,6 +63,20 @@ type Config struct {
 	VerificationResend      time.Duration
 	VerificationIPHourly    int
 
+	// SMS verification is a second channel for the same codes. The vendor
+	// sends template messages, so the code and the validity window are
+	// passed as template parameters and cannot be reworded here.
+	SMSVerificationEnabled bool
+	SMSDebugMode           bool
+	AllowSMSDebugInProd    bool
+	USMSEndpoint           string
+	USMSPublicKey          string
+	USMSPrivateKey         string
+	USMSProjectID          string
+	USMSTemplateID         string
+	USMSSignature          string
+	USMSTimeout            time.Duration
+
 	GitHubClientID     string
 	GitHubClientSecret string
 
@@ -269,6 +283,17 @@ func Load() (*Config, error) {
 		VerificationResend:      secondsEnv("VERIFICATION_RESEND_COOLDOWN_SECONDS", 60),
 		VerificationIPHourly:    intEnv("VERIFICATION_IP_HOURLY_LIMIT", 10),
 
+		SMSVerificationEnabled: boolEnv("SMS_VERIFICATION_ENABLED", false),
+		SMSDebugMode:           boolEnv("SMS_DEBUG_MODE", appEnv != "production"),
+		AllowSMSDebugInProd:    boolEnv("ALLOW_SMS_DEBUG_IN_PRODUCTION", false),
+		USMSEndpoint:           strings.TrimSpace(getenv("USMS_ENDPOINT", "https://api.usuanova.com/")),
+		USMSPublicKey:          os.Getenv("USMS_PUBLIC_KEY"),
+		USMSPrivateKey:         os.Getenv("USMS_PRIVATE_KEY"),
+		USMSProjectID:          os.Getenv("USMS_PROJECT_ID"),
+		USMSTemplateID:         os.Getenv("USMS_TEMPLATE_ID"),
+		USMSSignature:          os.Getenv("USMS_SIGNATURE"),
+		USMSTimeout:            secondsEnv("USMS_TIMEOUT_SECONDS", 8),
+
 		GitHubClientID:     os.Getenv("GITHUB_CLIENT_ID"),
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
 
@@ -377,6 +402,16 @@ func Load() (*Config, error) {
 	}
 	if appEnv == "production" && cfg.EmailVerificationEnabled && !cfg.EmailDebugMode && cfg.SMTPHost == "" {
 		return nil, fmt.Errorf("SMTP_HOST is required when EMAIL_VERIFICATION_ENABLED=true in production")
+	}
+	// Same guard as email: a debug flag that swallows codes must not be able
+	// to reach production unnoticed, and a real send needs credentials.
+	if appEnv == "production" && cfg.SMSDebugMode && !cfg.AllowSMSDebugInProd {
+		return nil, fmt.Errorf("SMS_DEBUG_MODE must be false in production (set ALLOW_SMS_DEBUG_IN_PRODUCTION=true to override)")
+	}
+	if appEnv == "production" && cfg.SMSVerificationEnabled && !cfg.SMSDebugMode {
+		if cfg.USMSPublicKey == "" || cfg.USMSPrivateKey == "" || cfg.USMSTemplateID == "" {
+			return nil, fmt.Errorf("USMS_PUBLIC_KEY, USMS_PRIVATE_KEY and USMS_TEMPLATE_ID are required when SMS_VERIFICATION_ENABLED=true in production")
+		}
 	}
 	if cfg.OAuthRedirectBase == "" {
 		cfg.OAuthRedirectBase = cfg.PublicOrigin + cfg.BasePath

@@ -26,6 +26,8 @@ type UserService struct {
 type RegisterInput struct {
 	Username         string
 	Email            string
+	Phone            string
+	Channel          string
 	Password         string
 	VerificationCode string
 }
@@ -62,16 +64,56 @@ func (s *UserService) Register(input RegisterInput, ip, userAgent string) (*mode
 	}
 
 	email := common.NormalizeEmail(input.Email)
-	if s.cfg.EmailVerificationEnabled {
+	phone := common.NormalizePhone(input.Phone)
+
+	channel := strings.ToLower(strings.TrimSpace(input.Channel))
+	if channel == "" {
+		switch {
+		case email != "":
+			channel = model.ChannelEmail
+		case phone != "":
+			channel = model.ChannelSMS
+		}
+	}
+
+	// Registration has to prove one identifier whenever a channel is
+	// available. verifyTarget stays empty only when every channel is off,
+	// which keeps the old "optional, unverified email" behaviour.
+	verifyTarget := ""
+	switch channel {
+	case model.ChannelEmail:
+		if !s.cfg.EmailVerificationEnabled {
+			// Keep older clients working: an email is still accepted, but it
+			// is not proof of ownership and is not marked verified.
+			if email != "" {
+				if err := common.ValidateEmail(email); err != nil {
+					return nil, err
+				}
+			}
+			break
+		}
 		if err := common.ValidateEmail(email); err != nil {
 			return nil, err
 		}
 		if strings.TrimSpace(input.VerificationCode) == "" {
 			return nil, common.NewAPIError("VERIFICATION_REQUIRED", "Please request and enter a verification code")
 		}
-	} else if email != "" {
-		if err := common.ValidateEmail(email); err != nil {
+		verifyTarget = email
+	case model.ChannelSMS:
+		if !s.cfg.SMSVerificationEnabled {
+			return nil, common.NewAPIError("SMS_VERIFICATION_DISABLED", "SMS verification is disabled")
+		}
+		if err := common.ValidatePhone(phone); err != nil {
 			return nil, err
+		}
+		if strings.TrimSpace(input.VerificationCode) == "" {
+			return nil, common.NewAPIError("VERIFICATION_REQUIRED", "Please request and enter a verification code")
+		}
+		verifyTarget = phone
+	default:
+		if s.cfg.EmailVerificationEnabled || s.cfg.SMSVerificationEnabled {
+			return nil, common.NewAPIError("VERIFICATION_REQUIRED",
+				"Please provide an email address or a phone number to verify")
 		}
 	}
 
@@ -92,11 +134,19 @@ func (s *UserService) Register(input RegisterInput, ip, userAgent string) (*mode
 			return nil, common.NewAPIError("EMAIL_TAKEN", "This email is already registered")
 		}
 	}
+	if verifyTarget != "" && channel == model.ChannelSMS {
+		if err := model.DB.Model(&model.User{}).Where("phone = ?", phone).Count(&count).Error; err != nil {
+			return nil, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to check phone number")
+		}
+		if count > 0 {
+			return nil, common.NewAPIError("PHONE_TAKEN", "This phone number is already registered")
+		}
+	}
 
 	var codeRecord *model.VerificationCode
-	if s.cfg.EmailVerificationEnabled {
+	if verifyTarget != "" {
 		var verifyErr *common.APIError
-		codeRecord, verifyErr = s.verification.Verify(email, model.PurposeRegister, input.VerificationCode)
+		codeRecord, verifyErr = s.verification.Verify(channel, verifyTarget, model.PurposeRegister, input.VerificationCode)
 		if verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -112,14 +162,24 @@ func (s *UserService) Register(input RegisterInput, ip, userAgent string) (*mode
 		Username:     username,
 		DisplayName:  truncate(rawUsername, 64),
 		PasswordHash: hash,
-		Email:        email,
 		Role:         model.RoleCommon,
 		Status:       model.StatusEnabled,
 		AuthVersion:  1,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if s.cfg.EmailVerificationEnabled && codeRecord != nil {
+	switch {
+	case verifyTarget == "":
+		// No channel is enabled, so the email cannot be proven; storing it
+		// is the pre-existing behaviour and is not treated as verified.
+		user.Email = email
+	case channel == model.ChannelSMS:
+		// Only the proven identifier is persisted. An unproven phone would
+		// squat a number its owner never chose to register with.
+		user.Phone = phone
+		user.PhoneVerifiedAt = &now
+	default:
+		user.Email = email
 		user.EmailVerifiedAt = &now
 	}
 
@@ -141,6 +201,9 @@ func (s *UserService) Register(input RegisterInput, ip, userAgent string) (*mode
 		}
 		if email != "" && model.DB.Model(&model.User{}).Where("email = ?", email).Count(&count).Error == nil && count > 0 {
 			return nil, common.NewAPIError("EMAIL_TAKEN", "This email is already registered")
+		}
+		if phone != "" && model.DB.Model(&model.User{}).Where("phone = ?", phone).Count(&count).Error == nil && count > 0 {
+			return nil, common.NewAPIError("PHONE_TAKEN", "This phone number is already registered")
 		}
 		return nil, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create account")
 	}

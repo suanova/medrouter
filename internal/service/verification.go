@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -10,38 +12,100 @@ import (
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
 	"github.com/suanova/medrouter/internal/model"
+	"github.com/suanova/medrouter/internal/sms"
 )
 
 type VerificationService struct {
 	cfg   *config.Config
 	email *EmailService
+	sms   sms.Provider
 }
 
-func NewVerificationService(cfg *config.Config, email *EmailService) *VerificationService {
-	return &VerificationService{cfg: cfg, email: email}
-}
-
-// Send issues a registration verification code after checking format,
-// existence, cooldown and per-IP quota.
-func (s *VerificationService) Send(rawEmail, purpose, ip string) *common.APIError {
-	if purpose != model.PurposeRegister {
-		return common.NewAPIError("INVALID_REQUEST", "Unsupported verification purpose")
+func NewVerificationService(cfg *config.Config, email *EmailService, smsProvider sms.Provider) *VerificationService {
+	if smsProvider == nil {
+		smsProvider = sms.NoopProvider{}
 	}
-	if !s.cfg.EmailVerificationEnabled {
+	return &VerificationService{cfg: cfg, email: email, sms: smsProvider}
+}
+
+// VerificationRequest is one send request after the transport layer has
+// stopped caring which field the client filled in. Channel is optional: an
+// email-only request infers "email", a phone-only request infers "sms",
+// which keeps older clients working unchanged.
+type VerificationRequest struct {
+	Channel string
+	Email   string
+	Phone   string
+	Purpose string
+}
+
+// Enabled reports whether a channel may be used at all.
+func (s *VerificationService) Enabled(channel string) bool {
+	switch channel {
+	case model.ChannelSMS:
+		return s.cfg.SMSVerificationEnabled
+	default:
+		return s.cfg.EmailVerificationEnabled
+	}
+}
+
+// ResolveChannel normalises a request into (channel, target).
+//
+// The returned target is the canonical form that is stored, hashed and
+// delivered. Validation happens here and only here, so a send and a later
+// verify of the same input can never normalise to different values.
+func (s *VerificationService) ResolveChannel(rawChannel, rawEmail, rawPhone string) (string, string, *common.APIError) {
+	channel := strings.ToLower(strings.TrimSpace(rawChannel))
+	email := common.NormalizeEmail(rawEmail)
+	phone := common.NormalizePhone(rawPhone)
+
+	if channel == "" {
+		switch {
+		case email != "":
+			channel = model.ChannelEmail
+		case phone != "":
+			channel = model.ChannelSMS
+		default:
+			return "", "", common.NewAPIError("INVALID_REQUEST", "Please provide an email address or a phone number")
+		}
+	}
+
+	switch channel {
+	case model.ChannelEmail:
+		if err := common.ValidateEmail(email); err != nil {
+			return "", "", err
+		}
+		return channel, email, nil
+	case model.ChannelSMS:
+		if err := common.ValidatePhone(phone); err != nil {
+			return "", "", err
+		}
+		return channel, phone, nil
+	default:
+		return "", "", common.NewAPIError("INVALID_REQUEST", "Unsupported verification channel")
+	}
+}
+
+// Send issues a verification code after checking format, existence,
+// cooldown and per-IP quota.
+func (s *VerificationService) Send(req VerificationRequest, ip string) *common.APIError {
+	purpose, apiErr := normalizePurpose(req.Purpose)
+	if apiErr != nil {
+		return apiErr
+	}
+	channel, target, apiErr := s.ResolveChannel(req.Channel, req.Email, req.Phone)
+	if apiErr != nil {
+		return apiErr
+	}
+	if !s.Enabled(channel) {
+		if channel == model.ChannelSMS {
+			return common.NewAPIError("SMS_VERIFICATION_DISABLED", "SMS verification is disabled")
+		}
 		return common.NewAPIError("EMAIL_VERIFICATION_DISABLED", "Email verification is disabled")
 	}
 
-	email := common.NormalizeEmail(rawEmail)
-	if err := common.ValidateEmail(email); err != nil {
-		return err
-	}
-
-	var count int64
-	if err := model.DB.Model(&model.User{}).Where("email = ?", email).Count(&count).Error; err != nil {
-		return common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to check email")
-	}
-	if count > 0 {
-		return common.NewAPIError("EMAIL_TAKEN", "This email is already registered")
+	if apiErr := s.ensureTargetAvailable(channel, target); apiErr != nil {
+		return apiErr
 	}
 
 	now := time.Now().UTC()
@@ -53,11 +117,12 @@ func (s *VerificationService) Send(rawEmail, purpose, ip string) *common.APIErro
 		return common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to check rate limit")
 	}
 	if int(ipCount) >= s.cfg.VerificationIPHourly {
-		return common.NewAPIErrorStatus(http.StatusTooManyRequests, "RATE_LIMITED", "Too many verification emails requested from this address")
+		return common.NewAPIErrorStatus(http.StatusTooManyRequests, "RATE_LIMITED",
+			"Too many verification codes requested from this address")
 	}
 
 	var latest model.VerificationCode
-	err := model.DB.Where("email = ? AND purpose = ?", email, purpose).
+	err := targetQuery(channel, target).Where("purpose = ?", purpose).
 		Order("created_at DESC").First(&latest).Error
 	if err == nil && now.Sub(latest.CreatedAt) < s.cfg.VerificationResend {
 		wait := int(s.cfg.VerificationResend.Seconds() - now.Sub(latest.CreatedAt).Seconds())
@@ -75,17 +140,22 @@ func (s *VerificationService) Send(rawEmail, purpose, ip string) *common.APIErro
 		return common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to generate verification code")
 	}
 	record := &model.VerificationCode{
-		Email:     email,
+		Channel:   channel,
 		Purpose:   purpose,
-		CodeHash:  common.VerificationCodeHash(s.cfg.SessionSecret, email, purpose, code),
+		CodeHash:  common.VerificationCodeHash(s.cfg.SessionSecret, verificationSubject(channel, target), purpose, code),
 		IP:        truncate(ip, 64),
 		ExpiresAt: now.Add(s.cfg.VerificationCodeTTL),
 		CreatedAt: now,
 	}
+	if channel == model.ChannelSMS {
+		record.Phone = target
+	} else {
+		record.Email = target
+	}
 
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.VerificationCode{}).
-			Where("email = ? AND purpose = ? AND consumed_at IS NULL", email, purpose).
+		if err := targetQueryWith(tx, channel, target).
+			Where("consumed_at IS NULL").
 			Update("consumed_at", now).Error; err != nil {
 			return err
 		}
@@ -94,9 +164,13 @@ func (s *VerificationService) Send(rawEmail, purpose, ip string) *common.APIErro
 		return common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to store verification code")
 	}
 
-	if err := s.email.SendVerificationCode(email, code, purpose); err != nil {
+	if err := s.deliver(channel, target, purpose, code); err != nil {
 		// Do not leave a code the user never received.
 		_ = model.DB.Delete(&model.VerificationCode{}, record.ID).Error
+		log.Printf("WARN verification: delivery failed channel=%s target=%s: %v", channel, common.MaskPhone(target), err)
+		if channel == model.ChannelSMS {
+			return common.NewAPIErrorStatus(http.StatusInternalServerError, "SMS_SEND_FAILED", "Failed to send verification SMS")
+		}
 		return common.NewAPIErrorStatus(http.StatusInternalServerError, "EMAIL_SEND_FAILED", "Failed to send verification email")
 	}
 	return nil
@@ -104,18 +178,49 @@ func (s *VerificationService) Send(rawEmail, purpose, ip string) *common.APIErro
 
 // Verify checks a code without consuming it. Failed attempts are persisted
 // immediately so that a later transaction rollback cannot reset the counter.
-func (s *VerificationService) Verify(rawEmail, purpose, code string) (*model.VerificationCode, *common.APIError) {
-	if !s.cfg.EmailVerificationEnabled {
+//
+// The channel is explicit rather than inferred from the target whenever the
+// caller knows it; an empty channel falls back to "contains @" because that
+// is the only structural difference between the two targets.
+func (s *VerificationService) Verify(rawChannel, rawTarget, purpose, code string) (*model.VerificationCode, *common.APIError) {
+	channel := strings.ToLower(strings.TrimSpace(rawChannel))
+	target := rawTarget
+	if channel == "" {
+		if strings.Contains(target, "@") {
+			channel = model.ChannelEmail
+		} else {
+			channel = model.ChannelSMS
+		}
+	}
+	switch channel {
+	case model.ChannelEmail:
+		target = common.NormalizeEmail(target)
+		if err := common.ValidateEmail(target); err != nil {
+			return nil, err
+		}
+	case model.ChannelSMS:
+		target = common.NormalizePhone(target)
+		if err := common.ValidatePhone(target); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, common.NewAPIError("INVALID_REQUEST", "Unsupported verification channel")
+	}
+	if !s.Enabled(channel) {
+		if channel == model.ChannelSMS {
+			return nil, common.NewAPIError("SMS_VERIFICATION_DISABLED", "SMS verification is disabled")
+		}
 		return nil, common.NewAPIError("EMAIL_VERIFICATION_DISABLED", "Email verification is disabled")
 	}
-	email := common.NormalizeEmail(rawEmail)
+
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, common.NewAPIError("VERIFICATION_REQUIRED", "Please request and enter a verification code")
 	}
 
 	var record model.VerificationCode
-	err := model.DB.Where("email = ? AND purpose = ? AND consumed_at IS NULL", email, purpose).
+	err := targetQuery(channel, target).
+		Where("purpose = ? AND consumed_at IS NULL", purpose).
 		Order("created_at DESC").First(&record).Error
 	if err != nil {
 		return nil, common.NewAPIError("VERIFICATION_REQUIRED", "Please request a verification code first")
@@ -129,7 +234,7 @@ func (s *VerificationService) Verify(rawEmail, purpose, code string) (*model.Ver
 		return nil, common.NewAPIError("VERIFICATION_TOO_MANY_ATTEMPTS", "Too many incorrect attempts, please request a new code")
 	}
 
-	expected := common.VerificationCodeHash(s.cfg.SessionSecret, email, purpose, code)
+	expected := common.VerificationCodeHash(s.cfg.SessionSecret, verificationSubject(channel, target), purpose, code)
 	if !common.ConstantTimeEqual(expected, record.CodeHash) {
 		_ = model.DB.Model(&model.VerificationCode{}).
 			Where("id = ? AND consumed_at IS NULL", record.ID).
@@ -140,6 +245,12 @@ func (s *VerificationService) Verify(rawEmail, purpose, code string) (*model.Ver
 		return nil, common.NewAPIError("VERIFICATION_INVALID", "Incorrect verification code")
 	}
 	return &record, nil
+}
+
+// VerifyForChannel is kept as an alias for callers that already know the
+// channel; it exists only to make the intent readable at call sites.
+func (s *VerificationService) VerifyForChannel(channel, target, purpose, code string) (*model.VerificationCode, *common.APIError) {
+	return s.Verify(channel, target, purpose, code)
 }
 
 // ConsumeTx marks a verified code as used inside the caller's transaction.
@@ -155,4 +266,74 @@ func (s *VerificationService) ConsumeTx(tx *gorm.DB, record *model.VerificationC
 		return common.NewAPIError("VERIFICATION_INVALID", "The verification code has already been used")
 	}
 	return nil
+}
+
+func (s *VerificationService) deliver(channel, target, purpose, code string) error {
+	switch channel {
+	case model.ChannelSMS:
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return s.sms.Send(ctx, sms.Message{
+			Phone:   target,
+			Code:    code,
+			Minutes: int(s.cfg.VerificationCodeTTL.Minutes()),
+		})
+	default:
+		return s.email.SendVerificationCode(target, code, purpose)
+	}
+}
+
+// ensureTargetAvailable rejects a target that already belongs to an account.
+func (s *VerificationService) ensureTargetAvailable(channel, target string) *common.APIError {
+	column := "email"
+	takenCode := "EMAIL_TAKEN"
+	takenMessage := "This email is already registered"
+	internalMessage := "Failed to check email"
+	if channel == model.ChannelSMS {
+		column = "phone"
+		takenCode = "PHONE_TAKEN"
+		takenMessage = "This phone number is already registered"
+		internalMessage = "Failed to check phone number"
+	}
+	var count int64
+	if err := model.DB.Model(&model.User{}).Where(column+" = ?", target).Count(&count).Error; err != nil {
+		return common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", internalMessage)
+	}
+	if count > 0 {
+		return common.NewAPIError(takenCode, takenMessage)
+	}
+	return nil
+}
+
+func normalizePurpose(raw string) (string, *common.APIError) {
+	purpose := strings.TrimSpace(raw)
+	if purpose == "" {
+		return model.PurposeRegister, nil
+	}
+	for _, allowed := range model.PurposeValues {
+		if purpose == allowed {
+			return purpose, nil
+		}
+	}
+	return "", common.NewAPIError("INVALID_REQUEST", "Unsupported verification purpose")
+}
+
+// verificationSubject is what the code hash is bound to: the channel and
+// the canonical target together. It lives in common so tests and future
+// channels share one definition.
+func verificationSubject(channel, target string) string {
+	return common.VerificationSubject(channel, target)
+}
+
+// targetQuery scopes a query to one channel's target column.
+func targetQuery(channel, target string) *gorm.DB {
+	return targetQueryWith(model.DB, channel, target)
+}
+
+func targetQueryWith(db *gorm.DB, channel, target string) *gorm.DB {
+	query := db.Model(&model.VerificationCode{}).Where("channel = ?", channel)
+	if channel == model.ChannelSMS {
+		return query.Where("phone = ?", target)
+	}
+	return query.Where("email = ?", target)
 }

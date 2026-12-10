@@ -88,6 +88,13 @@ func InitDB(cfg *config.Config) error {
 	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
+	// Rows written before SMS support existed have no channel. AutoMigrate's
+	// column default covers most databases, but a default is only applied on
+	// insert in some engines, so the backfill is explicit and idempotent.
+	if err := db.Model(&VerificationCode{}).Where("channel = '' OR channel IS NULL").
+		Update("channel", ChannelEmail).Error; err != nil {
+		log.Printf("WARN verification codes: channel backfill failed: %v", err)
+	}
 	// One workspace per (owner, kind) for regular users. Administrator rows
 	// carry admin_exempt=true, so a partial index lets them hold several
 	// workspaces of one kind. Created outside AutoMigrate so an older database

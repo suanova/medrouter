@@ -63,7 +63,7 @@ func newOAuthTest(t *testing.T) (*OAuthService, *config.Config) {
 
 	sessions := NewSessionService(cfg)
 	email := NewEmailService(cfg)
-	verification := NewVerificationService(cfg, email)
+	verification := NewVerificationService(cfg, email, nil)
 	users := NewUserService(cfg, sessions, verification)
 	return NewOAuthService(cfg, users, sessions), cfg
 }

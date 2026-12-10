@@ -76,7 +76,14 @@ func NewVerificationCode() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
-// VerificationCodeHash binds a code to its email and purpose.
-func VerificationCodeHash(secret, email, purpose, code string) string {
-	return HMACHex(secret, strings.ToLower(email)+"|"+purpose+"|"+code)
+// VerificationCodeHash binds a code to its channel, target and purpose.
+func VerificationCodeHash(secret, subject, purpose, code string) string {
+	return HMACHex(secret, strings.ToLower(subject)+"|"+purpose+"|"+code)
+}
+
+// VerificationSubject is the identity a code is bound to. Including the
+// channel means a code issued for an email can never be redeemed as a phone
+// code, even if the two strings were to collide.
+func VerificationSubject(channel, target string) string {
+	return channel + ":" + target
 }

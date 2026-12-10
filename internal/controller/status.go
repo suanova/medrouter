@@ -27,6 +27,7 @@ type statusResponse struct {
 	Version                  string                 `json:"version"`
 	RegisterEnabled          bool                   `json:"register_enabled"`
 	EmailVerificationEnabled bool                   `json:"email_verification_enabled"`
+	SMSVerificationEnabled   bool                   `json:"sms_verification_enabled"`
 	OAuthProviders           []service.ProviderInfo `json:"oauth_providers"`
 	ServerTime               time.Time              `json:"server_time"`
 }
@@ -37,6 +38,7 @@ func (h *StatusController) Get(c *gin.Context) {
 		Version:                  h.cfg.Version,
 		RegisterEnabled:          h.cfg.RegisterEnabled,
 		EmailVerificationEnabled: h.cfg.EmailVerificationEnabled,
+		SMSVerificationEnabled:   h.cfg.SMSVerificationEnabled,
 		OAuthProviders:           h.oauth.Providers(),
 		ServerTime:               time.Now().UTC(),
 	})
