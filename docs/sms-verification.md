@@ -18,7 +18,7 @@
 
 1. **模板**。USMS 只能发已审核模板，变量按位置传：`TemplateParams.0` 是验证码，`TemplateParams.1` 是有效期（分钟）。模板文案必须与此顺序一致，否则用户收到的短信内容会错位。申请一条形如「MedRouter 验证码：{1}，{2}分钟内有效。」的模板即可。
 2. **签名**。国内号码必填 `USMS_SIGNATURE`，国际号码可留空。
-3. **密钥**。`USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` / `USMS_PROJECT_ID` 从算丰云控制台获取。SDK 未公开分发，本实现直接走 UAPI HTTP 网关，签名算法已用官方示例向量固化为单元测试（`internal/sms/usms_test.go`）。
+3. **密钥**。`USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` / `USMS_PROJECT_ID` 从算丰云控制台获取。发送走 UCloud 官方 Go SDK（`github.com/ucloud/ucloud-sdk-go` 的 `services/usms`），参数拼装、签名和响应解析都由 SDK 负责，与官方示例程序的代码路径一致。
 
 ## 行为说明
 
@@ -30,7 +30,7 @@
 ## 排错：USMS 返回码
 
 网关对拒绝的请求也回 HTTP 200，真正结果在 `RetCode` 里，所以日志形如
-`usms: ret_code=172 message=User Not Exists`。
+`usms: api:\n[server.RetCodeError] 172 : User Not Exists`。
 
 | RetCode | 含义 | 怎么修 |
 |---|---|---|
@@ -47,4 +47,4 @@
 
 **号码格式**：接口文档要求 `(86)13812345678`，括号里是国际区号，中国写 `86` 或 `0086` 都行；不带区号的裸号按国内号码处理。库里存的是 E.164（`+8613812345678`），`internal/sms` 在发请求前会转成 `(86)13812345678`。直接拿 `+86...` 去调网关会被判成非法号码。
 
-**签名算法**：参数按名升序拼成 `key+value`，末尾接私钥，取 SHA1 的**十六进制**小写串（不是 Base64）。官方向量见 `internal/sms/usms_test.go`：`Action=DescribeUHostInstance / Limit=10 / PublicKey=ucloudsomeone@example.com1296235120854146120 / Region=cn-bj2` + 示例私钥 → `cba5cf5ec4d4233d206b1b54951e3787350a642f`。
+**签名算法**：由 SDK 负责（参数按名升序拼成 `key+value`，末尾接私钥，取 SHA1 的十六进制小写串）。不要再在业务代码里手写这套协议，签名对不上时先查密钥值本身（空格/换行/公私钥写反），而不是重算算法。

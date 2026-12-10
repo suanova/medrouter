@@ -2,17 +2,14 @@ package sms
 
 import (
 	"context"
-	"crypto/sha1" // The UAPI signature is SHA1 by contract; this is not a hash we choose.
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ucloud/ucloud-sdk-go/services/usms"
+	"github.com/ucloud/ucloud-sdk-go/ucloud"
+	"github.com/ucloud/ucloud-sdk-go/ucloud/auth"
 )
 
 // DefaultUSMSEndpoint is the nearest-region gateway published for USMS.
@@ -36,12 +33,13 @@ type USMSConfig struct {
 	Timeout   time.Duration
 }
 
-// USMSClient talks to the UAPI gateway over plain HTTPS. The Go SDK the
-// vendor distributes is private ("请联系技术支持"); the wire format is
-// documented, so calling it directly removes a dependency we cannot vendor.
+// USMSClient sends verification messages through the vendor's official Go
+// SDK (ucloud-sdk-go). The reference implementation we know works uses the
+// same SDK; letting it shape the request and compute the signature keeps us
+// from drifting from the wire format the gateway accepts.
 type USMSClient struct {
-	cfg  USMSConfig
-	http *http.Client
+	cfg    USMSConfig
+	client *usms.USMSClient
 }
 
 func NewUSMSClient(cfg USMSConfig) *USMSClient {
@@ -51,9 +49,21 @@ func NewUSMSClient(cfg USMSConfig) *USMSClient {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 8 * time.Second
 	}
+
+	ucloudConfig := ucloud.NewConfig()
+	ucloudConfig.BaseUrl = cfg.Endpoint
+	// The SDK omits an empty ProjectId instead of sending it blank, which is
+	// what a primary account needs; a sub-account must configure one.
+	ucloudConfig.ProjectId = strings.TrimSpace(cfg.ProjectID)
+	ucloudConfig.Timeout = cfg.Timeout
+
+	credential := auth.NewCredential()
+	credential.PublicKey = cfg.PublicKey
+	credential.PrivateKey = cfg.PrivateKey
+
 	return &USMSClient{
-		cfg:  cfg,
-		http: &http.Client{Timeout: cfg.Timeout},
+		cfg:    cfg,
+		client: usms.NewClient(&ucloudConfig, &credential),
 	}
 }
 
@@ -67,110 +77,42 @@ func (c *USMSClient) Name() string { return "usms" }
 // together; sending them in the wrong order silently produces a message with
 // the wrong text, which is worse than a visible failure.
 func (c *USMSClient) Send(ctx context.Context, msg Message) error {
-	params := map[string]string{
-		"Action":           "SendUSMSMessage",
-		"PublicKey":        c.cfg.PublicKey,
-		"PhoneNumbers.0":   gatewayPhone(msg.Phone),
-		"TemplateId":       c.cfg.TemplateID,
-		"TemplateParams.0": msg.Code,
-		"TemplateParams.1": strconv.Itoa(msg.Minutes),
-	}
-	// ProjectId is optional for a primary account and required for a
-	// sub-account. Sending it empty is not the same as omitting it: the gateway
-	// resolves an empty value to "no such project" (RetCode 292).
-	if id := strings.TrimSpace(c.cfg.ProjectID); id != "" {
-		params["ProjectId"] = id
-	}
-	if c.cfg.Signature != "" {
-		params["SigContent"] = c.cfg.Signature
-	}
-	params["Signature"] = Sign(params, c.cfg.PrivateKey)
-
-	requestURL, err := buildURL(c.cfg.Endpoint, params)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
-	if err != nil {
-		return fmt.Errorf("usms: build request: %w", err)
-	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("usms: send: %w", err)
-	}
-	defer res.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil {
-		return fmt.Errorf("usms: read response: %w", err)
+	req := c.client.NewSendUSMSMessageRequest()
+	req.PhoneNumbers = []string{gatewayPhone(msg.Phone)}
+	req.TemplateId = ucloud.String(c.cfg.TemplateID)
+	req.TemplateParams = []string{msg.Code, strconv.Itoa(msg.Minutes)}
+	if signature := strings.TrimSpace(c.cfg.Signature); signature != "" {
+		req.SigContent = ucloud.String(signature)
 	}
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("usms: http %d: %s", res.StatusCode, truncate(string(body), 200))
-	}
-	return parseSendResponse(body)
-}
 
-// parseSendResponse accepts the documented envelope and treats any non-zero
-// RetCode as a failure. The vendor returns HTTP 200 for rejected sends, so
-// the status line alone would report success for a message nobody received.
-func parseSendResponse(body []byte) error {
-	var payload struct {
-		Action  string `json:"Action"`
-		RetCode int    `json:"RetCode"`
-		Message string `json:"Message"`
-		Session string `json:"SessionNo"`
+	// The SDK has no context support, so honour the caller's deadline by
+	// shrinking the request timeout; a cancelled flow must not keep the send
+	// in flight after the code has already expired.
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return context.DeadlineExceeded
+		}
+		if remaining < c.cfg.Timeout {
+			req.WithTimeout(remaining)
+		}
 	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return fmt.Errorf("usms: decode response: %w", err)
-	}
-	if payload.RetCode != 0 {
-		return fmt.Errorf("usms: ret_code=%d message=%s", payload.RetCode, payload.Message)
+
+	res, err := c.client.SendUSMSMessage(req)
+	if err != nil {
+		// The SDK reports the RetCode but leaves GetMessage() empty: the
+		// service response shadows the embedded field with its own Message.
+		// Carry the vendor text ourselves so the log says why it was rejected.
+		if res != nil && strings.TrimSpace(res.Message) != "" {
+			return fmt.Errorf("usms: %w: %s", err, res.Message)
+		}
+		return fmt.Errorf("usms: %w", err)
 	}
 	return nil
-}
-
-// Sign builds the UAPI signature: every request parameter sorted by name,
-// each rendered as name+value, concatenated, followed by the private key,
-// then SHA1. Values are signed before URL escaping; the gateway escapes
-// nothing on our behalf.
-func Sign(params map[string]string, privateKey string) string {
-	keys := make([]string, 0, len(params))
-	for key := range params {
-		if key == "Signature" {
-			continue
-		}
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-
-	var builder strings.Builder
-	for _, key := range keys {
-		builder.WriteString(key)
-		builder.WriteString(params[key])
-	}
-	builder.WriteString(privateKey)
-	sum := sha1.Sum([]byte(builder.String()))
-	return hex.EncodeToString(sum[:])
-}
-
-func buildURL(endpoint string, params map[string]string) (string, error) {
-	parsed, err := url.Parse(endpoint)
-	if err != nil {
-		return "", fmt.Errorf("usms: parse endpoint: %w", err)
-	}
-	query := parsed.Query()
-	for key, value := range params {
-		query.Set(key, value)
-	}
-	parsed.RawQuery = query.Encode()
-	return parsed.String(), nil
-}
-
-func truncate(value string, limit int) string {
-	if len(value) <= limit {
-		return value
-	}
-	return value[:limit] + "..."
 }
 
 // gatewayPhone rewrites the stored E.164 number into the form the gateway
