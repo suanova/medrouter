@@ -67,7 +67,7 @@ jobs:
           grep -q 'USMS_ENDPOINT: "https://api.usuanova.com/"' /tmp/default.yaml
           grep -q "name: medrouter-usms-credentials" /tmp/default.yaml
           grep -q "name: USMS_PUBLIC_KEY" /tmp/default.yaml
-          grep -q "key: USMS_PRIVATE_KEY" /tmp/default.yaml
+          grep -q 'key: "USMS_PRIVATE_KEY"' /tmp/default.yaml
           # The SMS gateway keys live in their own Secret, never in the main
           # chart Secret (and never next to the S3/US3 credentials).
           ruby -ryaml -e '
