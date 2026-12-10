@@ -500,8 +500,12 @@ config:
   USMS_ENDPOINT: ""
   # Project that owns the SMS template, visible in the USMS console.
   USMS_PROJECT_ID: ""
-  # Message template id; the code is passed as the first template parameter.
+  # Message template id. The approved template fixes its variables, so this
+  # list must match it exactly: "{code}" is the verification code, "{minutes}"
+  # the validity window, and anything else is sent verbatim. The common
+  # verification template takes the code alone.
   USMS_TEMPLATE_ID: ""
+  USMS_TEMPLATE_PARAMS: "{code}"
   # SMS signature (sender name) approved in the USMS console.
   USMS_SIGNATURE: ""
   USMS_TIMEOUT_SECONDS: "8"

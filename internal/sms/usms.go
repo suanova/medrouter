@@ -26,6 +26,12 @@ type USMSConfig struct {
 	PrivateKey string
 	ProjectID  string
 	TemplateID string
+	// TemplateParams names the variables the approved template takes, in
+	// order. "{code}" is replaced by the verification code and "{minutes}" by
+	// the validity window; anything else is sent verbatim. The template fixes
+	// the count, so this must match it: a template with one {1} rejects a
+	// second parameter (RetCode 18003).
+	TemplateParams []string
 	// Signature is the approved 短信签名. It is required for mainland
 	// numbers and optional for international ones.
 	Signature string
@@ -44,6 +50,11 @@ type USMSClient struct {
 func NewUSMSClient(cfg USMSConfig) *USMSClient {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 8 * time.Second
+	}
+	if len(cfg.TemplateParams) == 0 {
+		// The common verification template carries the code alone; a template
+		// that also states the window must list both explicitly.
+		cfg.TemplateParams = []string{"{code}"}
 	}
 
 	ucloudConfig := ucloud.NewConfig()
@@ -73,11 +84,10 @@ func (c *USMSClient) Name() string { return "usms" }
 
 // Send submits one SendUSMSMessage request.
 //
-// Template variables are positional: TemplateParams.0 is the code and
-// TemplateParams.1 is the validity in minutes. A deployment whose template
-// orders them differently must change both the template and this method
-// together; sending them in the wrong order silently produces a message with
-// the wrong text, which is worse than a visible failure.
+// Template variables follow USMSConfig.TemplateParams. They are positional,
+// and the approved template fixes both their count and their meaning: sending
+// a parameter the template does not declare is rejected (RetCode 18003), and
+// sending them in the wrong order silently produces the wrong text.
 func (c *USMSClient) Send(ctx context.Context, msg Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -86,7 +96,7 @@ func (c *USMSClient) Send(ctx context.Context, msg Message) error {
 	req := c.client.NewSendUSMSMessageRequest()
 	req.PhoneNumbers = []string{gatewayPhone(msg.Phone)}
 	req.TemplateId = ucloud.String(c.cfg.TemplateID)
-	req.TemplateParams = []string{msg.Code, strconv.Itoa(msg.Minutes)}
+	req.TemplateParams = renderTemplateParams(c.cfg.TemplateParams, msg)
 	if signature := strings.TrimSpace(c.cfg.Signature); signature != "" {
 		req.SigContent = ucloud.String(signature)
 	}
@@ -115,6 +125,24 @@ func (c *USMSClient) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("usms: %w", err)
 	}
 	return nil
+}
+
+// renderTemplateParams turns the configured variable list into the values the
+// gateway expects. Unknown placeholders are passed through unchanged so a
+// template with a fixed word can still be described in configuration.
+func renderTemplateParams(specs []string, msg Message) []string {
+	params := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		switch strings.TrimSpace(spec) {
+		case "{code}":
+			params = append(params, msg.Code)
+		case "{minutes}":
+			params = append(params, strconv.Itoa(msg.Minutes))
+		default:
+			params = append(params, spec)
+		}
+	}
+	return params
 }
 
 // gatewayPhone rewrites the stored E.164 number into the form the gateway

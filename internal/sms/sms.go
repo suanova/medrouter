@@ -14,9 +14,10 @@ import (
 	"time"
 )
 
-// Message is one verification SMS. Minutes is carried as a template
-// parameter because a compliant template states how long the code lives;
-// the vendor will not accept free-form text.
+// Message is one verification SMS. Minutes is available to templates that
+// state the validity window in their text; an approved template that hardcodes
+// it simply does not reference the value, and the vendor will not accept
+// free-form text either way.
 type Message struct {
 	Phone   string
 	Code    string
@@ -67,13 +68,14 @@ type Options struct {
 	Debug      bool
 	SystemName string
 
-	Endpoint   string
-	PublicKey  string
-	PrivateKey string
-	ProjectID  string
-	TemplateID string
-	Signature  string
-	Timeout    time.Duration
+	Endpoint       string
+	PublicKey      string
+	PrivateKey     string
+	ProjectID      string
+	TemplateID     string
+	TemplateParams []string
+	Signature      string
+	Timeout        time.Duration
 }
 
 // NewProvider builds the provider described by opts. A debug deployment
@@ -87,13 +89,14 @@ func NewProvider(opts Options) Provider {
 		return NoopProvider{}
 	}
 	return NewUSMSClient(USMSConfig{
-		Endpoint:   opts.Endpoint,
-		PublicKey:  opts.PublicKey,
-		PrivateKey: opts.PrivateKey,
-		ProjectID:  opts.ProjectID,
-		TemplateID: opts.TemplateID,
-		Signature:  opts.Signature,
-		Timeout:    opts.Timeout,
+		Endpoint:       opts.Endpoint,
+		PublicKey:      opts.PublicKey,
+		PrivateKey:     opts.PrivateKey,
+		ProjectID:      opts.ProjectID,
+		TemplateID:     opts.TemplateID,
+		TemplateParams: opts.TemplateParams,
+		Signature:      opts.Signature,
+		Timeout:        opts.Timeout,
 	})
 }
 

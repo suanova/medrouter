@@ -64,8 +64,8 @@ type Config struct {
 	VerificationIPHourly    int
 
 	// SMS verification is a second channel for the same codes. The vendor
-	// sends template messages, so the code and the validity window are
-	// passed as template parameters and cannot be reworded here.
+	// sends template messages and the approved template fixes its variables,
+	// so USMSTemplateParams names them and cannot be reworded here.
 	SMSVerificationEnabled bool
 	SMSDebugMode           bool
 	AllowSMSDebugInProd    bool
@@ -74,6 +74,7 @@ type Config struct {
 	USMSPrivateKey         string
 	USMSProjectID          string
 	USMSTemplateID         string
+	USMSTemplateParams     []string
 	USMSSignature          string
 	USMSTimeout            time.Duration
 
@@ -299,12 +300,13 @@ func Load() (*Config, error) {
 		USMSEndpoint: strings.TrimSpace(os.Getenv("USMS_ENDPOINT")),
 		// Trimmed: a Secret created with --from-file keeps the trailing
 		// newline, and one stray byte changes the signature (RetCode 171).
-		USMSPublicKey:  strings.TrimSpace(os.Getenv("USMS_PUBLIC_KEY")),
-		USMSPrivateKey: strings.TrimSpace(os.Getenv("USMS_PRIVATE_KEY")),
-		USMSProjectID:  strings.TrimSpace(os.Getenv("USMS_PROJECT_ID")),
-		USMSTemplateID: strings.TrimSpace(os.Getenv("USMS_TEMPLATE_ID")),
-		USMSSignature:  strings.TrimSpace(os.Getenv("USMS_SIGNATURE")),
-		USMSTimeout:    secondsEnv("USMS_TIMEOUT_SECONDS", 8),
+		USMSPublicKey:      strings.TrimSpace(os.Getenv("USMS_PUBLIC_KEY")),
+		USMSPrivateKey:     strings.TrimSpace(os.Getenv("USMS_PRIVATE_KEY")),
+		USMSProjectID:      strings.TrimSpace(os.Getenv("USMS_PROJECT_ID")),
+		USMSTemplateID:     strings.TrimSpace(os.Getenv("USMS_TEMPLATE_ID")),
+		USMSTemplateParams: listEnv("USMS_TEMPLATE_PARAMS", "{code}"),
+		USMSSignature:      strings.TrimSpace(os.Getenv("USMS_SIGNATURE")),
+		USMSTimeout:        secondsEnv("USMS_TIMEOUT_SECONDS", 8),
 
 		GitHubClientID:     os.Getenv("GITHUB_CLIENT_ID"),
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
@@ -582,6 +584,23 @@ func boolEnv(key string, fallback bool) bool {
 		return fallback
 	}
 	return v
+}
+
+// listEnv reads a comma-separated list. An unset or blank value is replaced by
+// the fallback, which is parsed the same way.
+func listEnv(key, fallback string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		raw = fallback
+	}
+	parts := strings.Split(raw, ",")
+	values := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if v := strings.TrimSpace(part); v != "" {
+			values = append(values, v)
+		}
+	}
+	return values
 }
 
 func intEnv(key string, fallback int) int {

@@ -54,7 +54,7 @@ func TestSendPostsDocumentedRequest(t *testing.T) {
 	form := *formPtr
 	required := []string{
 		"Action", "PublicKey", "Signature", "ProjectId",
-		"PhoneNumbers.0", "TemplateId", "TemplateParams.0", "TemplateParams.1", "SigContent",
+		"PhoneNumbers.0", "TemplateId", "TemplateParams.0", "SigContent",
 	}
 	for _, key := range required {
 		if form[key] == "" {
@@ -68,12 +68,44 @@ func TestSendPostsDocumentedRequest(t *testing.T) {
 	if form["PhoneNumbers.0"] != "(86)13812345678" {
 		t.Fatalf("phone = %q", form["PhoneNumbers.0"])
 	}
-	if form["TemplateParams.0"] != "123456" || form["TemplateParams.1"] != "10" {
-		t.Fatalf("template params = %q,%q", form["TemplateParams.0"], form["TemplateParams.1"])
+	if form["TemplateParams.0"] != "123456" {
+		t.Fatalf("template params.0 = %q", form["TemplateParams.0"])
+	}
+	// The default is a one-variable template; a second parameter is rejected
+	// by the gateway (RetCode 18003).
+	if _, ok := form["TemplateParams.1"]; ok {
+		t.Fatalf("unconfigured template must not receive TemplateParams.1, got %q", form["TemplateParams.1"])
 	}
 	// The SDK computes the UAPI signature; a 40-char hex string proves it ran.
 	if len(form["Signature"]) != 40 {
 		t.Fatalf("Signature = %q", form["Signature"])
+	}
+}
+
+func TestSendRendersConfiguredTemplateParams(t *testing.T) {
+	server, _, formPtr := captureForm(t, `{"Action":"SendUSMSMessageResponse","RetCode":0,"Message":"ok"}`)
+
+	client := NewUSMSClient(USMSConfig{
+		Endpoint:       server.URL,
+		PublicKey:      "pk",
+		PrivateKey:     "sk",
+		TemplateID:     "UTA1",
+		TemplateParams: []string{"{code}", "constant", "{minutes}"},
+		Timeout:        time.Second,
+	})
+	if err := client.Send(context.Background(), Message{Phone: "+8613812345678", Code: "654321", Minutes: 5}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+
+	want := map[string]string{
+		"TemplateParams.0": "654321",
+		"TemplateParams.1": "constant",
+		"TemplateParams.2": "5",
+	}
+	for key, value := range want {
+		if got := (*formPtr)[key]; got != value {
+			t.Fatalf("%s = %q, want %q", key, got, value)
+		}
 	}
 }
 

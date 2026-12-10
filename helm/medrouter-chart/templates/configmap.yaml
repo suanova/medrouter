@@ -24,6 +24,7 @@ data:
   USMS_ENDPOINT: {{ .Values.config.USMS_ENDPOINT | quote }}
   USMS_PROJECT_ID: {{ .Values.config.USMS_PROJECT_ID | quote }}
   USMS_TEMPLATE_ID: {{ .Values.config.USMS_TEMPLATE_ID | quote }}
+  USMS_TEMPLATE_PARAMS: {{ .Values.config.USMS_TEMPLATE_PARAMS | quote }}
   USMS_SIGNATURE: {{ .Values.config.USMS_SIGNATURE | quote }}
   USMS_TIMEOUT_SECONDS: {{ .Values.config.USMS_TIMEOUT_SECONDS | quote }}
   SESSION_COOKIE_SECURE: {{ include "medrouter.sessionCookieSecure" . | quote }}

@@ -251,7 +251,7 @@ gateway:
 
 - `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` 属于凭据，放在**独立的 Secret `medrouter-usms-credentials`**（`usms.credentials.create=true` 时由 chart 生成，键名 `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY`），以 `secretKeyRef` 注入容器。它与 chart 主 Secret（`medrouter-secret`）无关，也与对象存储的 S3/US3 凭据（`datasetFiles.credentials.existingSecret` → `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`）完全独立，不复用、不共享 Secret。
 - 已有自建 Secret 时用 `--set usms.credentials.create=false --set usms.credentials.existingSecret=<Secret 名>`，该 Secret 必须包含上述两个键（键名可用 `usms.credentials.publicKeyKey` / `privateKeyKey` 改）。
-- `USMS_PROJECT_ID` / `USMS_TEMPLATE_ID` / `USMS_SIGNATURE` / `USMS_ENDPOINT` / `USMS_TIMEOUT_SECONDS` 是非敏感配置，进 ConfigMap。
+- `USMS_PROJECT_ID` / `USMS_TEMPLATE_ID` / `USMS_TEMPLATE_PARAMS` / `USMS_SIGNATURE` / `USMS_ENDPOINT` / `USMS_TIMEOUT_SECONDS` 是非敏感配置，进 ConfigMap。`USMS_TEMPLATE_PARAMS` 是模板变量的占位符列表（默认 `{code}`，模板同时声明有效期时用 `{code},{minutes}`），**个数必须与已审核模板的变量数一致**，多传一个网关会返回 18003。
 - 凭据只填一半（有 ID 没 Secret，或有 key 没模板 ID）时 Chart 在渲染阶段就会失败；三项全空时不拦渲染，由应用启动时报错，方便 `helm template` 在干净仓库上直接可用。
 
 调试模式（验证码写日志而不是发短信）在生产环境需要显式放行：

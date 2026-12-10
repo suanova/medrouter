@@ -44,15 +44,16 @@ func main() {
 	sessions := service.NewSessionService(cfg)
 	email := service.NewEmailService(cfg)
 	smsProvider := sms.NewProvider(sms.Options{
-		Debug:      cfg.SMSDebugMode,
-		SystemName: cfg.SystemName,
-		Endpoint:   cfg.USMSEndpoint,
-		PublicKey:  cfg.USMSPublicKey,
-		PrivateKey: cfg.USMSPrivateKey,
-		ProjectID:  cfg.USMSProjectID,
-		TemplateID: cfg.USMSTemplateID,
-		Signature:  cfg.USMSSignature,
-		Timeout:    cfg.USMSTimeout,
+		Debug:          cfg.SMSDebugMode,
+		SystemName:     cfg.SystemName,
+		Endpoint:       cfg.USMSEndpoint,
+		PublicKey:      cfg.USMSPublicKey,
+		PrivateKey:     cfg.USMSPrivateKey,
+		ProjectID:      cfg.USMSProjectID,
+		TemplateID:     cfg.USMSTemplateID,
+		TemplateParams: cfg.USMSTemplateParams,
+		Signature:      cfg.USMSSignature,
+		Timeout:        cfg.USMSTimeout,
 	})
 	verification := service.NewVerificationService(cfg, email, smsProvider)
 	users := service.NewUserService(cfg, sessions, verification)

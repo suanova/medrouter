@@ -16,7 +16,7 @@
 
 ## 接入前必须确认的三件事
 
-1. **模板**。USMS 只能发已审核模板，变量按位置传：`TemplateParams.0` 是验证码，`TemplateParams.1` 是有效期（分钟）。模板文案必须与此顺序一致，否则用户收到的短信内容会错位。申请一条形如「MedRouter 验证码：{1}，{2}分钟内有效。」的模板即可。
+1. **模板**。USMS 只能发已审核模板，变量按位置传，**个数必须与模板完全一致**：模板只有一个 `{1}` 时多传一个参数会被网关拒绝（`18003 Invalid parameter [TemplateParams]`）。`USMS_TEMPLATE_PARAMS` 用占位符描述这个列表，默认 `{code}`；模板同时在文案里放有效期时写 `{code},{minutes}`。换模板就要同步改这一项。当前使用的模板只有一个变量（见 `QueryUSMSTemplate`），文案里写死了「5分钟内有效」，所以不需要 `{minutes}`。
 2. **签名**。国内号码必填 `USMS_SIGNATURE`，国际号码可留空。
 3. **密钥**。`USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` / `USMS_PROJECT_ID` 从算丰云控制台获取。发送走 UCloud 官方 Go SDK（`github.com/ucloud/ucloud-sdk-go` 的 `services/usms`），参数拼装、签名和响应解析都由 SDK 负责，与官方示例程序的代码路径一致。
 
@@ -26,6 +26,7 @@
 - 验证码哈希绑定了「通道 + 号码」，因此邮箱码不可能在短信通道被兑换。
 - 只落库经过验证的号码；邮箱验证关闭时，邮箱仍按旧行为保存但不标记 verified。
 - 本地开发用 `SMS_DEBUG_MODE=true`：验证码打到日志，不消耗真实短信。
+- 模板文案里写死的有效期要和 `VERIFICATION_CODE_TTL_SECONDS` 保持一致。当前模板写的是「5分钟」，而 TTL 默认 600 秒（10 分钟）：要么把 TTL 调成 300，要么换一条把有效期作为 `{2}` 的模板并配置 `USMS_TEMPLATE_PARAMS={code},{minutes}`。
 
 ## 排错：USMS 返回码
 
@@ -34,6 +35,7 @@
 
 | RetCode | 含义 | 怎么修 |
 |---|---|---|
+| 18003 | 参数不合法（常见于 `TemplateParams`） | 变量个数/占位符与已审核模板不一致，见上文「模板」 |
 | 170 | 缺失 API 签名 | 请求没带 `Signature` |
 | 171 | API 签名错误 | `USMS_PRIVATE_KEY` 错、公私钥写反、或值里多了空格/换行 |
 | 172 | 账号不存在 | `USMS_PUBLIC_KEY` 错（最常见：把 Secret 填进了 PublicKey、或复制时带了换行）；或 `USMS_ENDPOINT` 指向了同 IP、不同 Host 的租户分区，账号只存在于 `api.ucloud.cn`——留空用 SDK 默认值即可 |
