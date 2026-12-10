@@ -242,14 +242,15 @@ gateway:
 默认的注册验证方式是**手机短信验证码**，走算丰云 USMS 网关（`https://api.usuanova.com/`）。`config.SMS_VERIFICATION_ENABLED` 默认为 `true`，所以部署前必须把下面四项配齐，否则应用在 production 下会拒绝启动（Chart 自身的 NOTES 也会提示）：
 
 ```bash
---set-string secrets.USMS_PUBLIC_KEY=<AccessKey ID> \
---set-string secrets.USMS_PRIVATE_KEY=<AccessKey Secret> \
+--set-string usms.credentials.publicKey=<AccessKey ID> \
+--set-string usms.credentials.privateKey=<AccessKey Secret> \
 --set-string config.USMS_PROJECT_ID=<项目 ID> \
 --set-string config.USMS_TEMPLATE_ID=<短信模板 ID> \
 --set-string config.USMS_SIGNATURE=<审核通过的短信签名>
 ```
 
-- `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` 属于凭据，**只**通过 Secret（`secret.create=true` 时由 chart 生成 `medrouter-secret`，否则用 `secret.existingSecret`）以 `secretKeyRef` 注入容器。它们与对象存储的 S3/US3 凭据（`datasetFiles.credentials.existingSecret` → `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`）完全独立，不复用、不共享 Secret。
+- `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` 属于凭据，放在**独立的 Secret `medrouter-usms-credentials`**（`usms.credentials.create=true` 时由 chart 生成，键名 `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY`），以 `secretKeyRef` 注入容器。它与 chart 主 Secret（`medrouter-secret`）无关，也与对象存储的 S3/US3 凭据（`datasetFiles.credentials.existingSecret` → `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`）完全独立，不复用、不共享 Secret。
+- 已有自建 Secret 时用 `--set usms.credentials.create=false --set usms.credentials.existingSecret=<Secret 名>`，该 Secret 必须包含上述两个键（键名可用 `usms.credentials.publicKeyKey` / `privateKeyKey` 改）。
 - `USMS_PROJECT_ID` / `USMS_TEMPLATE_ID` / `USMS_SIGNATURE` / `USMS_ENDPOINT` / `USMS_TIMEOUT_SECONDS` 是非敏感配置，进 ConfigMap。
 - 凭据只填一半（有 ID 没 Secret，或有 key 没模板 ID）时 Chart 在渲染阶段就会失败；三项全空时不拦渲染，由应用启动时报错，方便 `helm template` 在干净仓库上直接可用。
 

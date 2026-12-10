@@ -65,8 +65,24 @@ jobs:
           # through the ConfigMap, the USMS access keys through key refs.
           grep -q 'SMS_VERIFICATION_ENABLED: "true"' /tmp/default.yaml
           grep -q 'USMS_ENDPOINT: "https://api.usuanova.com/"' /tmp/default.yaml
+          grep -q "name: medrouter-usms-credentials" /tmp/default.yaml
           grep -q "name: USMS_PUBLIC_KEY" /tmp/default.yaml
           grep -q "key: USMS_PRIVATE_KEY" /tmp/default.yaml
+          # The SMS gateway keys live in their own Secret, never in the main
+          # chart Secret (and never next to the S3/US3 credentials).
+          ruby -ryaml -e '
+            docs = YAML.load_stream(File.read("/tmp/default.yaml"))
+            secrets = docs.select { |x| x.is_a?(Hash) && x["kind"] == "Secret" }
+            main = secrets.find { |x| x.dig("metadata", "name") == "medrouter-secret" }
+            abort("missing main chart secret") unless main
+            if (main["stringData"] || {}).keys.any? { |k| k.start_with?("USMS") }
+              abort("USMS keys must not be part of the main chart Secret")
+            end
+            usms = secrets.find { |x| x.dig("metadata", "name") == "medrouter-usms-credentials" }
+            abort("missing medrouter-usms-credentials secret") unless usms
+            keys = (usms["stringData"] || {}).keys.sort
+            abort("unexpected USMS secret keys: #{keys.inspect}") unless keys == %w[USMS_PRIVATE_KEY USMS_PUBLIC_KEY]
+          '
           if grep -q "SQLITE_PATH" /tmp/default.yaml; then
             echo "unexpected SQLITE_PATH in managed PostgreSQL mode"
             exit 1
@@ -385,9 +401,10 @@ jobs:
           reject --set config.EMAIL_VERIFICATION_ENABLED=true
           # Half-configured USMS credentials or a debug channel in production
           # must never render.
-          reject --set-string secrets.USMS_PUBLIC_KEY=abc
+          reject --set-string usms.credentials.publicKey=abc
           reject --set-string config.USMS_TEMPLATE_ID=123 --set config.SMS_VERIFICATION_ENABLED=true
           reject --set config.SMS_DEBUG_MODE=true
+          reject --set usms.credentials.create=false
           reject --set config.extra.MODEL_LIBRARY_ENABLED=true
           reject --set config.extra.DATASET_LIBRARY_ENABLED=true
           reject --set modelLibrary.cacheTTLSeconds=0

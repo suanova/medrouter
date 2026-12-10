@@ -166,6 +166,19 @@ Created or pre-existing Secret name.
 {{- end -}}
 {{- end -}}
 
+{{/*
+Dedicated Secret for the USMS (SMS) AccessKey pair. Deliberately separate from
+the chart Secret and from the S3/US3 credentials under
+datasetFiles.credentials.
+*/}}
+{{- define "medrouter.usmsSecretName" -}}
+{{- if .Values.usms.credentials.create -}}
+{{- printf "%s-usms-credentials" (include "medrouter.fullname" .) -}}
+{{- else -}}
+{{- required "usms.credentials.existingSecret is required when usms.credentials.create=false" .Values.usms.credentials.existingSecret -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "medrouter.pvcName" -}}
 {{- printf "%s-data" (include "medrouter.fullname" .) -}}
 {{- end -}}
@@ -383,17 +396,21 @@ still works on a bare clone.
 {{- fail "SMS_DEBUG_MODE=true in production requires config.ALLOW_SMS_DEBUG_IN_PRODUCTION=true; prefer configuring the USMS credentials instead" -}}
 {{- end -}}
 {{- else -}}
-{{- $publicKey := trim (toString .Values.secrets.USMS_PUBLIC_KEY) -}}
-{{- $privateKey := trim (toString .Values.secrets.USMS_PRIVATE_KEY) -}}
+{{- $publicKey := trim (toString .Values.usms.credentials.publicKey) -}}
+{{- $privateKey := trim (toString .Values.usms.credentials.privateKey) -}}
 {{- $templateID := trim (toString .Values.config.USMS_TEMPLATE_ID) -}}
+{{- $externalSecret := trim (toString .Values.usms.credentials.existingSecret) -}}
+{{- if eq (trim (toString .Values.usms.credentials.publicKeyKey)) (trim (toString .Values.usms.credentials.privateKeyKey)) -}}
+{{- fail "usms.credentials.publicKeyKey and usms.credentials.privateKeyKey must differ" -}}
+{{- end -}}
 {{- if or (and $publicKey (not $privateKey)) (and $privateKey (not $publicKey)) -}}
-{{- fail "secrets.USMS_PUBLIC_KEY and secrets.USMS_PRIVATE_KEY must be set together" -}}
+{{- fail "usms.credentials.publicKey and usms.credentials.privateKey must be set together" -}}
 {{- end -}}
 {{- if and (or $publicKey $privateKey) (not $templateID) -}}
 {{- fail "config.USMS_TEMPLATE_ID is required when the USMS access keys are set" -}}
 {{- end -}}
-{{- if and $templateID (not $publicKey) -}}
-{{- fail "secrets.USMS_PUBLIC_KEY and secrets.USMS_PRIVATE_KEY are required when config.USMS_TEMPLATE_ID is set" -}}
+{{- if and $templateID (not $publicKey) (not $externalSecret) -}}
+{{- fail "config.USMS_TEMPLATE_ID is set but no USMS access keys are configured; set usms.credentials.publicKey/privateKey or point usms.credentials.existingSecret at a Secret holding them" -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -406,6 +423,9 @@ still works on a bare clone.
 {{- fail "ingress.tls.secretName is required when ingress.tls.enabled=true" -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Surfaces a missing usms.credentials.existingSecret at render time. */}}
+{{- $_ := include "medrouter.usmsSecretName" . -}}
 
 {{- $reserved := list "APP_ENV" "PORT" "BASE_PATH" "API_PREFIX" "PUBLIC_ORIGIN" "SYSTEM_NAME" "REGISTER_ENABLED" "EMAIL_VERIFICATION_ENABLED" "EMAIL_DEBUG_MODE" "ALLOW_EMAIL_DEBUG_IN_PRODUCTION" "SMS_VERIFICATION_ENABLED" "SMS_DEBUG_MODE" "ALLOW_SMS_DEBUG_IN_PRODUCTION" "USMS_ENDPOINT" "USMS_PROJECT_ID" "USMS_TEMPLATE_ID" "USMS_SIGNATURE" "USMS_TIMEOUT_SECONDS" "USMS_PUBLIC_KEY" "USMS_PRIVATE_KEY" "SESSION_COOKIE_SECURE" "SESSION_TTL_DAYS" "SESSION_TOUCH_INTERVAL_SECONDS" "TRUSTED_PROXIES" "SMTP_HOST" "SMTP_PORT" "SMTP_TLS_MODE" "SMTP_FROM" "SMTP_USERNAME" "GITHUB_CLIENT_ID" "GOOGLE_CLIENT_ID" "OIDC_ISSUER_URL" "OIDC_CLIENT_ID" "OIDC_DISPLAY_NAME" "OIDC_SCOPES" "INITIAL_ADMIN_USERNAME" "INITIAL_ADMIN_EMAIL" "SQLITE_PATH" "SQL_DSN" "SESSION_SECRET" "MODEL_LIBRARY_ENABLED" "MODEL_LIBRARY_CACHE_TTL_SECONDS" "MODEL_LIBRARY_REQUEST_TIMEOUT_SECONDS" "MODEL_LIBRARY_OVERVIEW_NAMESPACE" "DATASET_LIBRARY_ENABLED" "DATASET_LIBRARY_CACHE_TTL_SECONDS" "DATASET_LIBRARY_REQUEST_TIMEOUT_SECONDS" -}}
 {{- range $key, $_ := (default (dict) .Values.config.extra) -}}
