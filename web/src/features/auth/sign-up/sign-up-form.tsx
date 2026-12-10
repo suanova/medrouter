@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -45,6 +46,18 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
 
   const channel = form.watch('channel')
   const identifier = channel === 'sms' ? form.watch('phone') : form.watch('email')
+
+  // The status query resolves after the form is created, and react-hook-form
+  // only reads defaultValues once. Without this, a page loaded with SMS on
+  // would still start on the email tab (the fallback) and never move.
+  const channelTouched = useRef(false)
+  useEffect(() => {
+    if (!status || channelTouched.current) return
+    const preferred = smsEnabled ? 'sms' : 'email'
+    if (form.getValues('channel') !== preferred) {
+      form.setValue('channel', preferred, { shouldValidate: false })
+    }
+  }, [status, smsEnabled, form])
 
   const onSubmit = form.handleSubmit(async (values) => {
     const code = values.verificationCode?.trim() ?? ''
@@ -118,6 +131,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
                 variant={channel === value ? 'default' : 'outline'}
                 className='h-10'
                 onClick={() => {
+                  channelTouched.current = true
                   form.setValue('channel', value, { shouldValidate: false })
                   form.clearErrors(['email', 'phone'])
                 }}
