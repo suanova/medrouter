@@ -83,8 +83,10 @@ func InitDB(cfg *config.Config) error {
 	}
 
 	// The first workspace index keyed (owner, source) only, which prevented a
-	// model from having both a deployment and a fine-tune.
-	_ = db.Migrator().DropIndex(&Workspace{}, "idx_workspaces_owner_source")
+	// model from having both a deployment and a fine-tune. DropIndex emits a
+	// bare DROP INDEX without IF EXISTS, so on a database that never carried
+	// this index the drop fails with SQLSTATE 42704 and is logged at Warn.
+	_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_source").Error
 	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
@@ -105,7 +107,7 @@ func InitDB(cfg *config.Config) error {
 		log.Printf("WARN workspaces: the one-per-kind index was not created; remove duplicate rows and restart: %v", err)
 	} else {
 		// The per-favorite index it replaced is no longer the rule.
-		_ = db.Migrator().DropIndex(&Workspace{}, "idx_workspaces_owner_kind_source")
+		_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_kind_source").Error
 	}
 	DB = db
 
