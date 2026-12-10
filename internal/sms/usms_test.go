@@ -19,10 +19,11 @@ func TestSignMatchesDocumentedVector(t *testing.T) {
 		"Action":    "DescribeUHostInstance",
 		"Region":    "cn-bj2",
 		"Limit":     "10",
-		"PublicKey": "someone@example.com1296235120854146120",
+		"PublicKey": "ucloudsomeone@example.com1296235120854146120",
 	}
 	const privateKey = "46f09bb9fab4f12dfc160dae12273d5332b5debe"
-	const want = "4201919d267504385deb93af19e0197870fed36b"
+	// The value printed by https://docs.ucloud.cn/api/summary/signature.
+	const want = "cba5cf5ec4d4233d206b1b54951e3787350a642f"
 
 	if got := Sign(params, privateKey); got != want {
 		t.Fatalf("signature mismatch: got %s want %s", got, want)
@@ -81,7 +82,8 @@ func TestSendBuildsDocumentedRequest(t *testing.T) {
 	if captured["Action"] != "SendUSMSMessage" {
 		t.Fatalf("Action = %q", captured["Action"])
 	}
-	if captured["PhoneNumbers.0"] != "+8613812345678" {
+	// The gateway documents "(86)13812345678"; a leading "+" is rejected.
+	if captured["PhoneNumbers.0"] != "(86)13812345678" {
 		t.Fatalf("phone = %q", captured["PhoneNumbers.0"])
 	}
 	if captured["TemplateParams.0"] != "123456" || captured["TemplateParams.1"] != "10" {
@@ -122,5 +124,49 @@ func TestNewProviderFallsBackToNoopWithoutCredentials(t *testing.T) {
 	}
 	if err := debug.Send(context.Background(), Message{Phone: "+8613812345678", Code: "000000", Minutes: 10}); err != nil {
 		t.Fatalf("debug provider should not fail: %v", err)
+	}
+}
+
+func TestGatewayPhoneUsesDocumentedFormat(t *testing.T) {
+	cases := map[string]string{
+		"+8613812345678":  "(86)13812345678",
+		"+85261234567":    "(852)61234567",
+		"+14155550123":    "(1)4155550123",
+		"+886912345678":   "(886)912345678",
+		"13812345678":     "13812345678",
+		"(86)13812345678": "(86)13812345678",
+	}
+	for in, want := range cases {
+		if got := gatewayPhone(in); got != want {
+			t.Errorf("gatewayPhone(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSendOmitsEmptyProjectID(t *testing.T) {
+	var captured map[string]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured = map[string]string{}
+		for key := range r.URL.Query() {
+			captured[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(`{"Action":"SendUSMSMessageResponse","RetCode":0,"Message":"ok"}`))
+	}))
+	defer server.Close()
+
+	client := NewUSMSClient(USMSConfig{
+		Endpoint:   server.URL,
+		PublicKey:  "pk",
+		PrivateKey: "sk",
+		TemplateID: "UTA1",
+	})
+	if err := client.Send(context.Background(), Message{Phone: "+8613812345678", Code: "123456", Minutes: 10}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if _, ok := captured["ProjectId"]; ok {
+		t.Fatalf("ProjectId must be omitted when unconfigured, got %q", captured["ProjectId"])
+	}
+	if got := captured["PhoneNumbers.0"]; got != "(86)13812345678" {
+		t.Fatalf("PhoneNumbers.0 = %q", got)
 	}
 }

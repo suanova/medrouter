@@ -70,11 +70,16 @@ func (c *USMSClient) Send(ctx context.Context, msg Message) error {
 	params := map[string]string{
 		"Action":           "SendUSMSMessage",
 		"PublicKey":        c.cfg.PublicKey,
-		"ProjectId":        c.cfg.ProjectID,
-		"PhoneNumbers.0":   msg.Phone,
+		"PhoneNumbers.0":   gatewayPhone(msg.Phone),
 		"TemplateId":       c.cfg.TemplateID,
 		"TemplateParams.0": msg.Code,
 		"TemplateParams.1": strconv.Itoa(msg.Minutes),
+	}
+	// ProjectId is optional for a primary account and required for a
+	// sub-account. Sending it empty is not the same as omitting it: the gateway
+	// resolves an empty value to "no such project" (RetCode 292).
+	if id := strings.TrimSpace(c.cfg.ProjectID); id != "" {
+		params["ProjectId"] = id
 	}
 	if c.cfg.Signature != "" {
 		params["SigContent"] = c.cfg.Signature
@@ -166,4 +171,65 @@ func truncate(value string, limit int) string {
 		return value
 	}
 	return value[:limit] + "..."
+}
+
+// gatewayPhone rewrites the stored E.164 number into the form the gateway
+// documents: "(86)13812345678". A gateway that receives "+8613812345678"
+// treats the plus sign as part of the number and rejects it as invalid
+// (RetCode 18014), so the conversion is not cosmetic.
+//
+// Numbers without a "+" are passed through untouched: the gateway reads a bare
+// number as a mainland mobile.
+func gatewayPhone(phone string) string {
+	value := strings.TrimSpace(phone)
+	if strings.HasPrefix(value, "(") {
+		// Already in "(cc)number" form.
+		return value
+	}
+	if strings.HasPrefix(value, "+") {
+		value = value[1:]
+	} else if strings.HasPrefix(value, "00") {
+		value = value[2:]
+	} else {
+		return value
+	}
+	digits := onlyDigits(value)
+	if digits == "" {
+		return phone
+	}
+	code, rest := splitCountryCode(digits)
+	if rest == "" {
+		return phone
+	}
+	return "(" + code + ")" + rest
+}
+
+// countryCodes is the set this service can plausibly see, longest first so the
+// match is greedy (852 must win over 85, which is not a code but a prefix).
+var countryCodes = []string{
+	"886", "852", "853", "855", "856",
+	"1", "7", "20", "27", "30", "31", "32", "33", "34", "36", "39",
+	"40", "41", "43", "44", "45", "46", "47", "48", "49",
+	"51", "52", "53", "54", "55", "56", "57", "58",
+	"60", "61", "62", "63", "64", "65", "66",
+	"81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98",
+}
+
+func splitCountryCode(digits string) (string, string) {
+	for _, code := range countryCodes {
+		if strings.HasPrefix(digits, code) && len(digits) > len(code) {
+			return code, digits[len(code):]
+		}
+	}
+	return "", ""
+}
+
+func onlyDigits(value string) string {
+	var builder strings.Builder
+	for _, r := range value {
+		if r >= '0' && r <= '9' {
+			builder.WriteRune(r)
+		}
+	}
+	return builder.String()
 }
