@@ -477,9 +477,38 @@ config:
   # Registration email verification is off by default so a fresh install needs
   # no SMTP. Turn it on together with SMTP_HOST/SMTP_USERNAME and
   # secrets.SMTP_PASSWORD.
+  # Legacy channel. Phone/SMS is the default sign-up verification now; keep
+  # this false unless SMTP is fully configured and you really want email codes.
   EMAIL_VERIFICATION_ENABLED: "false"
   EMAIL_DEBUG_MODE: "false"
   ALLOW_EMAIL_DEBUG_IN_PRODUCTION: "false"
+
+  # Phone/SMS verification through the USMS gateway (SDK default
+  # https://api.ucloud.cn). This is the default verification channel. The USMS access keys are NOT here: they
+  # live under `secrets` (USMS_PUBLIC_KEY / USMS_PRIVATE_KEY) and reach the
+  # container through secretKeyRef, independent of the S3/US3 credentials.
+  #
+  # Production cannot start with this on unless USMS_* credentials, a template
+  # and a signature are present (or SMS_DEBUG_MODE is on and explicitly
+  # allowed), so fill them in before installing.
+  SMS_VERIFICATION_ENABLED: "true"
+  SMS_DEBUG_MODE: "false"
+  ALLOW_SMS_DEBUG_IN_PRODUCTION: "false"
+  # Optional gateway override. Empty is correct: it keeps the SDK default. A
+  # brand domain can resolve to the same IP yet route to a tenant partition
+  # that does not know the account (RetCode 172).
+  USMS_ENDPOINT: ""
+  # Project that owns the SMS template, visible in the USMS console.
+  USMS_PROJECT_ID: ""
+  # Message template id. The approved template fixes its variables, so this
+  # list must match it exactly: "{code}" is the verification code, "{minutes}"
+  # the validity window, and anything else is sent verbatim. The common
+  # verification template takes the code alone.
+  USMS_TEMPLATE_ID: ""
+  USMS_TEMPLATE_PARAMS: "{code}"
+  # SMS signature (sender name) approved in the USMS console.
+  USMS_SIGNATURE: ""
+  USMS_TIMEOUT_SECONDS: "8"
 
   # Empty means auto: true for an https PUBLIC_ORIGIN, false for http (so
   # port-forward over http still works). Set explicitly to override.
@@ -547,6 +576,29 @@ secrets:
   # endpoint. Generated when empty and secret.create=true, and reused across
   # upgrades via lookup.
   DSH_API_KEY: ""
+
+# ---------------------------------------------------------------------------
+# USMS (SMS gateway) AccessKey pair
+#
+# A dedicated Secret, never the chart Secret and never the S3/US3 credentials
+# under datasetFiles.credentials: different service, different keys, separate
+# lifecycle. The two keys are injected as USMS_PUBLIC_KEY / USMS_PRIVATE_KEY
+# through secretKeyRef.
+# ---------------------------------------------------------------------------
+usms:
+  credentials:
+    # Render a Secret named "<fullname>-usms-credentials" (default
+    # medrouter-usms-credentials) from the values below. Pre-existing values
+    # are reused across upgrades via lookup.
+    create: true
+    # Use a Secret you manage yourself instead. It must contain the two keys
+    # named below. Required when create=false.
+    existingSecret: ""
+    # AccessKey ID / AccessKey Secret from the 算丰云 console.
+    publicKey: ""
+    privateKey: ""
+    publicKeyKey: USMS_PUBLIC_KEY
+    privateKeyKey: USMS_PRIVATE_KEY
 
 # ---------------------------------------------------------------------------
 # Service / Ingress

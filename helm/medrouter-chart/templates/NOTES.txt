@@ -86,6 +86,32 @@ MedRouter has been deployed as release {{ .Release.Name }} in namespace {{ .Rele
    - Credentials are read from the pre-existing Secret
      {{ include "medrouter.secretName" . }}; it must contain SESSION_SECRET{{ if eq $mode "external" }} and SQL_DSN{{ end }}{{ if .Values.dsh.enabled }} and DSH_API_KEY{{ end }}.
 {{- end }}
+{{- if eq (toString .Values.config.SMS_VERIFICATION_ENABLED) "true" }}
+{{- if eq (toString .Values.config.SMS_DEBUG_MODE) "true" }}
+   - SMS verification is ON in DEBUG mode: codes are written to pod logs
+     instead of being sent. Do not leave this enabled for real users.
+{{- else if and (not (trim (toString .Values.usms.credentials.privateKey))) (not (trim (toString .Values.usms.credentials.existingSecret))) }}
+   - SMS verification is ON but no USMS credentials are configured, so the pod
+     will refuse to start in production. Provide them before installing or
+     upgrading:
+
+       --set-string usms.credentials.publicKey=<AccessKey ID> \\
+       --set-string usms.credentials.privateKey=<AccessKey Secret> \\
+       --set-string config.USMS_PROJECT_ID=<project id> \\
+       --set-string config.USMS_TEMPLATE_ID=<template id> \\
+       --set-string config.USMS_SIGNATURE=<approved signature>
+
+     The keys live in the dedicated Secret
+     {{ include "medrouter.usmsSecretName" . }} and reach the pod through
+     secretKeyRef. They are unrelated to the S3/US3 credentials, which stay in
+     datasetFiles.credentials.existingSecret.
+{{- else }}
+   - SMS verification is ON: codes are sent through {{ .Values.config.USMS_ENDPOINT }}
+     with project {{ .Values.config.USMS_PROJECT_ID | default "(unset)" }},
+     template {{ .Values.config.USMS_TEMPLATE_ID }} and signature
+     {{ .Values.config.USMS_SIGNATURE | default "(unset)" }}.
+{{- end }}
+{{- end }}
 {{- if eq (toString .Values.config.EMAIL_VERIFICATION_ENABLED) "false" }}
    - Email verification is DISABLED: the email field is displayed but accounts
      are created without verifying it. There is no password reset in this release.

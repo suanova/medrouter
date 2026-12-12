@@ -20,6 +20,7 @@ import (
 	"github.com/suanova/medrouter/internal/router"
 	"github.com/suanova/medrouter/internal/s3"
 	"github.com/suanova/medrouter/internal/service"
+	"github.com/suanova/medrouter/internal/sms"
 )
 
 //go:embed all:web/dist
@@ -42,7 +43,19 @@ func main() {
 
 	sessions := service.NewSessionService(cfg)
 	email := service.NewEmailService(cfg)
-	verification := service.NewVerificationService(cfg, email)
+	smsProvider := sms.NewProvider(sms.Options{
+		Debug:          cfg.SMSDebugMode,
+		SystemName:     cfg.SystemName,
+		Endpoint:       cfg.USMSEndpoint,
+		PublicKey:      cfg.USMSPublicKey,
+		PrivateKey:     cfg.USMSPrivateKey,
+		ProjectID:      cfg.USMSProjectID,
+		TemplateID:     cfg.USMSTemplateID,
+		TemplateParams: cfg.USMSTemplateParams,
+		Signature:      cfg.USMSSignature,
+		Timeout:        cfg.USMSTimeout,
+	})
+	verification := service.NewVerificationService(cfg, email, smsProvider)
 	users := service.NewUserService(cfg, sessions, verification)
 	oauth := service.NewOAuthService(cfg, users, sessions)
 	catalog := service.NewModelCatalog(cfg, newCatalogSource(cfg))
@@ -128,6 +141,11 @@ func main() {
 	}
 	if !cfg.EmailVerificationEnabled {
 		log.Printf("WARN email verification is disabled")
+	}
+	if cfg.SMSVerificationEnabled {
+		log.Printf("sms verification: provider=%s", smsProvider.Name())
+	} else {
+		log.Printf("sms verification: disabled")
 	}
 	if providers := oauth.Providers(); len(providers) == 0 {
 		log.Printf("oauth: no providers configured")

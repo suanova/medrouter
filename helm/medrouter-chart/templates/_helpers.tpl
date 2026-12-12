@@ -166,6 +166,19 @@ Created or pre-existing Secret name.
 {{- end -}}
 {{- end -}}
 
+{{/*
+Dedicated Secret for the USMS (SMS) AccessKey pair. Deliberately separate from
+the chart Secret and from the S3/US3 credentials under
+datasetFiles.credentials.
+*/}}
+{{- define "medrouter.usmsSecretName" -}}
+{{- if .Values.usms.credentials.create -}}
+{{- printf "%s-usms-credentials" (include "medrouter.fullname" .) -}}
+{{- else -}}
+{{- required "usms.credentials.existingSecret is required when usms.credentials.create=false" .Values.usms.credentials.existingSecret -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "medrouter.pvcName" -}}
 {{- printf "%s-data" (include "medrouter.fullname" .) -}}
 {{- end -}}
@@ -346,7 +359,7 @@ ConfigMap, which is always rendered.
 {{- fail (printf "config.PORT must be a TCP port, got %q" (toString .Values.config.PORT)) -}}
 {{- end -}}
 
-{{- $bools := dict "REGISTER_ENABLED" .Values.config.REGISTER_ENABLED "EMAIL_VERIFICATION_ENABLED" .Values.config.EMAIL_VERIFICATION_ENABLED "EMAIL_DEBUG_MODE" .Values.config.EMAIL_DEBUG_MODE "ALLOW_EMAIL_DEBUG_IN_PRODUCTION" .Values.config.ALLOW_EMAIL_DEBUG_IN_PRODUCTION -}}
+{{- $bools := dict "REGISTER_ENABLED" .Values.config.REGISTER_ENABLED "EMAIL_VERIFICATION_ENABLED" .Values.config.EMAIL_VERIFICATION_ENABLED "EMAIL_DEBUG_MODE" .Values.config.EMAIL_DEBUG_MODE "ALLOW_EMAIL_DEBUG_IN_PRODUCTION" .Values.config.ALLOW_EMAIL_DEBUG_IN_PRODUCTION "SMS_VERIFICATION_ENABLED" .Values.config.SMS_VERIFICATION_ENABLED "SMS_DEBUG_MODE" .Values.config.SMS_DEBUG_MODE "ALLOW_SMS_DEBUG_IN_PRODUCTION" .Values.config.ALLOW_SMS_DEBUG_IN_PRODUCTION -}}
 {{- range $key, $value := $bools -}}
 {{- $text := toString $value -}}
 {{- if not (has $text (list "true" "false")) -}}
@@ -369,6 +382,39 @@ ConfigMap, which is always rendered.
 {{- end -}}
 {{- end -}}
 
+{{- /*
+SMS (USMS) verification. Phone verification is the default channel, so the
+chart checks that a deployment which enables it is at least self-consistent:
+debug-in-production needs an explicit opt-in, and a half-filled credential set
+is always an error. A completely empty credential set is left to the
+application, which refuses to boot in production without it, so `helm template`
+still works on a bare clone.
+*/ -}}
+{{- if eq (toString .Values.config.SMS_VERIFICATION_ENABLED) "true" -}}
+{{- if eq (toString .Values.config.SMS_DEBUG_MODE) "true" -}}
+{{- if ne (toString .Values.config.ALLOW_SMS_DEBUG_IN_PRODUCTION) "true" -}}
+{{- fail "SMS_DEBUG_MODE=true in production requires config.ALLOW_SMS_DEBUG_IN_PRODUCTION=true; prefer configuring the USMS credentials instead" -}}
+{{- end -}}
+{{- else -}}
+{{- $publicKey := trim (toString .Values.usms.credentials.publicKey) -}}
+{{- $privateKey := trim (toString .Values.usms.credentials.privateKey) -}}
+{{- $templateID := trim (toString .Values.config.USMS_TEMPLATE_ID) -}}
+{{- $externalSecret := trim (toString .Values.usms.credentials.existingSecret) -}}
+{{- if eq (trim (toString .Values.usms.credentials.publicKeyKey)) (trim (toString .Values.usms.credentials.privateKeyKey)) -}}
+{{- fail "usms.credentials.publicKeyKey and usms.credentials.privateKeyKey must differ" -}}
+{{- end -}}
+{{- if or (and $publicKey (not $privateKey)) (and $privateKey (not $publicKey)) -}}
+{{- fail "usms.credentials.publicKey and usms.credentials.privateKey must be set together" -}}
+{{- end -}}
+{{- if and (or $publicKey $privateKey) (not $templateID) -}}
+{{- fail "config.USMS_TEMPLATE_ID is required when the USMS access keys are set" -}}
+{{- end -}}
+{{- if and $templateID (not $publicKey) (not $externalSecret) -}}
+{{- fail "config.USMS_TEMPLATE_ID is set but no USMS access keys are configured; set usms.credentials.publicKey/privateKey or point usms.credentials.existingSecret at a Secret holding them" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- if .Values.ingress.enabled -}}
 {{- if not .Values.ingress.hosts -}}
 {{- fail "ingress.hosts must contain at least one host when ingress.enabled=true" -}}
@@ -378,7 +424,10 @@ ConfigMap, which is always rendered.
 {{- end -}}
 {{- end -}}
 
-{{- $reserved := list "APP_ENV" "PORT" "BASE_PATH" "API_PREFIX" "PUBLIC_ORIGIN" "SYSTEM_NAME" "REGISTER_ENABLED" "EMAIL_VERIFICATION_ENABLED" "EMAIL_DEBUG_MODE" "ALLOW_EMAIL_DEBUG_IN_PRODUCTION" "SESSION_COOKIE_SECURE" "SESSION_TTL_DAYS" "SESSION_TOUCH_INTERVAL_SECONDS" "TRUSTED_PROXIES" "SMTP_HOST" "SMTP_PORT" "SMTP_TLS_MODE" "SMTP_FROM" "SMTP_USERNAME" "GITHUB_CLIENT_ID" "GOOGLE_CLIENT_ID" "OIDC_ISSUER_URL" "OIDC_CLIENT_ID" "OIDC_DISPLAY_NAME" "OIDC_SCOPES" "INITIAL_ADMIN_USERNAME" "INITIAL_ADMIN_EMAIL" "SQLITE_PATH" "SQL_DSN" "SESSION_SECRET" "MODEL_LIBRARY_ENABLED" "MODEL_LIBRARY_CACHE_TTL_SECONDS" "MODEL_LIBRARY_REQUEST_TIMEOUT_SECONDS" "MODEL_LIBRARY_OVERVIEW_NAMESPACE" "DATASET_LIBRARY_ENABLED" "DATASET_LIBRARY_CACHE_TTL_SECONDS" "DATASET_LIBRARY_REQUEST_TIMEOUT_SECONDS" -}}
+{{/* Surfaces a missing usms.credentials.existingSecret at render time. */}}
+{{- $_ := include "medrouter.usmsSecretName" . -}}
+
+{{- $reserved := list "APP_ENV" "PORT" "BASE_PATH" "API_PREFIX" "PUBLIC_ORIGIN" "SYSTEM_NAME" "REGISTER_ENABLED" "EMAIL_VERIFICATION_ENABLED" "EMAIL_DEBUG_MODE" "ALLOW_EMAIL_DEBUG_IN_PRODUCTION" "SMS_VERIFICATION_ENABLED" "SMS_DEBUG_MODE" "ALLOW_SMS_DEBUG_IN_PRODUCTION" "USMS_ENDPOINT" "USMS_PROJECT_ID" "USMS_TEMPLATE_ID" "USMS_TEMPLATE_PARAMS" "USMS_SIGNATURE" "USMS_TIMEOUT_SECONDS" "USMS_PUBLIC_KEY" "USMS_PRIVATE_KEY" "SESSION_COOKIE_SECURE" "SESSION_TTL_DAYS" "SESSION_TOUCH_INTERVAL_SECONDS" "TRUSTED_PROXIES" "SMTP_HOST" "SMTP_PORT" "SMTP_TLS_MODE" "SMTP_FROM" "SMTP_USERNAME" "GITHUB_CLIENT_ID" "GOOGLE_CLIENT_ID" "OIDC_ISSUER_URL" "OIDC_CLIENT_ID" "OIDC_DISPLAY_NAME" "OIDC_SCOPES" "INITIAL_ADMIN_USERNAME" "INITIAL_ADMIN_EMAIL" "SQLITE_PATH" "SQL_DSN" "SESSION_SECRET" "MODEL_LIBRARY_ENABLED" "MODEL_LIBRARY_CACHE_TTL_SECONDS" "MODEL_LIBRARY_REQUEST_TIMEOUT_SECONDS" "MODEL_LIBRARY_OVERVIEW_NAMESPACE" "DATASET_LIBRARY_ENABLED" "DATASET_LIBRARY_CACHE_TTL_SECONDS" "DATASET_LIBRARY_REQUEST_TIMEOUT_SECONDS" -}}
 {{- range $key, $_ := (default (dict) .Values.config.extra) -}}
 {{- if has $key $reserved -}}
 {{- fail (printf "config.extra.%s conflicts with a key managed by the chart; set the top-level value instead" $key) -}}

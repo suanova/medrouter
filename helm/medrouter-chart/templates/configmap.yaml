@@ -16,6 +16,17 @@ data:
   EMAIL_VERIFICATION_ENABLED: {{ .Values.config.EMAIL_VERIFICATION_ENABLED | quote }}
   EMAIL_DEBUG_MODE: {{ .Values.config.EMAIL_DEBUG_MODE | quote }}
   ALLOW_EMAIL_DEBUG_IN_PRODUCTION: {{ .Values.config.ALLOW_EMAIL_DEBUG_IN_PRODUCTION | quote }}
+  # SMS verification. The USMS access keys are not here: they live in the
+  # Secret and reach the container through secretKeyRef.
+  SMS_VERIFICATION_ENABLED: {{ .Values.config.SMS_VERIFICATION_ENABLED | quote }}
+  SMS_DEBUG_MODE: {{ .Values.config.SMS_DEBUG_MODE | quote }}
+  ALLOW_SMS_DEBUG_IN_PRODUCTION: {{ .Values.config.ALLOW_SMS_DEBUG_IN_PRODUCTION | quote }}
+  USMS_ENDPOINT: {{ .Values.config.USMS_ENDPOINT | quote }}
+  USMS_PROJECT_ID: {{ .Values.config.USMS_PROJECT_ID | quote }}
+  USMS_TEMPLATE_ID: {{ .Values.config.USMS_TEMPLATE_ID | quote }}
+  USMS_TEMPLATE_PARAMS: {{ .Values.config.USMS_TEMPLATE_PARAMS | quote }}
+  USMS_SIGNATURE: {{ .Values.config.USMS_SIGNATURE | quote }}
+  USMS_TIMEOUT_SECONDS: {{ .Values.config.USMS_TIMEOUT_SECONDS | quote }}
   SESSION_COOKIE_SECURE: {{ include "medrouter.sessionCookieSecure" . | quote }}
   SESSION_TTL_DAYS: {{ .Values.config.SESSION_TTL_DAYS | quote }}
   SESSION_TOUCH_INTERVAL_SECONDS: {{ .Values.config.SESSION_TOUCH_INTERVAL_SECONDS | quote }}

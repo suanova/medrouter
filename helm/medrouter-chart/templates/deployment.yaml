@@ -170,6 +170,21 @@ spec:
                   name: {{ $secretName }}
                   key: INITIAL_ADMIN_PASSWORD
                   optional: true
+            # USMS (SMS verification) access keys, read from their own Secret.
+            # Deliberately separate from the S3/US3 object-storage credentials
+            # below: different service, different Secret, different env names.
+            - name: USMS_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medrouter.usmsSecretName" . }}
+                  key: {{ .Values.usms.credentials.publicKeyKey | quote }}
+                  optional: true
+            - name: USMS_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medrouter.usmsSecretName" . }}
+                  key: {{ .Values.usms.credentials.privateKeyKey | quote }}
+                  optional: true
             {{- if and .Values.datasetFiles.enabled .Values.datasetFiles.credentials.existingSecret }}
             - name: S3_ACCESS_KEY_ID
               valueFrom:

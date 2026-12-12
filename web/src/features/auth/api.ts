@@ -41,9 +41,15 @@ export async function logoutRequest(): Promise<void> {
   await api.post('/user/auth/logout')
 }
 
-export async function sendVerificationCode(email: string): Promise<ApiEnvelope<{ sent: boolean }>> {
+export async function sendVerificationCode(input: {
+  channel: 'email' | 'sms'
+  email?: string
+  phone?: string
+}): Promise<ApiEnvelope<{ sent: boolean }>> {
   const { data } = await api.post<ApiEnvelope<{ sent: boolean }>>('/verification/send', {
-    email,
+    channel: input.channel,
+    email: input.email,
+    phone: input.phone,
     purpose: 'register',
   })
   return data

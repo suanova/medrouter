@@ -63,6 +63,21 @@ type Config struct {
 	VerificationResend      time.Duration
 	VerificationIPHourly    int
 
+	// SMS verification is a second channel for the same codes. The vendor
+	// sends template messages and the approved template fixes its variables,
+	// so USMSTemplateParams names them and cannot be reworded here.
+	SMSVerificationEnabled bool
+	SMSDebugMode           bool
+	AllowSMSDebugInProd    bool
+	USMSEndpoint           string
+	USMSPublicKey          string
+	USMSPrivateKey         string
+	USMSProjectID          string
+	USMSTemplateID         string
+	USMSTemplateParams     []string
+	USMSSignature          string
+	USMSTimeout            time.Duration
+
 	GitHubClientID     string
 	GitHubClientSecret string
 
@@ -253,7 +268,9 @@ func Load() (*Config, error) {
 		SQLitePath:     getenv("SQLITE_PATH", "data/medrouter.db"),
 		DBMaxOpenConns: intEnv("DB_MAX_OPEN_CONNS", 10),
 
-		EmailVerificationEnabled: boolEnv("EMAIL_VERIFICATION_ENABLED", true),
+		// Phone/SMS is the default sign-up verification channel; email codes stay
+		// available but are opt-in.
+		EmailVerificationEnabled: boolEnv("EMAIL_VERIFICATION_ENABLED", false),
 		EmailDebugMode:           boolEnv("EMAIL_DEBUG_MODE", appEnv != "production"),
 		AllowEmailDebugInProd:    boolEnv("ALLOW_EMAIL_DEBUG_IN_PRODUCTION", false),
 		SMTPHost:                 os.Getenv("SMTP_HOST"),
@@ -268,6 +285,28 @@ func Load() (*Config, error) {
 		VerificationMaxAttempts: intEnv("VERIFICATION_MAX_ATTEMPTS", 5),
 		VerificationResend:      secondsEnv("VERIFICATION_RESEND_COOLDOWN_SECONDS", 60),
 		VerificationIPHourly:    intEnv("VERIFICATION_IP_HOURLY_LIMIT", 10),
+
+		// On by default outside production, where debug mode logs the code
+		// instead of sending it. Production must opt in together with the USMS
+		// credentials (see the guard below), so an upgrade never turns into an
+		// outage on a host that has no SMS gateway configured.
+		SMSVerificationEnabled: boolEnv("SMS_VERIFICATION_ENABLED", appEnv != "production"),
+		SMSDebugMode:           boolEnv("SMS_DEBUG_MODE", appEnv != "production"),
+		AllowSMSDebugInProd:    boolEnv("ALLOW_SMS_DEBUG_IN_PRODUCTION", false),
+		// Empty keeps the SDK's default gateway (api.ucloud.cn). Set it only
+		// when a deployment publishes its own host: a brand domain can resolve
+		// to the same IP yet route to a tenant partition that does not contain
+		// this account, which the gateway reports as RetCode 172.
+		USMSEndpoint: strings.TrimSpace(os.Getenv("USMS_ENDPOINT")),
+		// Trimmed: a Secret created with --from-file keeps the trailing
+		// newline, and one stray byte changes the signature (RetCode 171).
+		USMSPublicKey:      strings.TrimSpace(os.Getenv("USMS_PUBLIC_KEY")),
+		USMSPrivateKey:     strings.TrimSpace(os.Getenv("USMS_PRIVATE_KEY")),
+		USMSProjectID:      strings.TrimSpace(os.Getenv("USMS_PROJECT_ID")),
+		USMSTemplateID:     strings.TrimSpace(os.Getenv("USMS_TEMPLATE_ID")),
+		USMSTemplateParams: listEnv("USMS_TEMPLATE_PARAMS", "{code}"),
+		USMSSignature:      strings.TrimSpace(os.Getenv("USMS_SIGNATURE")),
+		USMSTimeout:        secondsEnv("USMS_TIMEOUT_SECONDS", 8),
 
 		GitHubClientID:     os.Getenv("GITHUB_CLIENT_ID"),
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
@@ -377,6 +416,16 @@ func Load() (*Config, error) {
 	}
 	if appEnv == "production" && cfg.EmailVerificationEnabled && !cfg.EmailDebugMode && cfg.SMTPHost == "" {
 		return nil, fmt.Errorf("SMTP_HOST is required when EMAIL_VERIFICATION_ENABLED=true in production")
+	}
+	// Same guard as email: a debug flag that swallows codes must not be able
+	// to reach production unnoticed, and a real send needs credentials.
+	if appEnv == "production" && cfg.SMSDebugMode && !cfg.AllowSMSDebugInProd {
+		return nil, fmt.Errorf("SMS_DEBUG_MODE must be false in production (set ALLOW_SMS_DEBUG_IN_PRODUCTION=true to override)")
+	}
+	if appEnv == "production" && cfg.SMSVerificationEnabled && !cfg.SMSDebugMode {
+		if cfg.USMSPublicKey == "" || cfg.USMSPrivateKey == "" || cfg.USMSTemplateID == "" {
+			return nil, fmt.Errorf("USMS_PUBLIC_KEY, USMS_PRIVATE_KEY and USMS_TEMPLATE_ID are required when SMS_VERIFICATION_ENABLED=true in production")
+		}
 	}
 	if cfg.OAuthRedirectBase == "" {
 		cfg.OAuthRedirectBase = cfg.PublicOrigin + cfg.BasePath
@@ -535,6 +584,23 @@ func boolEnv(key string, fallback bool) bool {
 		return fallback
 	}
 	return v
+}
+
+// listEnv reads a comma-separated list. An unset or blank value is replaced by
+// the fallback, which is parsed the same way.
+func listEnv(key, fallback string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		raw = fallback
+	}
+	parts := strings.Split(raw, ",")
+	values := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if v := strings.TrimSpace(part); v != "" {
+			values = append(values, v)
+		}
+	}
+	return values
 }
 
 func intEnv(key string, fallback int) int {

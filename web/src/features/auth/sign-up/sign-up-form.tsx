@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -11,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { registerRequest } from '@/features/auth/api'
 import { OAuthButtons } from '@/features/auth/oauth-buttons'
 import { registerSchema, type RegisterValues } from '@/features/auth/schemas'
-import { useEmailVerification } from '@/features/auth/use-email-verification'
+import { useVerificationCode } from '@/features/auth/use-verification-code'
 import { useStatus } from '@/hooks/use-status'
 import { apiErrorMessage } from '@/lib/api'
 
@@ -23,20 +24,40 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: status } = useStatus()
-  const verificationEnabled = status?.email_verification_enabled ?? true
+  const emailEnabled = status?.email_verification_enabled ?? false
+  const smsEnabled = status?.sms_verification_enabled ?? false
+  const verificationEnabled = emailEnabled || smsEnabled
   const registerEnabled = status?.register_enabled ?? true
-  const { isSending, isActive, secondsLeft, sendCode } = useEmailVerification()
+  const { isSending, isActive, secondsLeft, sendCode } = useVerificationCode()
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
+      // Phone is the default channel: only fall back to email when SMS is off.
+      channel: smsEnabled ? 'sms' : 'email',
       username: '',
       email: '',
+      phone: '',
       verificationCode: '',
       password: '',
       confirmPassword: '',
     },
   })
+
+  const channel = form.watch('channel')
+  const identifier = channel === 'sms' ? form.watch('phone') : form.watch('email')
+
+  // The status query resolves after the form is created, and react-hook-form
+  // only reads defaultValues once. Without this, a page loaded with SMS on
+  // would still start on the email tab (the fallback) and never move.
+  const channelTouched = useRef(false)
+  useEffect(() => {
+    if (!status || channelTouched.current) return
+    const preferred = smsEnabled ? 'sms' : 'email'
+    if (form.getValues('channel') !== preferred) {
+      form.setValue('channel', preferred, { shouldValidate: false })
+    }
+  }, [status, smsEnabled, form])
 
   const onSubmit = form.handleSubmit(async (values) => {
     const code = values.verificationCode?.trim() ?? ''
@@ -48,7 +69,9 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
     try {
       const response = await registerRequest({
         username: values.username.trim(),
-        email: values.email.trim(),
+        channel: values.channel,
+        email: values.channel === 'email' ? values.email?.trim() : undefined,
+        phone: values.channel === 'sms' ? values.phone?.trim() : undefined,
         password: values.password,
         verification_code: code,
       })
@@ -97,6 +120,28 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
       </div>
 
       <form className='space-y-4' onSubmit={onSubmit} noValidate>
+        {emailEnabled && smsEnabled ? (
+          <div className='grid grid-cols-2 gap-2' role='tablist' aria-label={t('Verification method')}>
+            {(['email', 'sms'] as const).map((value) => (
+              <Button
+                key={value}
+                type='button'
+                role='tab'
+                aria-selected={channel === value}
+                variant={channel === value ? 'default' : 'outline'}
+                className='h-10'
+                onClick={() => {
+                  channelTouched.current = true
+                  form.setValue('channel', value, { shouldValidate: false })
+                  form.clearErrors(['email', 'phone'])
+                }}
+              >
+                {value === 'email' ? t('Email') : t('Mobile phone')}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+
         <div className='space-y-2'>
           <Label htmlFor='username'>{t('Username')}</Label>
           <Input
@@ -114,22 +159,42 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
           ) : null}
         </div>
 
-        <div className='space-y-2'>
-          <Label htmlFor='email'>{t('Email')}</Label>
-          <Input
-            id='email'
-            type='email'
-            autoComplete='email'
-            placeholder={t('Enter your email')}
-            aria-invalid={Boolean(form.formState.errors.email)}
-            {...form.register('email')}
-          />
-          {form.formState.errors.email ? (
-            <p className='text-sm text-destructive'>
-              {t(form.formState.errors.email.message ?? '')}
-            </p>
-          ) : null}
-        </div>
+        {channel === 'sms' ? (
+          <div className='space-y-2'>
+            <Label htmlFor='phone'>{t('Mobile phone')}</Label>
+            <Input
+              id='phone'
+              type='tel'
+              inputMode='tel'
+              autoComplete='tel'
+              placeholder={t('Enter your mobile phone number')}
+              aria-invalid={Boolean(form.formState.errors.phone)}
+              {...form.register('phone')}
+            />
+            {form.formState.errors.phone ? (
+              <p className='text-sm text-destructive'>
+                {t(form.formState.errors.phone.message ?? '')}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <div className='space-y-2'>
+            <Label htmlFor='email'>{t('Email')}</Label>
+            <Input
+              id='email'
+              type='email'
+              autoComplete='email'
+              placeholder={t('Enter your email')}
+              aria-invalid={Boolean(form.formState.errors.email)}
+              {...form.register('email')}
+            />
+            {form.formState.errors.email ? (
+              <p className='text-sm text-destructive'>
+                {t(form.formState.errors.email.message ?? '')}
+              </p>
+            ) : null}
+          </div>
+        )}
 
         {verificationEnabled ? (
           <div className='space-y-2'>
@@ -150,7 +215,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
                 className='h-10 shrink-0 px-3'
                 disabled={isSending || isActive}
                 onClick={() => {
-                  void sendCode(form.getValues('email'))
+                  void sendCode(channel, identifier ?? '')
                 }}
               >
                 {isActive

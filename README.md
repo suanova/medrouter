@@ -90,13 +90,12 @@ PORT=3000
 PUBLIC_ORIGIN=https://medrouter.example
 SESSION_SECRET=$(openssl rand -base64 48)
 SQL_DSN=postgres://user:pass@db:5432/medrouter?sslmode=disable   # 或留空使用 SQLite
-EMAIL_VERIFICATION_ENABLED=true
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_TLS_MODE=starttls
-SMTP_USERNAME=...
-SMTP_PASSWORD=...
-SMTP_FROM="MedRouter <no-reply@medrouter.example>"
+SMS_VERIFICATION_ENABLED=true
+USMS_PUBLIC_KEY=...              # 算丰云 AccessKey ID
+USMS_PRIVATE_KEY=...             # 算丰云 AccessKey Secret
+USMS_PROJECT_ID=...
+USMS_TEMPLATE_ID=...
+USMS_SIGNATURE=...
 
 ./bin/medrouter
 ```
@@ -175,7 +174,13 @@ CI 工作流 [`.github/workflows/kind-postgres.yaml`](.github/workflows/kind-pos
 | `REGISTER_ENABLED` | `true` | 关闭后禁止注册 |
 | `SQL_DSN` | 空 | 以 `postgres://` / `postgresql://` 开头时使用 PostgreSQL |
 | `SQLITE_PATH` | `data/medrouter.db` | `SQL_DSN` 为空时使用 |
-| `EMAIL_VERIFICATION_ENABLED` | `true` | 注册是否要求邮箱验证码 |
+| `EMAIL_VERIFICATION_ENABLED` | `false` | 注册是否要求邮箱验证码（可选通道，默认关闭） |
+| `SMS_VERIFICATION_ENABLED` | 非生产为 `true` | 是否开放手机号短信验证；这是默认通道，与邮箱可同时开启 |
+| `SMS_DEBUG_MODE` | 非生产为 `true` | 不调用短信网关，验证码写入日志 |
+| `USMS_PUBLIC_KEY` / `USMS_PRIVATE_KEY` | 空 | 算丰云 USMS 的 AccessKey ID / Secret |
+| `USMS_PROJECT_ID` | 空 | 算丰云项目 ID |
+| `USMS_TEMPLATE_ID` | 空 | 已审核通过的短信模板 ID；模板变量顺序固定为「验证码」「有效分钟」 |
+| `USMS_SIGNATURE` | 空 | 已审核通过的短信签名；国际短信可留空 |
 | `EMAIL_DEBUG_MODE` | 非生产为 `true` | 不连 SMTP，验证码写入日志 |
 | `SMTP_TLS_MODE` | `implicit` | `implicit`(465) / `starttls`(587) / `none` |
 | `INITIAL_ADMIN_*` | 空 | 启动时按需创建 root 账号，已存在则跳过 |

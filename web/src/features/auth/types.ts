@@ -3,9 +3,11 @@ export interface AuthUser {
   username: string
   display_name: string
   email: string
+  phone: string
   role: number
   status: number
   email_verified: boolean
+  phone_verified: boolean
   created_at: string
   last_login_at: string | null
 }
@@ -20,6 +22,7 @@ export interface StatusInfo {
   version: string
   register_enabled: boolean
   email_verification_enabled: boolean
+  sms_verification_enabled: boolean
   oauth_providers: OAuthProviderInfo[]
   server_time: string
 }
@@ -31,7 +34,9 @@ export interface LoginInput {
 
 export interface RegisterInput {
   username: string
-  email: string
+  email?: string
+  phone?: string
+  channel?: 'email' | 'sms'
   password: string
   verification_code: string
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/suanova/medrouter/internal/model"
 	"github.com/suanova/medrouter/internal/router"
 	"github.com/suanova/medrouter/internal/service"
+	"github.com/suanova/medrouter/internal/sms"
 )
 
 type envelope struct {
@@ -36,9 +37,11 @@ type userDTO struct {
 	Username      string     `json:"username"`
 	DisplayName   string     `json:"display_name"`
 	Email         string     `json:"email"`
+	Phone         string     `json:"phone"`
 	Role          int        `json:"role"`
 	Status        int        `json:"status"`
 	EmailVerified bool       `json:"email_verified"`
+	PhoneVerified bool       `json:"phone_verified"`
 	CreatedAt     time.Time  `json:"created_at"`
 	LastLoginAt   *time.Time `json:"last_login_at"`
 }
@@ -99,7 +102,9 @@ func newTestApp(t *testing.T, mutate func(*config.Config)) *testApp {
 
 	sessions := service.NewSessionService(cfg)
 	email := service.NewEmailService(cfg)
-	verification := service.NewVerificationService(cfg, email)
+	// A debug provider keeps the SMS path exercised without spending real
+	// messages: it logs the code and reports success.
+	verification := service.NewVerificationService(cfg, email, sms.NewProvider(sms.Options{Debug: true, SystemName: cfg.SystemName}))
 	users := service.NewUserService(cfg, sessions, verification)
 	oauth := service.NewOAuthService(cfg, users, sessions)
 
@@ -254,9 +259,10 @@ func insertVerificationCode(t *testing.T, cfg *config.Config, email, code string
 	t.Helper()
 	now := time.Now().UTC()
 	record := &model.VerificationCode{
+		Channel:   model.ChannelEmail,
 		Email:     common.NormalizeEmail(email),
 		Purpose:   model.PurposeRegister,
-		CodeHash:  common.VerificationCodeHash(cfg.SessionSecret, common.NormalizeEmail(email), model.PurposeRegister, code),
+		CodeHash:  common.VerificationCodeHash(cfg.SessionSecret, common.VerificationSubject(model.ChannelEmail, common.NormalizeEmail(email)), model.PurposeRegister, code),
 		IP:        "192.0.2.10",
 		ExpiresAt: now.Add(cfg.VerificationCodeTTL),
 		CreatedAt: now,
