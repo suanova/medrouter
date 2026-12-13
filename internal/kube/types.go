@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -143,7 +144,27 @@ type PodTemplate struct {
 }
 
 type PodResources struct {
-	GPUPerPod *IntOrString `json:"gpuPerPod,omitempty"`
+	GPUPerPod         *IntOrString      `json:"gpuPerPod,omitempty"`
+	ExtendedResources ExtendedResources `json:"extendedResources,omitempty"`
+}
+
+// ExtendedResources is the role's comma-separated "name=count" declaration.
+// The CRD stores it as a string; objects written before that form may carry a
+// list of pairs, which is joined here so callers see one shape.
+type ExtendedResources string
+
+func (e *ExtendedResources) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*e = ExtendedResources(s)
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		*e = ExtendedResources(strings.Join(list, ","))
+		return nil
+	}
+	return fmt.Errorf("extendedResources must be a string or a list of name=count pairs")
 }
 
 type ProfileStatus struct {

@@ -805,19 +805,25 @@ func TestMatchProfilePrefersProfileNamedAfterTheModel(t *testing.T) {
 	}
 }
 
-func TestProfileGPURolesOnlyCountsWholeCards(t *testing.T) {
+func TestProfileGPURolesCoversCardsAndSlices(t *testing.T) {
 	gpuPerPod := 2
 	profile := kube.RuntimeProfile{Spec: kube.RuntimeProfileSpec{Roles: []kube.Role{
-		{Name: "vllm", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{}}},
-		{Name: "prefill", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{GPUPerPod: &kube.IntOrString{Int: &gpuPerPod}}}},
-		{Name: "cpu-helper", PodTemplate: kube.PodTemplate{}},
+		{Name: "cpu", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{}}},
+		{Name: "whole", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{GPUPerPod: &kube.IntOrString{Int: &gpuPerPod}}}},
+		{Name: "slice", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{
+			ExtendedResources: "metax-tech.com/sgpu=1,metax-tech.com/vcore=50,metax-tech.com/vmemory=24",
+		}}},
+		{Name: "rdma", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{
+			ExtendedResources: "rdma/roce_shared_devices=1",
+		}}},
+		{Name: "no-resources", PodTemplate: kube.PodTemplate{}},
 	}}}
 	roles := profileGPURoles(profile)
-	if len(roles) != 1 || roles[0] != "prefill" {
+	if len(roles) != 2 || roles[0] != "whole" || roles[1] != "slice" {
 		t.Fatalf("roles = %v", roles)
 	}
 	mapping := gpuTypeMapping(roles, "MXC550")
-	if len(mapping) != 1 || mapping["prefill"] != "MXC550" {
+	if len(mapping) != 2 || mapping["whole"] != "MXC550" || mapping["slice"] != "MXC550" {
 		t.Fatalf("mapping = %v", mapping)
 	}
 }

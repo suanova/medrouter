@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -166,5 +167,21 @@ func TestNewAPIClientRejectsBadURL(t *testing.T) {
 		if _, err := NewAPIClient(raw, time.Second); err == nil {
 			t.Fatalf("NewAPIClient(%q) accepted an invalid URL", raw)
 		}
+	}
+}
+
+func TestExtendedResourcesAcceptsStringAndList(t *testing.T) {
+	var stringForm, listForm PodResources
+	if err := json.Unmarshal([]byte(`{"extendedResources":"metax-tech.com/sgpu=1,metax-tech.com/vcore=50"}`), &stringForm); err != nil {
+		t.Fatalf("string form: %v", err)
+	}
+	if got := string(stringForm.ExtendedResources); got != "metax-tech.com/sgpu=1,metax-tech.com/vcore=50" {
+		t.Fatalf("string form = %q", got)
+	}
+	if err := json.Unmarshal([]byte(`{"extendedResources":["metax-tech.com/sgpu=1","metax-tech.com/vcore=50"]}`), &listForm); err != nil {
+		t.Fatalf("list form: %v", err)
+	}
+	if got := string(listForm.ExtendedResources); got != "metax-tech.com/sgpu=1,metax-tech.com/vcore=50" {
+		t.Fatalf("list form = %q", got)
 	}
 }
