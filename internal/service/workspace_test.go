@@ -758,15 +758,67 @@ func runtimeProfiles(context.Context) []kube.RuntimeProfile {
 }
 
 func TestMatchProfilePrefersSGLang(t *testing.T) {
-	profile, ok := matchProfile(runtimeProfiles(context.Background()), "mistral", "bf16")
+	profile, ok := matchProfile(runtimeProfiles(context.Background()), "biomistral-7b", "mistral", "bf16")
 	if !ok || profile.Metadata.Name != "metax-sglang-biomistral" {
 		t.Fatalf("profile = %+v ok=%v", profile, ok)
 	}
-	if _, ok := matchProfile(runtimeProfiles(context.Background()), "mistral", "fp16"); ok {
+	if _, ok := matchProfile(runtimeProfiles(context.Background()), "biomistral-7b", "mistral", "fp16"); ok {
 		t.Fatal("quantization mismatch should not match")
 	}
-	if _, ok := matchProfile(nil, "mistral", "bf16"); ok {
+	if _, ok := matchProfile(nil, "biomistral-7b", "mistral", "bf16"); ok {
 		t.Fatal("no profiles should not match")
+	}
+}
+
+// Several models share one architecture and quantization, so the profile name
+// has to break the tie: deploying HuatuoGPT must not pick the Baichuan launcher
+// just because it sorts first among the vllm profiles.
+func TestMatchProfilePrefersProfileNamedAfterTheModel(t *testing.T) {
+	profiles := []kube.RuntimeProfile{
+		{Metadata: kube.ObjectMeta{Name: "vllm-baichuan-m2-32b"},
+			Spec: kube.RuntimeProfileSpec{
+				Engine:            kube.Engine{Name: "vllm"},
+				ModelRequirements: kube.ModelRequirements{Architectures: []string{"qwen2"}, Quantization: []string{"bf16"}},
+			}},
+		{Metadata: kube.ObjectMeta{Name: "vllm-huatuogpt-o1-7b"},
+			Spec: kube.RuntimeProfileSpec{
+				Engine:            kube.Engine{Name: "vllm"},
+				ModelRequirements: kube.ModelRequirements{Architectures: []string{"qwen2"}, Quantization: []string{"bf16"}},
+			}},
+		{Metadata: kube.ObjectMeta{Name: "sglang-generic-qwen"},
+			Spec: kube.RuntimeProfileSpec{
+				Engine:            kube.Engine{Name: "sglang"},
+				ModelRequirements: kube.ModelRequirements{Architectures: []string{"qwen2"}, Quantization: []string{"bf16"}},
+			}},
+	}
+	profile, ok := matchProfile(profiles, "huatuogpt-o1-7b", "qwen2", "bf16")
+	if !ok || profile.Metadata.Name != "vllm-huatuogpt-o1-7b" {
+		t.Fatalf("profile = %+v ok=%v", profile, ok)
+	}
+	// Without a model-specific candidate the engine ranking still decides.
+	profile, ok = matchProfile(profiles, "unknown-model", "qwen2", "bf16")
+	if !ok || profile.Metadata.Name != "sglang-generic-qwen" {
+		t.Fatalf("profile = %+v ok=%v", profile, ok)
+	}
+	if !profileNamesModel("sglang-lingsante-3.1-air-vl", "lingsante-3.1-air-vl") {
+		t.Fatal("dotted model names should match their profile")
+	}
+}
+
+func TestProfileGPURolesOnlyCountsWholeCards(t *testing.T) {
+	gpuPerPod := 2
+	profile := kube.RuntimeProfile{Spec: kube.RuntimeProfileSpec{Roles: []kube.Role{
+		{Name: "vllm", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{}}},
+		{Name: "prefill", PodTemplate: kube.PodTemplate{Resources: &kube.PodResources{GPUPerPod: &kube.IntOrString{Int: &gpuPerPod}}}},
+		{Name: "cpu-helper", PodTemplate: kube.PodTemplate{}},
+	}}}
+	roles := profileGPURoles(profile)
+	if len(roles) != 1 || roles[0] != "prefill" {
+		t.Fatalf("roles = %v", roles)
+	}
+	mapping := gpuTypeMapping(roles, "MXC550")
+	if len(mapping) != 1 || mapping["prefill"] != "MXC550" {
+		t.Fatalf("mapping = %v", mapping)
 	}
 }
 

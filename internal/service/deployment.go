@@ -30,9 +30,13 @@ func (s *WorkspaceService) WithDeployment(modelInfo ModelInfoFunc, profiles Prof
 	return s
 }
 
-// matchProfile picks the runtime for an architecture and quantization. SGLang
-// wins ties because it is the engine the platform has validated.
-func matchProfile(profiles []kube.RuntimeProfile, architecture, quantization string) (kube.RuntimeProfile, bool) {
+// matchProfile picks the runtime for an architecture and quantization. A
+// profile named after the model wins first: profiles are named
+// <engine>-<model>, and several models share one architecture and
+// quantization (huatuogpt-o1-7b and baichuan-m2-32b are both qwen2/bf16), so
+// the model name is the only way to tell their launchers apart. SGLang wins
+// the remaining ties because it is the engine the platform has validated.
+func matchProfile(profiles []kube.RuntimeProfile, model, architecture, quantization string) (kube.RuntimeProfile, bool) {
 	var candidates []kube.RuntimeProfile
 	for _, profile := range profiles {
 		if !containsString(profile.Spec.ModelRequirements.Architectures, architecture) {
@@ -47,9 +51,48 @@ func matchProfile(profiles []kube.RuntimeProfile, architecture, quantization str
 		return kube.RuntimeProfile{}, false
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
+		iNamesModel := profileNamesModel(candidates[i].Metadata.Name, model)
+		jNamesModel := profileNamesModel(candidates[j].Metadata.Name, model)
+		if iNamesModel != jNamesModel {
+			return iNamesModel
+		}
 		return engineRank(candidates[i].Spec.Engine.Name) < engineRank(candidates[j].Spec.Engine.Name)
 	})
 	return candidates[0], true
+}
+
+// profileNamesModel reports whether the profile carries the model's slug. Both
+// sides are compared in the same DNS-ish form so "lingsante-3.1-air-vl" still
+// matches "sglang-lingsante-3.1-air-vl".
+func profileNamesModel(profileName, model string) bool {
+	slug := profileSlug(model)
+	return slug != "" && strings.Contains(profileSlug(profileName), slug)
+}
+
+func profileSlug(value string) string {
+	return strings.Trim(dnsNamePattern.ReplaceAllString(strings.ToLower(value), "-"), "-")
+}
+
+// profileGPURoles lists the roles that request whole cards. The platform
+// derives its gpuTypes keys from exactly this set; sGPU roles
+// (extendedResources only) must stay out of it or resolution fails with
+// "unexpected roles".
+func profileGPURoles(profile kube.RuntimeProfile) []string {
+	roles := make([]string, 0, len(profile.Spec.Roles))
+	for _, role := range profile.Spec.Roles {
+		if role.PodTemplate.Resources != nil && role.PodTemplate.Resources.GPUPerPod != nil {
+			roles = append(roles, role.Name)
+		}
+	}
+	return roles
+}
+
+func gpuTypeMapping(roles []string, product string) map[string]string {
+	mapping := make(map[string]string, len(roles))
+	for _, role := range roles {
+		mapping[role] = product
+	}
+	return mapping
 }
 
 func engineRank(engine string) int {
@@ -101,10 +144,18 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "MODEL_NOT_RUNNABLE",
 			"This model version is not marked runnable")
 	}
-	profile, ok := matchProfile(s.profiles(ctx), artifact.Architecture, artifact.Quantization)
+	profile, ok := matchProfile(s.profiles(ctx), artifact.Model, artifact.Architecture, artifact.Quantization)
 	if !ok {
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "NO_PROFILE",
 			"No runtime profile matches this model's architecture and quantization")
+	}
+	// Profiles that request whole cards need the concrete GPU product type in
+	// spec.gpuTypes; the platform rejects the isvc otherwise. sGPU profiles
+	// (extendedResources) must not carry it, so this is driven by the roles.
+	gpuRoles := profileGPURoles(profile)
+	if len(gpuRoles) > 0 && s.cfg.StudioGPUType == "" {
+		return nil, common.NewAPIErrorStatus(http.StatusConflict, "GPU_TYPE_REQUIRED",
+			"This model needs whole GPUs; set STUDIO_GPU_TYPE to the cluster's GPU product type (e.g. MXC550)")
 	}
 	if apiErr := s.checkQuota(ownerID, isRoot); apiErr != nil {
 		return nil, apiErr
@@ -138,6 +189,9 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		"modelRef":   artifact.Name,
 		"profileRef": profile.Metadata.Name,
 		"overrides":  overrides,
+	}
+	if len(gpuRoles) > 0 {
+		spec["gpuTypes"] = gpuTypeMapping(gpuRoles, s.cfg.StudioGPUType)
 	}
 	if publish {
 		spec["route"] = map[string]any{
