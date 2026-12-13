@@ -178,9 +178,10 @@ type Config struct {
 	// publishes through.
 	StudioGatewayRouter string
 	// StudioGPUType is the GPU product type (the node's gpu.product label,
-	// e.g. MXC550) written into spec.gpuTypes for roles that request whole
-	// cards. sGPU roles (extendedResources) never emit gpuTypes, so this is
-	// only required when a matched profile sets podTemplate.resources.gpuPerPod.
+	// e.g. MXC550) written into spec.gpuTypes for every role the platform
+	// treats as a GPU role: podTemplate.resources.gpuPerPod set, or an
+	// accelerator resource such as metax-tech.com/sgpu named in
+	// extendedResources. CPU-only profiles do not need it.
 	StudioGPUType string
 	// StudioInvokeMaxBytes caps the JSON body of one Studio model run. Image
 	// and NIfTI inputs are base64-encoded, so this is larger than the API body

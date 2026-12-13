@@ -73,18 +73,48 @@ func profileSlug(value string) string {
 	return strings.Trim(dnsNamePattern.ReplaceAllString(strings.ToLower(value), "-"), "-")
 }
 
-// profileGPURoles lists the roles that request whole cards. The platform
-// derives its gpuTypes keys from exactly this set; sGPU roles
-// (extendedResources only) must stay out of it or resolution fails with
-// "unexpected roles".
+// acceleratorExtendedResources are the extended resources the platform's GPU
+// device plugins publish. A vendor that slices one card across pods (MetaX
+// sGPU) requests the slice there instead of gpuPerPod, and the platform counts
+// such a role as a GPU role for its gpuTypes keys.
+var acceleratorExtendedResources = map[string]bool{
+	"nvidia.com/gpu":       true,
+	"metax-tech.com/gpu":   true,
+	"metax-tech.com/sgpu":  true,
+	"alibabacloud.com/ppu": true,
+}
+
+// profileGPURoles lists the roles that request GPUs, matching exactly the set
+// the platform requires in spec.gpuTypes: gpuPerPod set, or an accelerator
+// resource named in extendedResources.
 func profileGPURoles(profile kube.RuntimeProfile) []string {
 	roles := make([]string, 0, len(profile.Spec.Roles))
 	for _, role := range profile.Spec.Roles {
-		if role.PodTemplate.Resources != nil && role.PodTemplate.Resources.GPUPerPod != nil {
+		if role.PodTemplate.Resources == nil {
+			continue
+		}
+		resources := role.PodTemplate.Resources
+		if resources.GPUPerPod != nil || declaresAccelerator(resources.ExtendedResources) {
 			roles = append(roles, role.Name)
 		}
 	}
 	return roles
+}
+
+// declaresAccelerator reports whether the extendedResources declaration names a
+// GPU resource. RDMA and similar devices share the field, so only the names a
+// GPU device plugin publishes count.
+func declaresAccelerator(extended kube.ExtendedResources) bool {
+	for _, pair := range strings.Split(string(extended), ",") {
+		name, _, found := strings.Cut(strings.TrimSpace(pair), "=")
+		if !found {
+			continue
+		}
+		if acceleratorExtendedResources[strings.TrimSpace(name)] {
+			return true
+		}
+	}
+	return false
 }
 
 func gpuTypeMapping(roles []string, product string) map[string]string {
@@ -149,13 +179,14 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "NO_PROFILE",
 			"No runtime profile matches this model's architecture and quantization")
 	}
-	// Profiles that request whole cards need the concrete GPU product type in
-	// spec.gpuTypes; the platform rejects the isvc otherwise. sGPU profiles
-	// (extendedResources) must not carry it, so this is driven by the roles.
+	// Profiles that request GPUs (whole cards or sGPU slices) need the concrete
+	// GPU product type in spec.gpuTypes; the platform rejects the isvc
+	// otherwise. The role set comes from the profile, so a CPU-only profile
+	// stays free of it.
 	gpuRoles := profileGPURoles(profile)
 	if len(gpuRoles) > 0 && s.cfg.StudioGPUType == "" {
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "GPU_TYPE_REQUIRED",
-			"This model needs whole GPUs; set STUDIO_GPU_TYPE to the cluster's GPU product type (e.g. MXC550)")
+			"This model needs GPUs; set STUDIO_GPU_TYPE to the cluster's GPU product type (e.g. MXC550)")
 	}
 	if apiErr := s.checkQuota(ownerID, isRoot); apiErr != nil {
 		return nil, apiErr
