@@ -73,6 +73,17 @@ data:
   S3_DOWNLOAD_DAILY_QUOTA_BYTES: {{ .Values.datasetFiles.download.dailyQuotaBytes | int64 | quote }}
   S3_DOWNLOAD_LARGE_THRESHOLD_BYTES: {{ .Values.datasetFiles.download.largeThresholdBytes | int64 | quote }}
   S3_DOWNLOAD_LARGE_TTL_SECONDS: {{ .Values.datasetFiles.download.largeTTLSeconds | quote }}
+  # Help widget. Non-secret settings live here; ASSISTANT_API_KEY arrives
+  # through secretKeyRef like every other credential.
+  ASSISTANT_ENABLED: {{ .Values.assistant.enabled | quote }}
+  ASSISTANT_BASE_URL: {{ .Values.assistant.baseURL | quote }}
+  ASSISTANT_MODEL: {{ .Values.assistant.model | quote }}
+  ASSISTANT_TIMEOUT_SECONDS: {{ .Values.assistant.timeoutSeconds | quote }}
+  ASSISTANT_MAX_TOKENS: {{ .Values.assistant.maxTokens | quote }}
+  ASSISTANT_HOURLY_LIMIT: {{ .Values.assistant.hourlyLimit | quote }}
+  ASSISTANT_DAILY_LIMIT: {{ .Values.assistant.dailyLimit | quote }}
+  ASSISTANT_GUEST_DAILY_LIMIT: {{ .Values.assistant.guestDailyLimit | quote }}
+  ASSISTANT_DAILY_MODEL_CALLS: {{ .Values.assistant.dailyModelCalls | quote }}
   STUDIO_ENABLED: {{ .Values.studio.enabled | quote }}
   STUDIO_DRY_RUN: {{ .Values.studio.dryRun | quote }}
   STUDIO_NAMESPACE: {{ .Values.studio.namespace | quote }}

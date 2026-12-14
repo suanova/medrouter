@@ -162,6 +162,20 @@
   "Welcome, {{name}}": "Welcome, {{name}}",
   "Your account": "Your account",
   "© 2026 MedRouter": "© 2026 MedRouter",
+  "assistant": {
+    "title": "MedRouter assistant",
+    "subtitle": "Answers about this site only",
+    "greeting": "Hi! I can explain how MedRouter works — finding models and datasets, running a workspace, the chat playground, limits and account questions. What do you need?",
+    "placeholder": "Ask about MedRouter…",
+    "send": "Send",
+    "open": "Ask MedRouter",
+    "close": "Close assistant",
+    "suggested": "Suggested questions",
+    "scope": "Only answers questions about MedRouter. Links always point to real pages on this site.",
+    "thinking": "Thinking…",
+    "outOfScope": "Outside my scope",
+    "unavailable": "The assistant is unavailable right now. Please try again in a moment."
+  },
   "models": {
     "kicker": "MODEL HUB · OPEN CATALOG",
     "title": "Model library",

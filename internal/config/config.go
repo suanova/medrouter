@@ -182,6 +182,28 @@ type Config struct {
 	// limit.
 	StudioInvokeMaxBytes int64
 
+	// Assistant is the in-app help widget: it explains how MedRouter works and
+	// where to click, and refuses everything else. Answers come from a curated
+	// knowledge base in internal/assistant; the model below only rewrites them,
+	// so the widget still works (and costs nothing) when no model is set.
+	AssistantEnabled bool
+	// AssistantBaseURL is an OpenAI-compatible API root, for example
+	// https://api.deepseek.com/v1. A full .../chat/completions URL also works.
+	AssistantBaseURL string
+	AssistantAPIKey  string
+	AssistantModel   string
+	AssistantTimeout time.Duration
+	// AssistantMaxTokens caps one answer; the assistant answers in a few
+	// sentences, so a small ceiling is enough.
+	AssistantMaxTokens int
+	// AssistantHourlyLimit/AssistantDailyLimit apply per signed-in account,
+	// AssistantGuestDailyLimit per client IP for signed-out visitors, and
+	// AssistantDailyModelCalls caps paid calls for the whole process.
+	AssistantHourlyLimit     int
+	AssistantDailyLimit      int
+	AssistantGuestDailyLimit int
+	AssistantDailyModelCalls int
+
 	// DSH is the DeepSeek Harness agent runtime behind the 对话 (Chat) page.
 	// MedRouter authenticates the browser session and forwards each turn to
 	// dsh-api with the user id, so one dsh deployment serves every account
@@ -242,6 +264,12 @@ func Load() (*Config, error) {
 	// real AWS prefers virtual-hosted addressing.
 	s3Endpoint := strings.TrimRight(strings.TrimSpace(os.Getenv("S3_ENDPOINT")), "/")
 	s3PathStyleDefault := s3Endpoint != ""
+
+	// The assistant is on by default only when an endpoint and a model are
+	// configured: an enabled widget with no model still works, but a fresh
+	// deployment should not advertise a feature the operator never set up.
+	assistantBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("ASSISTANT_BASE_URL")), "/")
+	assistantModel := strings.TrimSpace(os.Getenv("ASSISTANT_MODEL"))
 
 	cfg := &Config{
 		AppEnv:         appEnv,
@@ -378,6 +406,17 @@ func Load() (*Config, error) {
 		StudioFinetuneMaxSamples: intEnv("STUDIO_FINETUNE_MAX_SAMPLES", 20000),
 		StudioGatewayRouter:      getenv("STUDIO_AI_GATEWAY_ROUTER", "cubestack-ai-gateway-private"),
 		StudioInvokeMaxBytes:     bytesEnv("STUDIO_INVOKE_MAX_BYTES", 64<<20),
+
+		AssistantEnabled:         boolEnv("ASSISTANT_ENABLED", assistantBaseURL != "" && assistantModel != ""),
+		AssistantBaseURL:         assistantBaseURL,
+		AssistantAPIKey:          strings.TrimSpace(os.Getenv("ASSISTANT_API_KEY")),
+		AssistantModel:           assistantModel,
+		AssistantTimeout:         secondsEnv("ASSISTANT_TIMEOUT_SECONDS", 20),
+		AssistantMaxTokens:       intEnv("ASSISTANT_MAX_TOKENS", 700),
+		AssistantHourlyLimit:     intEnv("ASSISTANT_HOURLY_LIMIT", 20),
+		AssistantDailyLimit:      intEnv("ASSISTANT_DAILY_LIMIT", 100),
+		AssistantGuestDailyLimit: intEnv("ASSISTANT_GUEST_DAILY_LIMIT", 5),
+		AssistantDailyModelCalls: intEnv("ASSISTANT_DAILY_MODEL_CALLS", 2000),
 
 		DshEnabled:        boolEnv("DSH_ENABLED", false),
 		DshBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_BASE_URL")), "/"),

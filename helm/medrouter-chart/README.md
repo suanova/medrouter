@@ -643,6 +643,30 @@ dsh-api 的任务表与运行中的 agent 在**进程内存**里，会话与工�
 - 产物通过 MedRouter 同源代理下载（`/api/chat/tasks/:id/files/:key`），dsh 不需要
   暴露到集群外。
 
+## 智能助手（帮助浮窗）
+
+页面右下角的悬浮问答面板，只回答 MedRouter 自身的使用问题（怎么找模型、工作室怎么用、限额、账号），越界问题由关键词门禁直接拒答——**不调用模型、不消耗模型调用预算**（仍计入限流次数）。回答里的链接只来自内置知识库，前端渲染成可点 chip。设计细节见 [`docs/assistant.md`](../../docs/assistant.md)。
+
+模型是可选的：
+
+```bash
+# 纯知识库模式：不配模型、不需要任何密钥，回答就是知识库原文
+helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
+  --set assistant.enabled=true
+
+# 接一个 OpenAI 兼容端点，回答由模型润色
+helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
+  --set assistant.enabled=true \
+  --set-string assistant.baseURL=https://api.deepseek.com/v1 \
+  --set-string assistant.model=deepseek-chat \
+  --set-string secrets.ASSISTANT_API_KEY=sk-xxxx
+```
+
+- `ASSISTANT_ENABLED` / `ASSISTANT_BASE_URL` / `ASSISTANT_MODEL` / 超时 / token 上限 / 三类配额都进 ConfigMap。其中 `assistant.enabled` 在 values 里写死为 `false`，不依赖「baseURL+model 非空」的隐式推导——想开就显式打开，想关清一个值就够。
+- `ASSISTANT_API_KEY` 放在 chart 主 Secret（`medrouter-secret`）里，以 `secretKeyRef` + `optional: true` 注入，所以纯知识库模式没有这个键也能启动。它**不会**被自动生成：凭空造一个密钥既不能通过鉴权，还会掩盖漏配。
+- 配额：登录用户 20 次/小时、100 次/天，游客 5 次/天（按 IP），全进程 2000 次模型调用/天。前三个只对「需要回答」的请求计数，chip 直答不计数；最后一个只对真正打到模型的请求计数。
+- 关掉助手只需 `--set assistant.enabled=false`，前端 `/assistant/status` 返回 `enabled=false` 后整块不渲染。
+
 ## 常用配置
 
 
@@ -702,6 +726,12 @@ dsh-api 的任务表与运行中的 agent 在**进程内存**里，会话与工�
 | `dsh.externalModels.key` | `models.json` | Secret 中保存 JSON 的 key |
 | `dsh.externalModels.providerPrefix` | `mr-ext-` | 外部模型的 pi-ai provider 前缀 |
 | `secrets.DSH_API_KEY` | 空（自动生成） | MedRouter 与 dsh-api 的共享密钥 |
+| `assistant.enabled` | `false` | 渲染帮助浮窗并开放 `/assistant/*` |
+| `assistant.baseURL` / `assistant.model` | 空 | OpenAI 兼容端点与模型名；都为空时只用知识库作答 |
+| `assistant.timeoutSeconds` / `maxTokens` | `20` / `700` | 单次模型调用预算 |
+| `assistant.hourlyLimit` / `dailyLimit` / `guestDailyLimit` | `20` / `100` / `5` | 配额；游客按 IP 计 |
+| `assistant.dailyModelCalls` | `2000` | 全进程每天付费模型调用上限 |
+| `secrets.ASSISTANT_API_KEY` | 空 | 助手模型端点的 Bearer token，写入 chart 主 Secret |
 | `ingress.enabled` | `false` | 是否创建 Ingress |
 | `gateway.enabled` | `true` | 是否创建 Gateway API HTTPRoute（CubeStack 平台） |
 | `gateway.parent.name` | `cubestack-gateway` | HTTPRoute 挂载的平台 Gateway 名 |

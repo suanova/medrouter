@@ -162,6 +162,20 @@
   "Welcome, {{name}}": "欢迎，{{name}}",
   "Your account": "你的账号",
   "© 2026 MedRouter": "© 2026 MedRouter",
+  "assistant": {
+    "title": "MedRouter 智能助手",
+    "subtitle": "只回答本站相关问题",
+    "greeting": "你好，我可以讲解 MedRouter 的用法——如何找模型和数据集、启动工作区、使用对话试玩、各类限额和账号问题。你想了解哪一块？",
+    "placeholder": "问我 MedRouter 怎么用…",
+    "send": "发送",
+    "open": "问 MedRouter",
+    "close": "收起助手",
+    "suggested": "试试这些问题",
+    "scope": "只回答 MedRouter 相关问题，链接均为站内真实页面。",
+    "thinking": "正在整理…",
+    "outOfScope": "超出可回答范围",
+    "unavailable": "助手暂时不可用，请稍后再试。"
+  },
   "models": {
     "kicker": "MODEL HUB · 开放模型目录",
     "title": "模型库",
