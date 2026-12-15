@@ -38,7 +38,7 @@ func (User) TableName() string { return "users" }
 
 func (u *User) IsEnabled() bool { return u.Status == StatusEnabled }
 
-func (u *User) IsRoot() bool { return u.Role >= RoleRoot }
+func (u *User) IsRoot() bool { return u.Role == RoleRoot }
 
 func (u *User) EmailVerified() bool { return u.EmailVerifiedAt != nil && !u.EmailVerifiedAt.IsZero() }
 
