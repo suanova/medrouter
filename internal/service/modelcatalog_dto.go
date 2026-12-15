@@ -131,8 +131,11 @@ type ModelVersionDetail struct {
 	UsedBy             []UsedByRef    `json:"used_by"`
 	CompatibleProfiles []string       `json:"compatible_profiles"`
 	Runnable           bool           `json:"runnable"`
-	Accelerator        string         `json:"accelerator,omitempty"`
-	CreatedAt          time.Time      `json:"created_at"`
+	// FineTunable is true only when this version is runnable and carries a LoRA
+	// recipe for at least one known task; the studio hides 微调 otherwise.
+	FineTunable bool      `json:"fine_tunable"`
+	Accelerator string    `json:"accelerator,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // ModelDetail is the payload of GET /api/models/:name.

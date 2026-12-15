@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -380,5 +381,58 @@ func TestBuildModelDetailPrewarmS3MakesHostPathBrowsable(t *testing.T) {
 	}
 	if !storage.URIConfigured {
 		t.Fatalf("prewarm S3 URI should mark the version browsable: %#v", storage)
+	}
+}
+
+// TestVersionDetailExposesFineTunable pins the flag the studio uses to decide
+// whether the 微调 button exists at all. It must follow the same gate as
+// FineTuneService.Targets: runnable, a LoRA recipe, and a known task.
+func TestVersionDetailExposesFineTunable(t *testing.T) {
+	base := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		ann  map[string]string
+		want bool
+	}{
+		{
+			name: "runnable with lora and task",
+			ann: map[string]string{
+				annotationRunnable:      "true",
+				annotationFineTune:      "lora",
+				annotationFineTuneTasks: "text-qa,text-classification",
+			},
+			want: true,
+		},
+		{
+			name: "runnable without recipe",
+			ann:  map[string]string{annotationRunnable: "true", annotationFineTune: "none"},
+			want: false,
+		},
+		{
+			name: "recipe but not runnable",
+			ann: map[string]string{
+				annotationFineTune:      "lora",
+				annotationFineTuneTasks: "text-qa",
+			},
+			want: false,
+		},
+		{
+			name: "recipe with only unknown tasks",
+			ann: map[string]string{
+				annotationRunnable:      "true",
+				annotationFineTune:      "lora",
+				annotationFineTuneTasks: "token-classification",
+			},
+			want: false,
+		},
+	}
+	for i, tc := range cases {
+		mv := testModelVersion("ft-"+strconv.Itoa(i), "ft-model", "v1", "llama", "fp16", base, tc.ann)
+		if got := fineTunable(mv); got != tc.want {
+			t.Fatalf("%s: fineTunable = %v, want %v", tc.name, got, tc.want)
+		}
+		if got := versionDetail(mv, true, nil).FineTunable; got != tc.want {
+			t.Fatalf("%s: detail fine_tunable = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

@@ -309,6 +309,7 @@ func versionDetail(mv kube.ModelVersion, latest bool, profiles []kube.RuntimePro
 		CompatibleProfiles: names,
 		CreatedAt:          mv.Metadata.CreationTimestamp.UTC(),
 		Runnable:           annotationBool(mv.Metadata.Annotations, annotationRunnable),
+		FineTunable:        fineTunable(mv),
 		Accelerator:        annotationText(mv.Metadata.Annotations, annotationAccelerator, 40),
 	}
 }

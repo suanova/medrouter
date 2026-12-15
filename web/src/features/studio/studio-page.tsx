@@ -359,6 +359,10 @@ function FavoriteCard({
   const running = inference?.phase === 'running'
   const selectedVersion = versions.find((version) => version.ref === versionRef)
   const runnable = selectedVersion?.runnable ?? false
+  // Fine-tuning is a property of the model, not of the chosen version: one
+  // version with a training recipe is enough. The backend already applies the
+  // full gate (runnable + LoRA + known task), so no button means no dead end.
+  const fineTunable = versions.some((version) => version.fine_tunable)
 
   return (
     <article className='st-fav'>
@@ -413,13 +417,11 @@ function FavoriteCard({
             {t(`studio.finetune.phases.${finetune.phase}`)}
           </button>
         ) : null}
-        {isModel ? (
+        {isModel && fineTunable ? (
           <button
             type='button'
             className='ml-btn ml-btn-secondary st-fav-btn'
             onClick={onFinetune}
-            disabled={!runnable}
-            title={!runnable ? t('studio.favorites.notRunnable') : undefined}
           >
             {t('studio.favorites.finetune')}
           </button>

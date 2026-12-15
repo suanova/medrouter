@@ -120,6 +120,8 @@ export interface ModelVersionDetail {
   used_by: UsedByRef[]
   compatible_profiles: string[]
   runnable?: boolean
+  /** Runnable and carrying a LoRA recipe for a known task; Studio hides 微调 otherwise. */
+  fine_tunable?: boolean
   accelerator?: string
   created_at: string
 }
