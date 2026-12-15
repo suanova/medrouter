@@ -225,25 +225,43 @@ func versionsRunnable(versions []kube.ModelVersion) bool {
 // was used.
 func modelCapability(versions []kube.ModelVersion) (methods, tasks []string, annotated bool) {
 	for _, version := range versions {
-		// Prefer spec.meta (only possible on records created after the field
-		// existed), then annotations (mutable on any record).
-		methods := metaWords(version.Spec.Meta, metaFinetune)
-		tasks := metaList(version.Spec.Meta, metaTasks)
-		if len(methods) == 0 {
-			methods = metaWords(version.Metadata.Annotations, annotationFineTune)
-			tasks = metaList(version.Metadata.Annotations, annotationFineTuneTasks)
+		if m, t, a := versionCapability(version); len(m) > 0 {
+			return m, t, a
 		}
-		if len(methods) == 0 {
-			continue
-		}
+	}
+	return nil, nil, false
+}
+
+// versionCapability resolves one version's training recipe. spec.meta is only
+// possible on records created after the field existed; the annotations are
+// mutable on any record, so they are the second choice.
+func versionCapability(version kube.ModelVersion) (methods, tasks []string, annotated bool) {
+	methods = metaWords(version.Spec.Meta, metaFinetune)
+	tasks = metaList(version.Spec.Meta, metaTasks)
+	if len(methods) == 0 {
+		methods = metaWords(version.Metadata.Annotations, annotationFineTune)
+		tasks = metaList(version.Metadata.Annotations, annotationFineTuneTasks)
+	}
+	if len(methods) > 0 {
 		return methods, tasks, true
 	}
-	architecture := strings.ToLower(strings.TrimSpace(versions[0].Spec.Architecture))
+	architecture := strings.ToLower(strings.TrimSpace(version.Spec.Architecture))
 	fallback, ok := fallbackModelTasks[architecture]
 	if !ok {
 		return nil, nil, false
 	}
 	return []string{"lora"}, append([]string(nil), fallback...), false
+}
+
+// fineTunable reports whether one version can be fine-tuned as it stands: it has
+// to be deployable and carry a LoRA recipe with at least one known task. The
+// studio hides the action otherwise, so the button never opens a dead end.
+func fineTunable(version kube.ModelVersion) bool {
+	if !annotationBool(version.Metadata.Annotations, annotationRunnable) {
+		return false
+	}
+	methods, tasks, _ := versionCapability(version)
+	return containsString(methods, "lora") && len(tasks) > 0
 }
 
 // datasetTask reads meta.task, falling back to the storage format.

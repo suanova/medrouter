@@ -135,9 +135,15 @@ export function StudioPage() {
 
   const openWorkspace = async (workspace: Workspace) => {
     if (workspace.kind === 'inference') {
+      // A deployment that only serves a native task has no chat endpoint, so
+      // land on the run tab; the chat composer would have nothing to call.
       void navigate({
         to: '/chat',
-        search: { model: workspace.name, new: String(Date.now()) },
+        search: {
+          model: workspace.name,
+          new: String(Date.now()),
+          ...(workspace.invoke_kind ? { tab: 'run' as const } : {}),
+        },
       })
       return
     }
@@ -359,6 +365,10 @@ function FavoriteCard({
   const running = inference?.phase === 'running'
   const selectedVersion = versions.find((version) => version.ref === versionRef)
   const runnable = selectedVersion?.runnable ?? false
+  // Fine-tuning is a property of the model, not of the chosen version: one
+  // version with a training recipe is enough. The backend already applies the
+  // full gate (runnable + LoRA + known task), so no button means no dead end.
+  const fineTunable = versions.some((version) => version.fine_tunable)
 
   return (
     <article className='st-fav'>
@@ -413,13 +423,11 @@ function FavoriteCard({
             {t(`studio.finetune.phases.${finetune.phase}`)}
           </button>
         ) : null}
-        {isModel ? (
+        {isModel && fineTunable ? (
           <button
             type='button'
             className='ml-btn ml-btn-secondary st-fav-btn'
             onClick={onFinetune}
-            disabled={!runnable}
-            title={!runnable ? t('studio.favorites.notRunnable') : undefined}
           >
             {t('studio.favorites.finetune')}
           </button>
