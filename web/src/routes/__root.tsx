@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { NotFoundPage } from '@/components/not-found-page'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/context/theme-provider'
+import { AssistantLauncher } from '@/features/assistant/assistant-launcher'
 import { selfQueryOptions } from '@/lib/auth-query'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -30,6 +31,7 @@ function RootComponent() {
       <ThemeProvider>
         <AuthBootstrap />
         <Outlet />
+        <AssistantLauncher />
         <Toaster />
       </ThemeProvider>
     </QueryClientProvider>

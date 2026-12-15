@@ -586,6 +586,10 @@ secrets:
   # endpoint. Generated when empty and secret.create=true, and reused across
   # upgrades via lookup.
   DSH_API_KEY: ""
+  # Bearer token for the OpenAI-compatible endpoint behind the help widget
+  # (ASSISTANT_BASE_URL). Never generated: an invented key cannot authenticate.
+  # Leave empty when the assistant runs without a model (knowledge-base only).
+  ASSISTANT_API_KEY: ""
 
 # ---------------------------------------------------------------------------
 # USMS (SMS gateway) AccessKey pair
@@ -609,6 +613,37 @@ usms:
     privateKey: ""
     publicKeyKey: USMS_PUBLIC_KEY
     privateKeyKey: USMS_PRIVATE_KEY
+
+# ---------------------------------------------------------------------------
+# Help widget ("智能助手")
+#
+# A floating panel that answers questions about MedRouter itself. Questions are
+# gated against a built-in keyword list first: off-topic questions are refused
+# without touching the model, and links always come from the curated knowledge
+# base rather than from generated text.
+#
+# The model is optional. With baseURL and model empty the widget answers from
+# the knowledge base verbatim and costs nothing. Point baseURL at any
+# OpenAI-compatible /chat/completions endpoint (DeepSeek, Qwen, an internal
+# gateway) and put the token in secrets.ASSISTANT_API_KEY.
+# ---------------------------------------------------------------------------
+assistant:
+  # Defaults to true when baseURL and model are both set, but it is written
+  # explicitly so the widget can be turned off without clearing them.
+  enabled: false
+  # e.g. https://api.deepseek.com/v1 — "/chat/completions" is appended.
+  baseURL: ""
+  # e.g. deepseek-chat
+  model: ""
+  timeoutSeconds: 20
+  maxTokens: 700
+  # Per-user quotas; guests are limited by IP instead.
+  hourlyLimit: 20
+  dailyLimit: 100
+  guestDailyLimit: 5
+  # Process-wide ceiling on paid model calls per day. Built-in questions and
+  # knowledge-base answers do not count.
+  dailyModelCalls: 2000
 
 # ---------------------------------------------------------------------------
 # Service / Ingress

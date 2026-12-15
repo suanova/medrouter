@@ -25,6 +25,7 @@ type Deps struct {
 	Datasets     *controller.DatasetController
 	Studio       *controller.StudioController
 	Chat         *controller.ChatController
+	Assistant    *controller.AssistantController
 	Sessions     *service.SessionService
 	Static       fs.FS
 }
@@ -59,6 +60,14 @@ func New(d Deps) *gin.Engine {
 	api.POST("/verification/send", d.Verification.Send)
 	api.GET("/oauth/:provider/start", d.OAuth.Start)
 	api.GET("/oauth/:provider/callback", d.OAuth.Callback)
+	// The in-app help widget. Public on purpose: it answers from a curated
+	// knowledge base about this site, which is exactly what a visitor weighing
+	// sign-up needs. The service meters a visitor by IP and a signed-in user by
+	// account, and refuses anything that is not about MedRouter.
+	if d.Assistant != nil {
+		api.GET("/assistant/status", d.Assistant.Status)
+		api.POST("/assistant/chat", d.Assistant.Ask)
+	}
 	// The dsh container fetches its startup model catalog here with the shared
 	// DSH_API_KEY; browsers never call it.
 	if d.Chat != nil {

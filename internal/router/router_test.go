@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/suanova/medrouter/internal/assistant"
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
 	"github.com/suanova/medrouter/internal/controller"
@@ -134,7 +135,19 @@ func newTestApp(t *testing.T, mutate func(*config.Config)) *testApp {
 				service.NewModelInvoker(cfg, workspaces),
 			)
 		}(),
-		Chat:     controller.NewChatController(cfg, service.NewDshClient(cfg)),
+		Chat: controller.NewChatController(cfg, service.NewDshClient(cfg)),
+		Assistant: controller.NewAssistantController(assistant.NewService(assistant.Options{
+			Enabled:         cfg.AssistantEnabled,
+			BaseURL:         cfg.AssistantBaseURL,
+			APIKey:          cfg.AssistantAPIKey,
+			Model:           cfg.AssistantModel,
+			Timeout:         cfg.AssistantTimeout,
+			MaxTokens:       cfg.AssistantMaxTokens,
+			HourlyLimit:     cfg.AssistantHourlyLimit,
+			DailyLimit:      cfg.AssistantDailyLimit,
+			GuestDailyLimit: cfg.AssistantGuestDailyLimit,
+			DailyModelCalls: cfg.AssistantDailyModelCalls,
+		})),
 		Sessions: sessions,
 	})
 	server := httptest.NewServer(engine)

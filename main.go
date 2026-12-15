@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/suanova/medrouter/internal/assistant"
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
 	"github.com/suanova/medrouter/internal/controller"
@@ -107,6 +108,22 @@ func main() {
 	dshClient := service.NewDshClient(cfg)
 	chatController := controller.NewChatController(cfg, dshClient)
 
+	// The help assistant answers from a curated knowledge base; the model is
+	// optional and only rewrites the matched entries into prose.
+	assistantService := assistant.NewService(assistant.Options{
+		Enabled:         cfg.AssistantEnabled,
+		BaseURL:         cfg.AssistantBaseURL,
+		APIKey:          cfg.AssistantAPIKey,
+		Model:           cfg.AssistantModel,
+		Timeout:         cfg.AssistantTimeout,
+		MaxTokens:       cfg.AssistantMaxTokens,
+		HourlyLimit:     cfg.AssistantHourlyLimit,
+		DailyLimit:      cfg.AssistantDailyLimit,
+		GuestDailyLimit: cfg.AssistantGuestDailyLimit,
+		DailyModelCalls: cfg.AssistantDailyModelCalls,
+	})
+	assistantController := controller.NewAssistantController(assistantService)
+
 	engine := router.New(router.Deps{
 		Config:       cfg,
 		Users:        userController,
@@ -117,6 +134,7 @@ func main() {
 		Datasets:     datasetController,
 		Studio:       studioController,
 		Chat:         chatController,
+		Assistant:    assistantController,
 		Sessions:     sessions,
 		Static:       webDist,
 	})

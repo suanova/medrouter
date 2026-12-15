@@ -1,0 +1,173 @@
+package router_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/suanova/medrouter/internal/config"
+)
+
+type assistantReply struct {
+	Answer string `json:"answer"`
+	Source string `json:"source"`
+	Links  []struct {
+		Path    string `json:"path"`
+		LabelEN string `json:"label_en"`
+		LabelZH string `json:"label_zh"`
+	} `json:"links"`
+	Suggestions []struct {
+		TopicID    string `json:"topic_id"`
+		QuestionEN string `json:"question_en"`
+		QuestionZH string `json:"question_zh"`
+	} `json:"suggestions"`
+}
+
+func enableAssistant(cfg *config.Config) {
+	cfg.AssistantEnabled = true
+	cfg.AssistantHourlyLimit = 20
+	cfg.AssistantDailyLimit = 100
+	cfg.AssistantGuestDailyLimit = 2
+	cfg.AssistantDailyModelCalls = 10
+}
+
+func TestAssistantStatusIsPublicAndListsBuiltInQuestions(t *testing.T) {
+	app := newTestApp(t, enableAssistant)
+
+	resp, env := app.request(http.MethodGet, "/api/assistant/status", nil)
+	if resp.StatusCode != http.StatusOK || !env.Success {
+		t.Fatalf("status: %d %+v", resp.StatusCode, env)
+	}
+	var data struct {
+		Enabled     bool `json:"enabled"`
+		Model       bool `json:"model"`
+		Suggestions []struct {
+			TopicID    string `json:"topic_id"`
+			QuestionEN string `json:"question_en"`
+			QuestionZH string `json:"question_zh"`
+		} `json:"suggestions"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !data.Enabled {
+		t.Fatal("assistant should report enabled")
+	}
+	if data.Model {
+		t.Fatal("no model is configured in the test config")
+	}
+	if len(data.Suggestions) < 4 {
+		t.Fatalf("expected the built-in questions, got %d", len(data.Suggestions))
+	}
+	for _, suggestion := range data.Suggestions {
+		if suggestion.TopicID == "" || suggestion.QuestionZH == "" || suggestion.QuestionEN == "" {
+			t.Fatalf("incomplete suggestion: %+v", suggestion)
+		}
+	}
+}
+
+func TestAssistantBuiltInQuestionAnswersWithLinks(t *testing.T) {
+	app := newTestApp(t, enableAssistant)
+
+	resp, env := app.request(http.MethodPost, "/api/assistant/chat", map[string]any{
+		"topic_id": "studio",
+		"locale":   "zh",
+	})
+	if resp.StatusCode != http.StatusOK || !env.Success {
+		t.Fatalf("ask: %d %+v", resp.StatusCode, env)
+	}
+	var data struct {
+		Reply assistantReply `json:"reply"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if data.Reply.Source != "guide" {
+		t.Fatalf("source = %q", data.Reply.Source)
+	}
+	if !strings.Contains(data.Reply.Answer, "工作室") {
+		t.Fatalf("answer = %q", data.Reply.Answer)
+	}
+	if len(data.Reply.Links) == 0 {
+		t.Fatal("the studio entry should offer a link")
+	}
+	for _, link := range data.Reply.Links {
+		if !strings.HasPrefix(link.Path, "/") || strings.HasPrefix(link.Path, "//") {
+			t.Fatalf("link %q must be a site-relative path", link.Path)
+		}
+		if link.LabelZH == "" || link.LabelEN == "" {
+			t.Fatalf("link %q is missing a label", link.Path)
+		}
+	}
+}
+
+func TestAssistantRefusesOffTopicQuestions(t *testing.T) {
+	app := newTestApp(t, enableAssistant)
+
+	resp, env := app.request(http.MethodPost, "/api/assistant/chat", map[string]any{
+		"message": "帮我总结一下这份财报，顺便写个 Python 脚本",
+		"locale":  "zh",
+	})
+	if resp.StatusCode != http.StatusOK || !env.Success {
+		t.Fatalf("ask: %d %+v", resp.StatusCode, env)
+	}
+	var data struct {
+		Reply assistantReply `json:"reply"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if data.Reply.Source != "refusal" {
+		t.Fatalf("source = %q, want refusal", data.Reply.Source)
+	}
+	if len(data.Reply.Links) != 0 {
+		t.Fatalf("a refusal must not advertise links, got %v", data.Reply.Links)
+	}
+	if len(data.Reply.Suggestions) == 0 {
+		t.Fatal("a refusal should still offer the built-in questions")
+	}
+}
+
+func TestAssistantDisablesItselfWithoutConfiguration(t *testing.T) {
+	app := newTestApp(t, nil)
+
+	_, env := app.request(http.MethodGet, "/api/assistant/status", nil)
+	var data struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if data.Enabled {
+		t.Fatal("assistant should stay disabled when nothing is configured")
+	}
+
+	resp, env := app.request(http.MethodPost, "/api/assistant/chat", map[string]any{"message": "工作室怎么用"})
+	if resp.StatusCode != http.StatusNotFound || env.Success {
+		t.Fatalf("a disabled assistant should 404, got %d %+v", resp.StatusCode, env)
+	}
+}
+// A Chinese UI must not surface an English limit warning.
+func TestAssistantErrorsFollowRequestLocale(t *testing.T) {
+	app := newTestApp(t, enableAssistant)
+
+	resp, env := app.request(http.MethodPost, "/api/assistant/chat", map[string]any{
+		"message": "   ",
+		"locale":  "zh",
+	})
+	if env.Success || resp.StatusCode >= 500 {
+		t.Fatalf("empty question should fail, got %d %+v", resp.StatusCode, env)
+	}
+	if !strings.Contains(env.Message, "请先写一个问题") {
+		t.Fatalf("message = %q, want the Chinese wording", env.Message)
+	}
+
+	_, env = app.request(http.MethodPost, "/api/assistant/chat", map[string]any{
+		"message": "   ",
+		"locale":  "en",
+	})
+	if !strings.Contains(env.Message, "Write a question first") {
+		t.Fatalf("message = %q, want the English wording", env.Message)
+	}
+}

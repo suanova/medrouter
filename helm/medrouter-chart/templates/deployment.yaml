@@ -185,6 +185,14 @@ spec:
                   name: {{ include "medrouter.usmsSecretName" . }}
                   key: {{ .Values.usms.credentials.privateKeyKey | quote }}
                   optional: true
+            # Bearer token for the help widget's model endpoint. Optional so a
+            # knowledge-base-only deployment needs no key at all.
+            - name: ASSISTANT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: ASSISTANT_API_KEY
+                  optional: true
             {{- if and .Values.datasetFiles.enabled .Values.datasetFiles.credentials.existingSecret }}
             - name: S3_ACCESS_KEY_ID
               valueFrom:

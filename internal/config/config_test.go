@@ -47,6 +47,9 @@ var envKeys = []string{
 	"DSH_UPLOAD_RETENTION_DAYS", "DSH_UPLOAD_MAX_FILES_PER_USER",
 	"DSH_PROVIDER_PREFIX", "DSH_DEPLOYMENT_NAME", "DSH_DEPLOYMENT_NAMESPACE",
 	"DSH_EXTERNAL_MODELS_FILE", "DSH_EXTERNAL_PROVIDER_PREFIX",
+	"ASSISTANT_ENABLED", "ASSISTANT_BASE_URL", "ASSISTANT_API_KEY", "ASSISTANT_MODEL",
+	"ASSISTANT_TIMEOUT_SECONDS", "ASSISTANT_MAX_TOKENS", "ASSISTANT_HOURLY_LIMIT",
+	"ASSISTANT_DAILY_LIMIT", "ASSISTANT_GUEST_DAILY_LIMIT", "ASSISTANT_DAILY_MODEL_CALLS",
 }
 
 func clearEnv(t *testing.T) {
@@ -550,5 +553,45 @@ func TestProductionValidation(t *testing.T) {
 				t.Fatalf("Load error = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestAssistantDefaultsFollowConfiguration(t *testing.T) {
+	clearEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// Nothing configured: the widget stays hidden rather than opening an empty
+	// chat with no knowledge of the site.
+	if cfg.AssistantEnabled {
+		t.Fatal("assistant should stay off until an endpoint and model are set")
+	}
+	if cfg.AssistantMaxTokens != 700 || cfg.AssistantTimeout.Seconds() != 20 {
+		t.Fatalf("assistant defaults = %d tokens / %s", cfg.AssistantMaxTokens, cfg.AssistantTimeout)
+	}
+
+	t.Setenv("ASSISTANT_BASE_URL", "https://api.example.com/v1/")
+	t.Setenv("ASSISTANT_MODEL", "qwen-plus")
+
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.AssistantEnabled {
+		t.Fatal("an endpoint and model should enable the assistant by default")
+	}
+	if cfg.AssistantBaseURL != "https://api.example.com/v1" {
+		t.Fatalf("base url = %q, the trailing slash should be trimmed", cfg.AssistantBaseURL)
+	}
+
+	t.Setenv("ASSISTANT_ENABLED", "false")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AssistantEnabled {
+		t.Fatal("ASSISTANT_ENABLED=false was ignored")
 	}
 }
