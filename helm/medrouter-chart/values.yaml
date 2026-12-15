@@ -381,7 +381,10 @@ database:
     # has a streaming replica attached.
     instances: 3
     storage: 10Gi
-    # Empty uses the cluster default StorageClass.
+    # Empty uses the cluster default StorageClass. Rendered into the CNPG
+    # Cluster's spec.storage.storageClass — note that the CRD does not accept
+    # the PVC-style "storageClassName" key, so a wrong name here is dropped
+    # silently rather than reported.
     storageClassName: ""
     resources:
       requests:
