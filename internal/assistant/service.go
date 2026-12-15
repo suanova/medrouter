@@ -68,7 +68,11 @@ type Request struct {
 	TopicID string
 	History []Turn
 	UserID  int64
-	IP      string
+	// Admin marks a deployment operator. Operators are not metered: they demo
+	// the widget, answer customer questions with it, and a "slow down" banner
+	// in front of them is just noise.
+	Admin bool
+	IP    string
 	// Locale is "zh" for Chinese answers and anything else for English.
 	Locale string
 }
@@ -263,6 +267,9 @@ func (s *Service) followUpSuggestions(request Request) []Suggestion {
 // consumeQuota charges one question to the account, or to the IP for a
 // visitor who is not signed in.
 func (s *Service) consumeQuota(request Request) error {
+	if request.Admin {
+		return nil
+	}
 	if request.UserID > 0 {
 		if ok, _ := s.hourly.Allow(fmt.Sprintf("u:%d", request.UserID)); !ok {
 			return ErrRateLimited

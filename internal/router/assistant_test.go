@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/suanova/medrouter/internal/config"
+	"github.com/suanova/medrouter/internal/model"
 )
 
 type assistantReply struct {
@@ -213,4 +214,35 @@ func TestAssistantMetersSignedInCallerByAccount(t *testing.T) {
 	}
 	resp, env := ask("guest")
 	app.mustCode(resp, env, http.StatusTooManyRequests, "ASSISTANT_DAILY_LIMIT", "spent guest budget")
+}
+
+// The exemption has to survive the HTTP layer: the role comes from the resolved
+// session, so this also covers the wiring in the controller.
+func TestAssistantDoesNotMeterAnOperator(t *testing.T) {
+	app := newTestApp(t, func(cfg *config.Config) {
+		enableAssistant(cfg)
+		cfg.AssistantHourlyLimit = 1
+		cfg.AssistantDailyLimit = 1
+	})
+	_, env := app.register("Alice", "alice@example.com", "Passw0rd", "")
+	if !env.Success {
+		t.Fatalf("register: %s", env.Message)
+	}
+	promote := model.DB.Exec("UPDATE users SET role = ? WHERE id = ?", model.RoleRoot, decodeUser(t, env).ID)
+	if promote.Error != nil || promote.RowsAffected != 1 {
+		t.Fatalf("promote: rows=%d err=%v", promote.RowsAffected, promote.Error)
+	}
+	if _, env := app.login("Alice", "Passw0rd"); !env.Success {
+		t.Fatalf("login: %s", env.Message)
+	}
+
+	for i := 1; i <= 3; i++ {
+		resp, env := app.request(http.MethodPost, "/api/assistant/chat", map[string]any{
+			"message": "工作室怎么用",
+			"locale":  "zh",
+		})
+		if resp.StatusCode != http.StatusOK || !env.Success {
+			t.Fatalf("operator question %d: status=%d code=%q message=%q", i, resp.StatusCode, env.Code, env.Message)
+		}
+	}
 }
