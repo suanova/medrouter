@@ -135,9 +135,15 @@ export function StudioPage() {
 
   const openWorkspace = async (workspace: Workspace) => {
     if (workspace.kind === 'inference') {
+      // A deployment that only serves a native task has no chat endpoint, so
+      // land on the run tab; the chat composer would have nothing to call.
       void navigate({
         to: '/chat',
-        search: { model: workspace.name, new: String(Date.now()) },
+        search: {
+          model: workspace.name,
+          new: String(Date.now()),
+          ...(workspace.invoke_kind ? { tab: 'run' as const } : {}),
+        },
       })
       return
     }

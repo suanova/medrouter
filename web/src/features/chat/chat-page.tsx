@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
@@ -16,6 +16,7 @@ import { ChatThread } from './components/chat-thread'
 import { ConversationList } from './components/conversation-list'
 import { useChatConversations } from './hooks/use-chat-conversations'
 import { useChatPolling, useChatTask } from './hooks/use-chat-task'
+import { preferredTab } from './search'
 import type { ChatAttachment } from './types'
 
 export function ChatPage() {
@@ -52,9 +53,34 @@ export function ChatPage() {
 
   const search = useSearch({ from: '/_authenticated/chat' })
   const navigate = useNavigate()
-  const tab = search.tab ?? 'chat'
+  // Deployments that only expose a native task cannot be driven from the chat
+  // composer, so their links belong on the run tab even without ?tab=run.
+  const nativeModels = useMemo(
+    () =>
+      new Set(
+        (workspacesQuery.data ?? [])
+          .filter((workspace) => workspace.invoke_kind)
+          .map((workspace) => workspace.name)
+      ),
+    [workspacesQuery.data]
+  )
+  const requestedNative = Boolean(search.model && nativeModels.has(search.model))
+  const tab = preferredTab(search, nativeModels)
   const launched = useRef('')
   const refetched = useRef('')
+
+  // Make the address bar agree with the tab that was chosen, so the URL can be
+  // copied and shared and still land on the same place.
+  useEffect(() => {
+    if (!requestedNative || search.tab === 'run') {
+      return
+    }
+    void navigate({
+      to: '/chat',
+      search: { ...search, tab: 'run' },
+      replace: true,
+    })
+  }, [navigate, requestedNative, search])
 
   // The Studio Open button lands here with model=<inference service> and a
   // unique nonce. Create a fresh conversation once the model list confirms the
@@ -62,7 +88,23 @@ export function ChatPage() {
   useEffect(() => {
     const requestedModel = search.model
     const nonce = search.new
-    if (!requestedModel || !nonce || !status) {
+    if (!requestedModel || !nonce) {
+      return
+    }
+    if (nativeModels.has(requestedModel)) {
+      // Nothing to converse with: drop the nonce and stay on the run tab
+      // instead of retrying the model list forever.
+      if (launched.current !== `${requestedModel}:${nonce}`) {
+        launched.current = `${requestedModel}:${nonce}`
+        void navigate({
+          to: '/chat',
+          search: { tab: 'run', model: requestedModel },
+          replace: true,
+        })
+      }
+      return
+    }
+    if (!status) {
       return
     }
     const key = `${requestedModel}:${nonce}`
@@ -80,8 +122,19 @@ export function ChatPage() {
     }
     launched.current = key
     createConversation({ model: requestedModel })
-    void navigate({ to: '/chat', search: {}, replace: true })
-  }, [createConversation, models, navigate, search.model, search.new, status, statusQuery])
+    // Only the one-shot nonce is spent; an explicit tab survives the reload.
+    void navigate({ to: '/chat', search: search.tab ? { tab: search.tab } : {}, replace: true })
+  }, [
+    createConversation,
+    models,
+    nativeModels,
+    navigate,
+    search.model,
+    search.new,
+    search.tab,
+    status,
+    statusQuery,
+  ])
 
   const enabled = Boolean(status?.enabled)
   const running = Boolean(
