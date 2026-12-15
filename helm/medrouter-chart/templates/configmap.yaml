@@ -97,6 +97,7 @@ data:
   STUDIO_FINETUNE_DEADLINE_SECONDS: {{ .Values.studio.finetuneDeadlineSeconds | quote }}
   STUDIO_FINETUNE_MAX_SAMPLES: {{ .Values.studio.finetuneMaxSamples | quote }}
   STUDIO_AI_GATEWAY_ROUTER: {{ .Values.studio.gatewayRouter | quote }}
+  STUDIO_GPU_TYPE: {{ .Values.studio.gpuType | quote }}
   DSH_ENABLED: {{ .Values.dsh.enabled | quote }}
   {{- if .Values.dsh.enabled }}
   DSH_BASE_URL: {{ printf "http://%s:%v" (include "medrouter.dshName" .) .Values.dsh.service.port | quote }}

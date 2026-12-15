@@ -176,6 +176,13 @@ studio:
   finetuneMaxSamples: 20000
   # AI gateway router the deployed InferenceService publishes through.
   gatewayRouter: cubestack-ai-gateway-private
+  # GPU product type written into an InferenceService's spec.gpuTypes for every
+  # role that requests GPUs — whole cards (podTemplate.resources.gpuPerPod) or
+  # accelerator slices such as metax-tech.com/sgpu named in extendedResources.
+  # It must equal the node's GPU product label, e.g. "MXC550" or
+  # "NVIDIA-GeForce-RTX-5070-Ti". Leaving it empty makes GPU deploys fail with
+  # GPU_TYPE_REQUIRED instead of creating an isvc the platform rejects.
+  gpuType: ""
   # Role + RoleBinding that allow managing DevEnvironments in `namespace`.
   # Only rendered when enabled and not dry-run.
   rbac:
@@ -381,7 +388,10 @@ database:
     # has a streaming replica attached.
     instances: 3
     storage: 10Gi
-    # Empty uses the cluster default StorageClass.
+    # Empty uses the cluster default StorageClass. Rendered into the CNPG
+    # Cluster's spec.storage.storageClass — note that the CRD does not accept
+    # the PVC-style "storageClassName" key, so a wrong name here is dropped
+    # silently rather than reported.
     storageClassName: ""
     resources:
       requests:

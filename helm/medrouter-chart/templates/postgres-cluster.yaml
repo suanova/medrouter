@@ -36,7 +36,7 @@ spec:
   storage:
     size: {{ $pg.storage | quote }}
     {{- if $pg.storageClassName }}
-    storageClassName: {{ $pg.storageClassName | quote }}
+    storageClass: {{ $pg.storageClassName | quote }}
     {{- end }}
   resources:
     {{- toYaml $pg.resources | nindent 4 }}

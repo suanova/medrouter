@@ -177,6 +177,12 @@ type Config struct {
 	// StudioGatewayRouter is the AI gateway router an InferenceService
 	// publishes through.
 	StudioGatewayRouter string
+	// StudioGPUType is the GPU product type (the node's gpu.product label,
+	// e.g. MXC550) written into spec.gpuTypes for every role the platform
+	// treats as a GPU role: podTemplate.resources.gpuPerPod set, or an
+	// accelerator resource such as metax-tech.com/sgpu named in
+	// extendedResources. CPU-only profiles do not need it.
+	StudioGPUType string
 	// StudioInvokeMaxBytes caps the JSON body of one Studio model run. Image
 	// and NIfTI inputs are base64-encoded, so this is larger than the API body
 	// limit.
@@ -405,6 +411,7 @@ func Load() (*Config, error) {
 		StudioFinetuneDeadline:   secondsEnv("STUDIO_FINETUNE_DEADLINE_SECONDS", 43200),
 		StudioFinetuneMaxSamples: intEnv("STUDIO_FINETUNE_MAX_SAMPLES", 20000),
 		StudioGatewayRouter:      getenv("STUDIO_AI_GATEWAY_ROUTER", "cubestack-ai-gateway-private"),
+		StudioGPUType:            strings.TrimSpace(os.Getenv("STUDIO_GPU_TYPE")),
 		StudioInvokeMaxBytes:     bytesEnv("STUDIO_INVOKE_MAX_BYTES", 64<<20),
 
 		AssistantEnabled:         boolEnv("ASSISTANT_ENABLED", assistantBaseURL != "" && assistantModel != ""),
