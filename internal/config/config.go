@@ -208,8 +208,12 @@ type Config struct {
 	// MedRouter authenticates the browser session and forwards each turn to
 	// dsh-api with the user id, so one dsh deployment serves every account
 	// while keeping workspaces and sessions separate.
-	DshEnabled        bool
-	DshBaseURL        string
+	DshEnabled bool
+	DshBaseURL string
+	// DshLLMBaseURL is the OpenAI-compatible gateway the dsh runtime calls for
+	// chat completions. Both pods read the same Helm value, which lets the help
+	// assistant reuse it instead of a second endpoint nobody remembers to set.
+	DshLLMBaseURL     string
 	DshHeadlessHost   string
 	DshAPIKey         string
 	DshRequestTimeout time.Duration
@@ -420,6 +424,7 @@ func Load() (*Config, error) {
 
 		DshEnabled:        boolEnv("DSH_ENABLED", false),
 		DshBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_BASE_URL")), "/"),
+		DshLLMBaseURL:     strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_LLM_BASE_URL")), "/"),
 		DshHeadlessHost:   strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_HEADLESS_HOST")), "/"),
 		DshAPIKey:         os.Getenv("DSH_API_KEY"),
 		DshRequestTimeout: secondsEnv("DSH_REQUEST_TIMEOUT_SECONDS", 15),

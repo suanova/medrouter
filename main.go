@@ -109,12 +109,18 @@ func main() {
 	chatController := controller.NewChatController(cfg, dshClient)
 
 	// The help assistant answers from a curated knowledge base; the model is
-	// optional and only rewrites the matched entries into prose.
+	// optional and only rewrites the matched entries into prose. It reuses the
+	// endpoint the 对话 page already configured (see ResolveAssistantLLM)
+	// unless ASSISTANT_BASE_URL + ASSISTANT_MODEL say otherwise.
+	assistantLLM := service.ResolveAssistantLLM(cfg)
+	if cfg.AssistantEnabled {
+		log.Printf("assistant: enabled, model=%s", assistantLLM.Source)
+	}
 	assistantService := assistant.NewService(assistant.Options{
 		Enabled:         cfg.AssistantEnabled,
-		BaseURL:         cfg.AssistantBaseURL,
-		APIKey:          cfg.AssistantAPIKey,
-		Model:           cfg.AssistantModel,
+		BaseURL:         assistantLLM.BaseURL,
+		APIKey:          assistantLLM.APIKey,
+		Model:           assistantLLM.Model,
 		Timeout:         cfg.AssistantTimeout,
 		MaxTokens:       cfg.AssistantMaxTokens,
 		HourlyLimit:     cfg.AssistantHourlyLimit,

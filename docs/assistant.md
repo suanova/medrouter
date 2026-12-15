@@ -68,18 +68,45 @@ cuberouter 的 account-assistant 是「模型 → 工具 → 模型」的循环�
 
 ## 配置
 
+**默认不用单独配 LLM**，助手复用对话页那套模型配置。启动时按下面的优先级解析（实现见 `internal/service/assistant_llm.go`），日志会打一行 `assistant: enabled, model=<来源>`：
+
+| 优先级 | 来源 | 需要的配置 |
+| --- | --- | --- |
+| 1 | 自己的端点 | `ASSISTANT_BASE_URL` + `ASSISTANT_MODEL`（+ 可选 `ASSISTANT_API_KEY`） |
+| 2 | 外部模型目录 | `DSH_EXTERNAL_MODELS_FILE` 的第一条（自带 baseURL / model / apiKey，不需要额外配置） |
+| 3 | dsh 的 LLM 网关 | `DSH_LLM_BASE_URL`（Helm 里由 `dsh.llm.baseURL` 同时喂给两个 Pod）+ `ASSISTANT_MODEL` |
+| — | 都没有 | 只答知识库原文，`/status` 的 `model` 为 `false` |
+
+**不会**自动挑「某个正在跑的推理服务」：那是某个账号的工作区状态，拿它当全站助手的模型既不公平也会随工作区删除而失效。所以网关这条路必须显式给一个模型名。
+
+其余变量：
+
 | 变量 | 说明 |
 | --- | --- |
-| `ASSISTANT_ENABLED` | 留空时按「baseURL 与 model 都非空」自动推导 |
-| `ASSISTANT_BASE_URL` | 任何 OpenAI 兼容端点，如 `https://api.deepseek.com/v1`；`/chat/completions` 自动补 |
-| `ASSISTANT_MODEL` | 如 `deepseek-chat` |
-| `ASSISTANT_API_KEY` | Bearer token；生产放 Secret，Helm 里是 `secrets.ASSISTANT_API_KEY` |
+| `ASSISTANT_ENABLED` | 留空时按「`ASSISTANT_BASE_URL` 与 `ASSISTANT_MODEL` 都非空」自动推导；想只靠共用配置开启，就显式设 `true` |
+| `ASSISTANT_API_KEY` | 优先用外部模型目录条目里的 `apiKey`；生产放 Secret，Helm 里是 `secrets.ASSISTANT_API_KEY` |
 | `ASSISTANT_TIMEOUT_SECONDS` | 默认 20 |
 | `ASSISTANT_MAX_TOKENS` | 默认 700 |
 
-Helm：
+最省事的两种配法：
 
 ```yaml
+# A. 复用对话页的外部模型目录（DeepSeek / Qwen 等），一条都不用手写
+assistant:
+  enabled: true
+dsh:
+  externalModels:
+    existingSecret: medrouter-dsh-models   # 里面的 models.json 自带 baseURL/apiKey
+
+# B. 复用对话页的集群网关，只补一个模型名
+assistant:
+  enabled: true
+  model: qwen2.5-7b-instruct
+dsh:
+  llm:
+    baseURL: http://cubestack-ai-private.envoy-gateway-system.svc.cluster.local/v1
+
+# C. 想给助手一个更便宜的模型，再显式覆盖
 assistant:
   enabled: true
   baseURL: https://api.deepseek.com/v1

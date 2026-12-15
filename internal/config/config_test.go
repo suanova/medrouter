@@ -46,7 +46,7 @@ var envKeys = []string{
 	"DSH_UPLOAD_ROOT", "DSH_UPLOAD_MOUNT", "DSH_UPLOAD_MAX_BYTES", "DSH_UPLOAD_MAX_FILES",
 	"DSH_UPLOAD_RETENTION_DAYS", "DSH_UPLOAD_MAX_FILES_PER_USER",
 	"DSH_PROVIDER_PREFIX", "DSH_DEPLOYMENT_NAME", "DSH_DEPLOYMENT_NAMESPACE",
-	"DSH_EXTERNAL_MODELS_FILE", "DSH_EXTERNAL_PROVIDER_PREFIX",
+	"DSH_EXTERNAL_MODELS_FILE", "DSH_EXTERNAL_PROVIDER_PREFIX", "DSH_LLM_BASE_URL",
 	"ASSISTANT_ENABLED", "ASSISTANT_BASE_URL", "ASSISTANT_API_KEY", "ASSISTANT_MODEL",
 	"ASSISTANT_TIMEOUT_SECONDS", "ASSISTANT_MAX_TOKENS", "ASSISTANT_HOURLY_LIMIT",
 	"ASSISTANT_DAILY_LIMIT", "ASSISTANT_GUEST_DAILY_LIMIT", "ASSISTANT_DAILY_MODEL_CALLS",
@@ -593,5 +593,20 @@ func TestAssistantDefaultsFollowConfiguration(t *testing.T) {
 	}
 	if cfg.AssistantEnabled {
 		t.Fatal("ASSISTANT_ENABLED=false was ignored")
+	}
+}
+
+// The help widget shares this gateway with the dsh runtime, so it has to be
+// readable from the MedRouter process and trimmed like every other URL.
+func TestDshLLMBaseURLIsParsed(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("DSH_LLM_BASE_URL", "http://cubestack-ai-private.envoy-gateway-system.svc.cluster.local/v1/")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DshLLMBaseURL != "http://cubestack-ai-private.envoy-gateway-system.svc.cluster.local/v1" {
+		t.Fatalf("dsh llm base url = %q", cfg.DshLLMBaseURL)
 	}
 }

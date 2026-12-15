@@ -612,17 +612,26 @@ usms:
 # without touching the model, and links always come from the curated knowledge
 # base rather than from generated text.
 #
-# The model is optional. With baseURL and model empty the widget answers from
-# the knowledge base verbatim and costs nothing. Point baseURL at any
-# OpenAI-compatible /chat/completions endpoint (DeepSeek, Qwen, an internal
-# gateway) and put the token in secrets.ASSISTANT_API_KEY.
+# The model is optional, and by default the widget shares the 对话 page's
+# model instead of asking for a second endpoint:
+#   1. ASSISTANT_BASE_URL + ASSISTANT_MODEL both set -> that pair is used.
+#   2. dsh.externalModels mounted -> its first entry (it carries baseURL,
+#      model and key), so nothing else needs setting.
+#   3. otherwise dsh.llm.baseURL + assistant.model (an explicit model name on
+#      that gateway). Deployed inference services are not picked automatically:
+#      they belong to one account and disappear with that workspace.
+# With none of the above the widget still works, answering from its knowledge
+# base verbatim.
 # ---------------------------------------------------------------------------
 assistant:
   # Defaults to true when baseURL and model are both set, but it is written
   # explicitly so the widget can be turned off without clearing them.
   enabled: false
+  # Leave empty to inherit the 对话 page's endpoint (see above). Set both this
+  # and model to point the widget at a different, cheaper model.
   # e.g. https://api.deepseek.com/v1 — "/chat/completions" is appended.
   baseURL: ""
+  # Required only for the gateway case (3); also names the model for (1).
   # e.g. deepseek-chat
   model: ""
   timeoutSeconds: 20
