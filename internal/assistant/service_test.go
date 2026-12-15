@@ -204,8 +204,10 @@ func TestGuestQuotaIsPerIP(t *testing.T) {
 			t.Fatalf("call %d: %v", i, err)
 		}
 	}
-	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", IP: "1.2.3.4"}); !errors.Is(err, ErrRateLimited) {
-		t.Fatalf("third guest question should be limited, got %v", err)
+	// A spent visitor budget reports the daily limit, not "too fast": the window
+	// is a day long, so telling them to slow down would invite pointless retries.
+	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", IP: "1.2.3.4"}); !errors.Is(err, ErrDailyLimit) {
+		t.Fatalf("third guest question should report the daily limit, got %v", err)
 	}
 	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", IP: "5.6.7.8"}); err != nil {
 		t.Fatalf("a different IP has its own budget: %v", err)
@@ -250,5 +252,27 @@ func TestDisabledServiceRefuses(t *testing.T) {
 	service := &Service{opts: Options{}, knowledge: NewKnowledge()}
 	if _, err := service.Ask(context.Background(), Request{TopicID: "start"}); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("disabled service should refuse, got %v", err)
+	}
+}
+
+// Operators run the deployment, so the question budgets do not apply to them:
+// demoing the widget or answering a customer over a call must not be cut short
+// by an hourly counter.
+func TestAdminIsNotMetered(t *testing.T) {
+	service := newTestService(t, &fakeCompleter{answer: "ok"})
+	service.opts.HourlyLimit, service.opts.DailyLimit, service.opts.GuestDailyLimit = 1, 1, 1
+	service.hourly = common.NewRateLimiter(1, time.Hour)
+	service.daily = common.NewRateLimiter(1, 24*time.Hour)
+	service.guest = common.NewRateLimiter(1, 24*time.Hour)
+
+	for i := 0; i < 6; i++ {
+		if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", UserID: 9, Admin: true}); err != nil {
+			t.Fatalf("admin question %d: %v", i+1, err)
+		}
+	}
+	// An ordinary account with the same budgets is still stopped.
+	service.Ask(context.Background(), Request{Message: "工作室怎么用", UserID: 10})
+	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", UserID: 10}); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("a normal account should still be limited, got %v", err)
 	}
 }

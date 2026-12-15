@@ -61,10 +61,16 @@ cuberouter 的 account-assistant 是「模型 → 工具 → 模型」的循环�
 | --- | --- | --- |
 | 登录用户每小时 | 20 | `ASSISTANT_HOURLY_LIMIT` |
 | 登录用户每天 | 100 | `ASSISTANT_DAILY_LIMIT` |
-| 游客每天（按 IP） | 5 | `ASSISTANT_GUEST_DAILY_LIMIT` |
+| 游客每天（按 IP） | 20 | `ASSISTANT_GUEST_DAILY_LIMIT` |
 | 全进程模型调用每天 | 2000 | `ASSISTANT_DAILY_MODEL_CALLS` |
 
 前三个对「除 chip 直答以外的每个请求」计数——拒答也算，否则越界提问可以无限刷。最后一个只对真正打到模型的请求计数，是付费调用的总闸。
+
+**管理员（role 等于 `RoleRoot`，即 100）不受前三项限额约束**：运维要演示、要替客户复现问题，被小时计数器挡住只会碍事。全进程模型调用总闸对他依然生效。
+
+游客额度用尽返回 `ASSISTANT_DAILY_LIMIT`（「今天的提问次数已用完，请明天再来」），账号小时额度用尽才返回 `ASSISTANT_RATE_LIMITED`（「提问太快了，请稍后再试」）。
+
+另外 `/assistant/*` 虽然是公开路由，但挂了 `middleware.OptionalAuth`：带有效 session 的请求按账号计数，没有才按 IP。少了这一层，登录用户会被算进游客桶。
 
 ## 配置
 

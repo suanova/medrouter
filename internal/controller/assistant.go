@@ -74,8 +74,10 @@ func (h *AssistantController) Ask(c *gin.Context) {
 	locale = assistantLocale(req.Locale, c.GetHeader("Accept-Language"))
 
 	userID := int64(0)
+	admin := false
 	if user := middleware.CurrentUser(c); user != nil {
 		userID = user.ID
+		admin = user.IsRoot()
 	}
 
 	reply, err := h.assistant.Ask(c.Request.Context(), assistant.Request{
@@ -83,6 +85,7 @@ func (h *AssistantController) Ask(c *gin.Context) {
 		TopicID: req.TopicID,
 		History: req.History,
 		UserID:  userID,
+		Admin:   admin,
 		IP:      c.ClientIP(),
 		Locale:  locale,
 	})
