@@ -16,6 +16,10 @@ The chart defaults to `harbor.isuanova.com/suanova/medrouter-dsh`; push the
 image there (or change `dsh.image.repository`) before installing with
 `dsh.enabled=true`.
 
+CI builds it in `.github/workflows/build-image-dsh.yaml`, which only triggers on
+changes under `images/dsh/` (plus `v*` tags and manual dispatch), so a server or
+frontend change never rebuilds this image.
+
 ## What runs inside
 
 | Path | Purpose |

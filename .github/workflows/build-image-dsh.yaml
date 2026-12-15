@@ -1,0 +1,91 @@
+name: Image (DSH)
+
+# The DSH runtime behind the 对话 (Chat) page is built from `images/dsh` alone:
+# its build context holds no Go or web file. It therefore lives in its own
+# workflow with a path filter, so an ordinary server or frontend change no
+# longer spends a runner and a Harbor push on an image it cannot affect.
+# Release tags still build unconditionally (path filters are not evaluated for
+# tag pushes), and `workflow_dispatch` refreshes the image when a newer base
+# image or dsh release is wanted.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+    paths:
+      - "images/dsh/**"
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+    paths:
+      - "images/dsh/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-dsh-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dsh-image:
+    name: Build and push DSH runtime image
+    runs-on: ubuntu-latest
+    # A normal build and push finishes in ~5 minutes. BuildKit has no per-request
+    # deadline, so a stalled upload to Harbor otherwise hangs until the job
+    # timeout: cap it at 30 minutes and re-run instead of burning the runner.
+    timeout-minutes: 30
+    env:
+      IMAGE: harbor.isuanova.com/suanova/medrouter-dsh
+      # Secrets are not injected into fork/Dependabot runs. Build there, but
+      # never attempt to log in or push.
+      HAS_REGISTRY_CREDS: ${{ secrets.CI_BOT_PASSWORD != '' && vars.CI_BOT_NAME != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Harbor
+        if: env.HAS_REGISTRY_CREDS == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: harbor.isuanova.com
+          username: ${{ vars.CI_BOT_NAME }}
+          password: ${{ secrets.CI_BOT_PASSWORD }}
+
+      # Both tag sets live here: `type=ref,event=pr` and `type=ref,event=branch`
+      # are inert on the other event, so the same list serves previews and the
+      # main-branch/tag builds.
+      - name: Compute image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=ref,event=pr
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: images/dsh
+          # Agent pods run on the cluster's amd64 nodes; skip the arm64
+          # emulation, which multiplies this build's time without a consumer.
+          platforms: linux/amd64
+          push: ${{ env.HAS_REGISTRY_CREDS == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
