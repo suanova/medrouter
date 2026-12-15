@@ -662,6 +662,70 @@ func TestWorkspaceFineTuneCreatesJob(t *testing.T) {
 	}
 }
 
+// A single claim holding every dataset replaces the one-claim-per-dataset
+// convention: the workspace mounts that claim read-only and reads
+// <mount>/<dataset>, so staging a new dataset needs no cluster object.
+func TestWorkspaceSharedDatasetClaim(t *testing.T) {
+	favoriteTestDB(t)
+	starDataset(t, 5, "pubmedqa")
+
+	cfg := studioConfig(false)
+	cfg.StudioDatasetPVC = "medrouter-datasets"
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(cfg, cluster, nil)
+
+	if _, apiErr := svc.Create(context.Background(), 5, FavoriteDataset, "pubmedqa", ""); apiErr != nil {
+		t.Fatalf("Create: %v", apiErr)
+	}
+	volume := cluster.specs[0]["volumes"].([]any)[0].(map[string]any)
+	if volume["pvcName"] != "medrouter-datasets" {
+		t.Fatalf("volume = %+v", volume)
+	}
+	if volume["mountPath"] != "/home/jovyan/data" || volume["readOnly"] != true {
+		t.Fatalf("volume = %+v", volume)
+	}
+}
+
+func TestWorkspaceFineTuneSharedDatasetClaim(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	mvs := []kube.ModelVersion{modelVersion("biomistral-7b", "mistral", map[string]string{
+		metaFinetune: "lora",
+		metaTasks:    "text-qa",
+	})}
+	datasets := []kube.Dataset{dataset("medmcqa", "Parquet", TaskTextQA)}
+	lookup := func(context.Context, string) (kube.ModelStorage, bool) { return hostPathStorage(), true }
+	cfg := studioConfig(false)
+	cfg.StudioDatasetPVC = "medrouter-datasets"
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(cfg, cluster, nil).
+		WithFineTune(lookup, finetuneService(mvs, datasets))
+
+	workspace, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "biomistral-7b", "medmcqa")
+	if apiErr != nil {
+		t.Fatalf("Create: %v", apiErr)
+	}
+	if workspace.Matched.Volume != "medrouter-datasets" {
+		t.Fatalf("matched = %+v", workspace.Matched)
+	}
+	template := cluster.specs[0]["template"].(map[string]any)["spec"].(map[string]any)
+	container := template["containers"].([]any)[0].(map[string]any)
+	args := strings.Join(container["args"].([]string), " ")
+	if !strings.Contains(args, "--dataset-dir /datasets/medmcqa") {
+		t.Fatalf("args = %v", container["args"])
+	}
+	mount := container["volumeMounts"].([]any)[1].(map[string]any)
+	if mount["mountPath"] != "/datasets" {
+		t.Fatalf("mount = %+v", mount)
+	}
+	claim := template["volumes"].([]any)[1].(map[string]any)["persistentVolumeClaim"].(map[string]any)
+	if claim["claimName"] != "medrouter-datasets" {
+		t.Fatalf("claim = %+v", claim)
+	}
+}
+
 func TestWorkspaceFineTuneRejectsIncompatibleDataset(t *testing.T) {
 	favoriteTestDB(t)
 	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {

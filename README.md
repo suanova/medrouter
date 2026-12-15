@@ -313,6 +313,25 @@ curl -s localhost:3000/api/datasets | jq '.data.available, .data.total'
 
 Helm Chart 为数据集库单独创建只读 ClusterRole/ClusterRoleBinding，仅授予 `datasets` 的 `list` 权限（`datasetLibrary.*`，与模型库互不影响）。
 
+### 工作室的数据集卷
+
+微调 Job 和 Notebook 都从 `STUDIO_NAMESPACE` 里的 PVC 读数据集，两种约定二选一：
+
+| 配置 | 卷布局 | Pod 内路径 |
+|---|---|---|
+| `STUDIO_DATASET_PVC`（推荐） | 一个 PVC 承载全部数据集，`<卷根>/<dataset>` | 训练读 `/datasets/<dataset>`；Notebook 在 `/home/jovyan/data/<dataset>` 下浏览 |
+| `STUDIO_DATASET_PVC_PATTERN`（默认 `%s-data`） | 每个数据集一个 PVC | 训练 `/data/<dataset>`；Notebook `/home/jovyan/data/<dataset>` |
+
+共享卷模式新增一个数据集只是往卷里拷一个目录，不用建集群对象；单卷模式依赖缓存层预先建好 `<dataset>-data`，缺卷时 Pod 会停在容器创建阶段，这是最常见的启动失败原因。两者都只读挂载，训练产物写在 base 权重的 `.adapters/<工作区>` 里。
+
+CephFS 上的做法：把数据集放在 `/datasets` 下，用一个静态 PV（`rootPath: /datasets`）暴露成 PVC；节点上再挂一次同一目录，就能直接 `cp` 数据进去：
+
+```sh
+mount -t ceph <mon>:6789:/datasets /mnt/cephfs/datasets \
+  -o name=<cephx-user>,secret=$KEY,mds_namespace=cephfs
+cp -r medmcqa /mnt/cephfs/datasets/      # 目录名必须等于 Dataset 的 spec.dataset
+```
+
 ## 数据集与模型文件浏览（S3）
 
 内容不经过 MedRouter：数据集详情和模型详情都新增「文件」tab，分别读取该版本的 `spec.storage.s3.uri`（`s3://bucket/prefix`），按 `delimiter=/` 逐层列出目录；下载由后端调用 `HeadObject` 校验后签发短期预签名 URL，凭据只存在于服务端。

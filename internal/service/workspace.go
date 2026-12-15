@@ -488,6 +488,27 @@ func publicEndpoint(endpoint, base string) string {
 // readable from code but invisible in the UI. Mount datasets below it instead.
 const notebookHome = "/home/jovyan"
 
+// notebookDatasetRoot is where the shared dataset claim is mounted, so the file
+// browser lists every staged dataset under one folder.
+const notebookDatasetRoot = notebookHome + "/data"
+
+// finetuneDatasetRoot is where the shared dataset claim is mounted in a training
+// job. The job only reads <root>/<dataset>.
+const finetuneDatasetRoot = "/datasets"
+
+// datasetMount resolves where one dataset comes from and where it lands.
+//
+// A shared claim (StudioDatasetPVC) holds every dataset as a subdirectory of one
+// tree staged on the platform's CephFS, so adding a dataset is a copy rather
+// than a new claim. Without it each dataset keeps its own "<dataset>-data"
+// claim, which is what the dataset caching layer used to produce.
+func (s *WorkspaceService) datasetMount(dataset, sharedRoot, legacyRoot string) (pvc, mountPath string) {
+	if s.cfg.StudioDatasetPVC != "" {
+		return s.cfg.StudioDatasetPVC, sharedRoot
+	}
+	return fmt.Sprintf(s.cfg.StudioDatasetPVCPattern, dataset), legacyRoot + "/" + dataset
+}
+
 // notebookPlan is the automatic resource choice: size tiers by dataset size,
 // a fixed image, and the dataset PVC mounted read-only.
 func (s *WorkspaceService) notebookPlan(ctx context.Context, dataset string) (MatchedResources, map[string]any) {
@@ -496,7 +517,7 @@ func (s *WorkspaceService) notebookPlan(ctx context.Context, dataset string) (Ma
 		sizeLabel, _ = s.datasetSz(ctx, dataset)
 	}
 	cpu, memory := notebookTier(sizeLabel)
-	volume := fmt.Sprintf(s.cfg.StudioDatasetPVCPattern, dataset)
+	volume, mountPath := s.datasetMount(dataset, notebookDatasetRoot, notebookDatasetRoot)
 
 	matched := MatchedResources{
 		Image:       s.cfg.StudioNotebookImage,
@@ -519,7 +540,7 @@ func (s *WorkspaceService) notebookPlan(ctx context.Context, dataset string) (Ma
 		"volumes": []any{
 			map[string]any{
 				"name":      "dataset",
-				"mountPath": notebookHome + "/data/" + dataset,
+				"mountPath": mountPath,
 				"pvcName":   volume,
 				"readOnly":  true,
 			},
@@ -831,7 +852,8 @@ func (s *WorkspaceService) checkQuota(ownerID int64, isRoot bool) *common.APIErr
 // finetunePlan is the fixed recipe: one accelerator, the dataset PVC read-only,
 // the base weights read-only, and the adapter under the output path.
 func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (MatchedResources, map[string]any) {
-	datasetPVC := fmt.Sprintf(s.cfg.StudioDatasetPVCPattern, dataset)
+	datasetPVC, datasetRoot := s.datasetMount(dataset, finetuneDatasetRoot, "/data")
+	datasetDir := datasetRoot + "/" + dataset
 	// The adapter must live inside the base model's mounted tree: a serving
 	// pod only ever mounts the ModelVersion storage, so anything outside it is
 	// unreachable when the adapter is loaded.
@@ -871,7 +893,7 @@ func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (
 		// runs as uid 1000; the job writes to /out, so it has to be root.
 		"securityContext": map[string]any{"runAsUser": 0, "runAsGroup": 0},
 		"command":         []string{"python3", "/opt/medrouter/train_lora.py"},
-		"args":            s.finetuneArgs(name, dataset),
+		"args":            s.finetuneArgs(name, datasetDir),
 		"env":             env,
 		"resources": map[string]any{
 			// The GPU node has ~30Gi allocatable; a 14GB bf16 model loads with
@@ -882,7 +904,7 @@ func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (
 		"volumeMounts": []any{
 			// Writable: the adapter is written under <base>/.adapters/<name>.
 			map[string]any{"name": "base", "mountPath": "/models/base"},
-			map[string]any{"name": "dataset", "mountPath": "/data/" + dataset, "readOnly": true},
+			map[string]any{"name": "dataset", "mountPath": datasetRoot, "readOnly": true},
 		},
 	}
 	spec := map[string]any{
@@ -906,10 +928,10 @@ func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (
 
 // finetuneArgs builds the training command. The row cap is passed explicitly so
 // the deadline stays reachable on a single accelerator.
-func (s *WorkspaceService) finetuneArgs(name, dataset string) []string {
+func (s *WorkspaceService) finetuneArgs(name, datasetDir string) []string {
 	args := []string{
 		"--base-model", "/models/base",
-		"--dataset-dir", "/data/" + dataset,
+		"--dataset-dir", datasetDir,
 		// One directory per workspace, inside the base tree so the serving pod
 		// can reach it.
 		"--output-dir", "/models/base/" + adapterSubdir(name),

@@ -161,7 +161,13 @@ studio:
   # platform restricts outbound access by default, and an install that cannot
   # reach its index fails later as a missing import.
   notebookEgress: true
-  # PVC naming convention produced by the dataset caching layer.
+  # One claim holding every dataset as <mount>/<dataset>. Point it at the
+  # staged CephFS directory (e.g. a claim over cephfs:/datasets) so staging a
+  # new dataset is a copy, not a new claim. Leave empty to keep the older
+  # one-claim-per-dataset convention below.
+  datasetPVC: ""
+  # PVC naming convention produced by the dataset caching layer, used only when
+  # datasetPVC is empty.
   datasetPVCPattern: "%s-data"
   # Per-user limit on active workspaces across all kinds. Each kind (inference,
   # notebook, finetune) is additionally limited to one workspace per user.

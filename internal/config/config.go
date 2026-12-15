@@ -160,7 +160,12 @@ type Config struct {
 	// notebooks. A notebook that installs a package or downloads a dataset does
 	// so on its own behalf, and the restricted default both fails silently at
 	// the network and misreports the failure as a missing import.
-	StudioNotebookEgress    bool
+	StudioNotebookEgress bool
+	// StudioDatasetPVC names one claim that holds every dataset under
+	// <mount>/<dataset>. It is the staged CephFS directory operators copy
+	// datasets into, so a new dataset needs no cluster object. When empty, each
+	// dataset is expected in its own claim named by StudioDatasetPVCPattern.
+	StudioDatasetPVC        string
 	StudioDatasetPVCPattern string
 	StudioMaxWorkspaces     int
 	StudioReconcileInterval time.Duration
@@ -403,6 +408,7 @@ func Load() (*Config, error) {
 		StudioNamespace:          getenv("STUDIO_NAMESPACE", "medrouter-workspace"),
 		StudioNotebookImage:      getenv("STUDIO_NOTEBOOK_IMAGE", "harbor.isuanova.com/suanova/jupyter-minimal:latest"),
 		StudioNotebookEgress:     boolEnv("STUDIO_NOTEBOOK_EGRESS", true),
+		StudioDatasetPVC:         strings.TrimSpace(os.Getenv("STUDIO_DATASET_PVC")),
 		StudioDatasetPVCPattern:  getenv("STUDIO_DATASET_PVC_PATTERN", "%s-data"),
 		StudioMaxWorkspaces:      intEnv("STUDIO_MAX_WORKSPACES", 3),
 		StudioReconcileInterval:  secondsEnv("STUDIO_RECONCILE_INTERVAL_SECONDS", 3),
