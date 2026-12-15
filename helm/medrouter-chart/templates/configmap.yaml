@@ -76,13 +76,8 @@ data:
   # Help widget. Non-secret settings live here; ASSISTANT_API_KEY arrives
   # through secretKeyRef like every other credential.
   ASSISTANT_ENABLED: {{ .Values.assistant.enabled | quote }}
-  # Empty means "reuse the 对话 page's model": the external model catalog if
-  # one is mounted, otherwise the gateway below with assistant.model.
   ASSISTANT_BASE_URL: {{ .Values.assistant.baseURL | quote }}
   ASSISTANT_MODEL: {{ .Values.assistant.model | quote }}
-  # The dsh runtime's LLM gateway. Rendered here too so both pods read the same
-  # value and the help widget needs no second endpoint.
-  DSH_LLM_BASE_URL: {{ .Values.dsh.llm.baseURL | quote }}
   ASSISTANT_TIMEOUT_SECONDS: {{ .Values.assistant.timeoutSeconds | quote }}
   ASSISTANT_MAX_TOKENS: {{ .Values.assistant.maxTokens | quote }}
   ASSISTANT_HOURLY_LIMIT: {{ .Values.assistant.hourlyLimit | quote }}

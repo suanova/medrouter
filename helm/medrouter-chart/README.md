@@ -647,36 +647,20 @@ dsh-api 的任务表与运行中的 agent 在**进程内存**里，会话与工�
 
 页面右下角的悬浮问答面板，只回答 MedRouter 自身的使用问题（怎么找模型、工作室怎么用、限额、账号），越界问题由关键词门禁直接拒答——**不调用模型、不消耗模型调用预算**（仍计入限流次数）。回答里的链接只来自内置知识库，前端渲染成可点 chip。设计细节见 [`docs/assistant.md`](../../docs/assistant.md)。
 
-模型是可选的，**默认和对话页共用一套配置**，不用为助手再配一个 LLM：
-
-1. `assistant.baseURL` + `assistant.model` 都填 → 用这一对（想给助手更便宜的模型时用）；
-2. 配了 `dsh.externalModels`（对话页的外部模型目录）→ 用第一条，它自带 baseURL / 模型名 / 密钥，无需任何额外设置；
-3. 否则用 `dsh.llm.baseURL`（对话页的集群 AI 网关，chart 会把它同时喂给两个 Pod）+ `assistant.model`；
-4. 都没有 → 只答知识库原文，不需要任何密钥。
+模型是可选的：
 
 ```bash
-# A. 复用对话页的外部模型目录（最常见的零配置方式）
+# 纯知识库模式：不配模型、不需要任何密钥，回答就是知识库原文
 helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
   --set assistant.enabled=true
 
-# B. 复用对话页的集群网关，只补一个网关上的模型名
-helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
-  --set assistant.enabled=true \
-  --set-string assistant.model=qwen2.5-7b-instruct
-
-# C. 纯知识库模式（不接模型）
-helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
-  --set assistant.enabled=true --set-string assistant.model=""
-
-# D. 给助手单独一个端点
+# 接一个 OpenAI 兼容端点，回答由模型润色
 helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
   --set assistant.enabled=true \
   --set-string assistant.baseURL=https://api.deepseek.com/v1 \
   --set-string assistant.model=deepseek-chat \
   --set-string secrets.ASSISTANT_API_KEY=sk-xxxx
 ```
-
-不会自动挑「某个正在跑的推理服务」：那是某个账号的工作区状态，且会随工作区删除而失效。所以走网关时必须显式给 `assistant.model`。
 
 - `ASSISTANT_ENABLED` / `ASSISTANT_BASE_URL` / `ASSISTANT_MODEL` / 超时 / token 上限 / 三类配额都进 ConfigMap。其中 `assistant.enabled` 在 values 里写死为 `false`，不依赖「baseURL+model 非空」的隐式推导——想开就显式打开，想关清一个值就够。
 - `ASSISTANT_API_KEY` 放在 chart 主 Secret（`medrouter-secret`）里，以 `secretKeyRef` + `optional: true` 注入，所以纯知识库模式没有这个键也能启动。它**不会**被自动生成：凭空造一个密钥既不能通过鉴权，还会掩盖漏配。
