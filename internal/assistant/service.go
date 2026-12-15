@@ -274,8 +274,10 @@ func (s *Service) consumeQuota(request Request) error {
 	}
 	// Signed-out visitors get a tighter, per-IP budget. An empty IP (a test or
 	// a misconfigured proxy) is not a usable key, so it shares one bucket.
+	// The window is a day, so say "used up" rather than "too fast": a visitor
+	// told to wait a few seconds would just retry and see it again.
 	if ok, _ := s.guest.Allow("ip:" + request.IP); !ok {
-		return ErrRateLimited
+		return ErrDailyLimit
 	}
 	return nil
 }

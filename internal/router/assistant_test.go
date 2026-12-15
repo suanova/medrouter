@@ -148,6 +148,7 @@ func TestAssistantDisablesItselfWithoutConfiguration(t *testing.T) {
 		t.Fatalf("a disabled assistant should 404, got %d %+v", resp.StatusCode, env)
 	}
 }
+
 // A Chinese UI must not surface an English limit warning.
 func TestAssistantErrorsFollowRequestLocale(t *testing.T) {
 	app := newTestApp(t, enableAssistant)
@@ -170,4 +171,46 @@ func TestAssistantErrorsFollowRequestLocale(t *testing.T) {
 	if !strings.Contains(env.Message, "Write a question first") {
 		t.Fatalf("message = %q, want the English wording", env.Message)
 	}
+}
+
+// The widget lives on a public route, so the session cookie has to be resolved
+// optionally there. When it was not, CurrentUser was always nil: a signed-in
+// caller was counted in the shared visitor bucket and got "slow down" after
+// five questions no matter how many they were entitled to.
+func TestAssistantMetersSignedInCallerByAccount(t *testing.T) {
+	app := newTestApp(t, enableAssistant) // guest budget is 2 for this test
+	if _, env := app.register("Alice", "alice@example.com", "Passw0rd", ""); !env.Success {
+		t.Fatalf("register: %s", env.Message)
+	}
+	if _, env := app.login("Alice", "Passw0rd"); !env.Success {
+		t.Fatalf("login: %s", env.Message)
+	}
+
+	ask := func(label string) (*http.Response, envelope) {
+		t.Helper()
+		return app.request(http.MethodPost, "/api/assistant/chat", map[string]any{
+			"message": "工作室怎么用",
+			"locale":  "zh",
+		})
+	}
+
+	for i := 1; i <= 4; i++ {
+		resp, env := ask("signed in")
+		if resp.StatusCode != http.StatusOK || !env.Success {
+			t.Fatalf("question %d as a signed-in user: status=%d code=%q message=%q", i, resp.StatusCode, env.Code, env.Message)
+		}
+	}
+
+	// Signs out: the same browser is now a visitor and must meet the visitor
+	// budget, which this test set to two questions a day.
+	if _, env := app.request(http.MethodPost, "/api/user/auth/logout", nil); !env.Success {
+		t.Fatalf("logout: %s", env.Message)
+	}
+	for i := 0; i < 2; i++ {
+		if resp, env := ask("guest"); resp.StatusCode != http.StatusOK || !env.Success {
+			t.Fatalf("guest question %d: status=%d code=%q", i+1, resp.StatusCode, env.Code)
+		}
+	}
+	resp, env := ask("guest")
+	app.mustCode(resp, env, http.StatusTooManyRequests, "ASSISTANT_DAILY_LIMIT", "spent guest budget")
 }

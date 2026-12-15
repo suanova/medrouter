@@ -204,8 +204,10 @@ func TestGuestQuotaIsPerIP(t *testing.T) {
 			t.Fatalf("call %d: %v", i, err)
 		}
 	}
-	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", IP: "1.2.3.4"}); !errors.Is(err, ErrRateLimited) {
-		t.Fatalf("third guest question should be limited, got %v", err)
+	// A spent visitor budget reports the daily limit, not "too fast": the window
+	// is a day long, so telling them to slow down would invite pointless retries.
+	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", IP: "1.2.3.4"}); !errors.Is(err, ErrDailyLimit) {
+		t.Fatalf("third guest question should report the daily limit, got %v", err)
 	}
 	if _, err := service.Ask(context.Background(), Request{Message: "工作室怎么用", IP: "5.6.7.8"}); err != nil {
 		t.Fatalf("a different IP has its own budget: %v", err)

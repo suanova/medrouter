@@ -34,6 +34,25 @@ func RequireAuth(sessions *service.SessionService) gin.HandlerFunc {
 	}
 }
 
+// OptionalAuth attaches the caller when a valid session cookie is present and
+// carries on anonymously otherwise. Public endpoints that behave differently
+// for a signed-in user — metering, personalisation — need this: without it
+// CurrentUser is always nil there, and a signed-in user silently falls into the
+// anonymous bucket.
+func OptionalAuth(sessions *service.SessionService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if sessions != nil {
+			if token, err := c.Cookie(sessions.CookieName()); err == nil {
+				if user, session, apiErr := sessions.Resolve(token); apiErr == nil {
+					c.Set(ContextUserKey, user)
+					c.Set(ContextSessionKey, session)
+				}
+			}
+		}
+		c.Next()
+	}
+}
+
 func CurrentUser(c *gin.Context) *model.User {
 	value, ok := c.Get(ContextUserKey)
 	if !ok {
