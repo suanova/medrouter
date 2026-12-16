@@ -7,6 +7,7 @@ import { StarButton } from '@/features/favorites/star-button'
 import { formatRelativeTime, initials } from '../format'
 import { modelDescription } from '../labels'
 import type { ModelSummary } from '../types'
+import { InlineMarkdown } from './inline-markdown'
 
 interface ModelCardProps {
   model: ModelSummary
@@ -37,7 +38,9 @@ export function ModelCard({ model }: ModelCardProps) {
             <span className='ml-model-org'>
               {model.publisher || t('models.cards.unknownPublisher')}
             </span>
-            <span className='ml-model-name'>{model.display_name}</span>
+            <span className='ml-model-name' title={model.display_name}>
+              {model.display_name}
+            </span>
           </div>
           {model.runnable ? (
             <span
@@ -53,7 +56,9 @@ export function ModelCard({ model }: ModelCardProps) {
           ) : null}
         </div>
 
-        <p className='ml-model-desc'>{modelDescription(model, t)}</p>
+        <p className='ml-model-desc'>
+          <InlineMarkdown text={modelDescription(model, t)} />
+        </p>
 
         <div className='ml-model-tags'>
           {model.evidence ? (

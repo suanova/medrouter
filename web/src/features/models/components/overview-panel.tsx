@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import type { ModelDetail, ModelOverview } from '../types'
+import { InlineMarkdown } from './inline-markdown'
 
 interface OverviewPanelProps {
   detail: ModelDetail
@@ -32,13 +33,17 @@ function LongFormOverview({ overview }: { overview: ModelOverview }) {
       {overview.description ? (
         <section className='ml-overview-sec'>
           <h3 className='ml-sub-h'>{t('models.detail.overview.descriptionTitle')}</h3>
-          <p className='ml-overview-para'>{overview.description}</p>
+          <p className='ml-overview-para'>
+            <InlineMarkdown text={overview.description} />
+          </p>
         </section>
       ) : null}
       {overview.intended_use ? (
         <section className='ml-overview-sec'>
           <h3 className='ml-sub-h'>{t('models.detail.overview.intendedUseTitle')}</h3>
-          <p className='ml-overview-para'>{overview.intended_use}</p>
+          <p className='ml-overview-para'>
+            <InlineMarkdown text={overview.intended_use} />
+          </p>
         </section>
       ) : null}
 
@@ -56,7 +61,9 @@ function LongFormOverview({ overview }: { overview: ModelOverview }) {
                     <span className='ml-b-label'>
                       {t('models.detail.overview.examplePromptLabel')}
                     </span>
-                    <p className='ml-overview-para'>{ex.prompt}</p>
+                    <p className='ml-overview-para'>
+                      <InlineMarkdown text={ex.prompt} />
+                    </p>
                   </div>
                 ) : null}
                 {ex.expected ? (
@@ -64,7 +71,9 @@ function LongFormOverview({ overview }: { overview: ModelOverview }) {
                     <span className='ml-b-label'>
                       {t('models.detail.overview.exampleExpectedLabel')}
                     </span>
-                    <p className='ml-overview-para'>{ex.expected}</p>
+                    <p className='ml-overview-para'>
+                      <InlineMarkdown text={ex.expected} />
+                    </p>
                   </div>
                 ) : null}
               </div>
@@ -137,7 +146,9 @@ function LongFormOverview({ overview }: { overview: ModelOverview }) {
       {overview.disclaimer ? (
         <section className='ml-overview-sec'>
           <h3 className='ml-sub-h'>{t('models.detail.overview.disclaimerTitle')}</h3>
-          <p className='ml-overview-para'>{overview.disclaimer}</p>
+          <p className='ml-overview-para'>
+            <InlineMarkdown text={overview.disclaimer} />
+          </p>
         </section>
       ) : null}
 
