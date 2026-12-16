@@ -985,7 +985,9 @@
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--ml-fg);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ml-model-desc {
