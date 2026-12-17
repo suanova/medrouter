@@ -77,10 +77,12 @@ func (s *WorkspaceService) NotebookSession(ctx context.Context, ownerID, id int6
 		return NotebookSession{}, common.NewAPIErrorStatus(http.StatusBadGateway, "NOTEBOOK_UNREACHABLE",
 			"The notebook endpoint is not a URL")
 	}
-	// The browser's public host is owned by MedRouter's own gateway route, so
-	// the login cannot go through it; MedRouter proxies notebook traffic and
-	// calls the environment's cluster Service directly instead.
-	upstream, err := notebookServiceURL(row.Namespace, row.Name, public)
+	// The platform's NetworkPolicy admits notebook traffic only through its
+	// Gateway, and the public host is shadowed by MedRouter's own route, so
+	// the login goes to the operator's published Gateway endpoint. MedRouter
+	// proxies the browser to that same endpoint with the same Host header, so
+	// the identity cookie's name matches on both calls.
+	upstream, err := labURL(state.Endpoint)
 	if err != nil {
 		return NotebookSession{}, common.NewAPIErrorStatus(http.StatusBadGateway, "NOTEBOOK_UNREACHABLE",
 			"The notebook endpoint is not a URL")
@@ -88,21 +90,22 @@ func (s *WorkspaceService) NotebookSession(ctx context.Context, ownerID, id int6
 	return NotebookSession{URL: public, Upstream: upstream, Token: token}, nil
 }
 
-// notebookServiceURL is the cluster-local address of a notebook's Service,
-// carrying the same base path the platform published and the environment's
-// Jupyter server is configured with.
-func notebookServiceURL(namespace, name, published string) (string, error) {
-	parsed, err := url.Parse(published)
-	if err != nil || parsed.Path == "" {
-		return "", fmt.Errorf("not an absolute URL: %q", published)
+// NotebookEndpoint returns the operator's published Gateway address of a
+// running notebook, the only ingress the platform's NetworkPolicy admits.
+func (s *WorkspaceService) NotebookEndpoint(ctx context.Context, name string) (string, bool, error) {
+	if s.cluster == nil {
+		return "", false, nil
 	}
-	return fmt.Sprintf("http://%s.%s.svc.cluster.local:%s%s",
-		name, namespace, notebookServicePort, parsed.EscapedPath()), nil
+	env, found, err := s.cluster.GetDevEnvironment(ctx, s.cfg.StudioNamespace, name)
+	if err != nil || !found {
+		return "", false, err
+	}
+	state := kube.NotebookStateOf(env)
+	if state.Endpoint == "" {
+		return "", false, nil
+	}
+	return state.Endpoint, true, nil
 }
-
-// notebookServicePort is the port the DevEnvironment platform exposes the
-// jupyter Service on.
-const notebookServicePort = "8888"
 
 // labURL is the JupyterLab page under an environment endpoint. The operator
 // publishes the base path (…/<ns>/<name>/), and lab hangs off it.

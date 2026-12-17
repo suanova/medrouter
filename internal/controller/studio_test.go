@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/suanova/medrouter/internal/service"
@@ -52,10 +53,11 @@ func TestLoginJupyterMintsSessionCookie(t *testing.T) {
 	if auth != "token secret" {
 		t.Fatalf("authorization = %q", auth)
 	}
-	// Jupyter names the identity cookie after the Host header, so the login
-	// must present the browser's host even though it calls the Service.
-	if host != "www.medrouter.com:8443" {
-		t.Fatalf("host = %q, want public host", host)
+	// The token login and the browser's proxied requests both use the
+	// operator endpoint's Host, so Jupyter's host-named cookie matches.
+	wantHost := strings.TrimPrefix(upstream.URL, "http://")
+	if host != wantHost {
+		t.Fatalf("host = %q, want %q", host, wantHost)
 	}
 	want := "username-lab=session-value; Path=/dev/medrouter-workspace/lab/; HttpOnly; SameSite=Lax; Secure"
 	if len(cookies) != 1 || cookies[0] != want {
