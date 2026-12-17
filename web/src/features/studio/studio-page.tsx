@@ -8,6 +8,7 @@ import {
   Server,
   SlidersHorizontal,
   Square,
+  StarOff,
   Trash2,
   X,
 } from 'lucide-react'
@@ -17,7 +18,8 @@ import { toast } from 'sonner'
 
 import { SiteHeader } from '@/components/site-header'
 import { datasetListQueryOptions } from '@/features/datasets/queries'
-import { favoritesQueryOptions } from '@/features/favorites/star-button'
+import { removeFavorite } from '@/features/favorites/api'
+import { FAVORITES_QUERY_KEY, favoritesQueryOptions } from '@/features/favorites/star-button'
 import { PageHead } from '@/features/models/components/page-head'
 import { formatRelativeTime } from '@/features/models/format'
 import { modelDetailQueryOptions, modelListQueryOptions } from '@/features/models/queries'
@@ -147,6 +149,15 @@ export function StudioPage() {
       toast.success(t('studio.workspace.deleted', { name: workspace.name }))
     },
     onError: (error) => toast.error(apiErrorMessage(error) ?? t('studio.workspace.actionFailed')),
+  })
+
+  const unfavoriteMutation = useMutation({
+    mutationFn: (favorite: Favorite) => removeFavorite(favorite.kind, favorite.name),
+    onSuccess: (_result, favorite) => {
+      void queryClient.invalidateQueries({ queryKey: FAVORITES_QUERY_KEY })
+      toast.success(t('favorites.removed', { name: favorite.name }))
+    },
+    onError: (error) => toast.error(apiErrorMessage(error) ?? t('favorites.failed')),
   })
 
   const openWorkspace = async (workspace: Workspace) => {
@@ -295,9 +306,15 @@ export function StudioPage() {
                         finetune={workspaceFor(favorite, 'finetune')}
                         notebook={workspaceFor(favorite, 'notebook')}
                         pending={launchMutation.isPending}
+                        removing={
+                          unfavoriteMutation.isPending &&
+                          unfavoriteMutation.variables?.kind === favorite.kind &&
+                          unfavoriteMutation.variables?.name === favorite.name
+                        }
                         onLaunch={(version) => launchMutation.mutate({ favorite, version })}
                         onOpen={openWorkspace}
                         onFinetune={() => setFinetuneModel(favorite.name)}
+                        onUnfavorite={() => unfavoriteMutation.mutate(favorite)}
                       />
                     ))}
                   </div>
@@ -384,18 +401,22 @@ function FavoriteCard({
   finetune,
   notebook,
   pending,
+  removing,
   onLaunch,
   onOpen,
   onFinetune,
+  onUnfavorite,
 }: {
   favorite: Favorite
   inference?: Workspace
   finetune?: Workspace
   notebook?: Workspace
   pending: boolean
+  removing: boolean
   onLaunch: (version?: string) => void
   onOpen: (workspace: Workspace) => void
   onFinetune: () => void
+  onUnfavorite: () => void
 }) {
   const { t } = useTranslation()
   const isModel = favorite.kind === 'model'
@@ -432,12 +453,28 @@ function FavoriteCard({
           <Icon aria-hidden='true' />
           {t(`studio.favorites.kinds.${favorite.kind}`)}
         </span>
-        {workspace ? (
-          <span className={`st-work-phase is-${workspace.phase}`}>
-            <i aria-hidden='true' />
-            {t(`studio.workspace.phases.${workspace.phase}`)}
-          </span>
-        ) : null}
+        <span className='st-fav-actions'>
+          {workspace ? (
+            <span className={`st-work-phase is-${workspace.phase}`}>
+              <i aria-hidden='true' />
+              {t(`studio.workspace.phases.${workspace.phase}`)}
+            </span>
+          ) : null}
+          <button
+            type='button'
+            className='st-fav-remove'
+            disabled={removing}
+            aria-label={t('favorites.remove')}
+            title={t('favorites.remove')}
+            onClick={onUnfavorite}
+          >
+            {removing ? (
+              <Loader2 className='st-spin' aria-hidden='true' />
+            ) : (
+              <StarOff aria-hidden='true' />
+            )}
+          </button>
+        </span>
       </header>
 
       <h3 className='st-fav-name'>{favorite.name}</h3>

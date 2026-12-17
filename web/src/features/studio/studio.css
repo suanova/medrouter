@@ -137,6 +137,46 @@
   color: var(--ml-accent);
 }
 
+.ml-scope .st-fav-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-scope .st-fav-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ml-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.ml-scope .st-fav-remove:hover {
+  border-color: var(--ml-border);
+  background: var(--ml-surface);
+  color: var(--ml-danger-ink);
+}
+
+.ml-scope .st-fav-remove:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ml-scope .st-fav-remove svg {
+  width: 14px;
+  height: 14px;
+}
+
 .ml-scope .st-fav-name {
   margin: 4px 0 0;
   font-size: 16px;
