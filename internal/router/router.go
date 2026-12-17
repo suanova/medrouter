@@ -143,8 +143,9 @@ func New(d Deps) *gin.Engine {
 	engine.GET(basePath+"/healthz", d.Status.Health)
 
 	// Notebooks publish a host-less path route on the platform Gateway, which
-	// a hostname-scoped route on this app shadows. Forward their traffic over
-	// the cluster Service instead; Jupyter still authenticates each request.
+	// a hostname-scoped route on this app shadows. Forward their traffic to the
+	// operator's published Gateway endpoint instead; Jupyter still
+	// authenticates each request.
 	if d.Config.StudioEnabled && d.Config.StudioNamespace != "" && d.Studio != nil {
 		engine.Any("/dev/"+d.Config.StudioNamespace+"/:name/*rest", d.Studio.ProxyNotebook)
 	}

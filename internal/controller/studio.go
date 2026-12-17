@@ -23,11 +23,10 @@ import (
 // StudioController owns the studio's server-side state: the favorite list that
 // drives one-click launch, and the workspaces it produces.
 type StudioController struct {
-	favorites         *service.FavoriteService
-	workspaces        *service.WorkspaceService
-	finetune          *service.FineTuneService
-	invoker           *service.ModelInvoker
-	notebookNamespace string
+	favorites  *service.FavoriteService
+	workspaces *service.WorkspaceService
+	finetune   *service.FineTuneService
+	invoker    *service.ModelInvoker
 }
 
 func NewStudioController(
@@ -42,13 +41,6 @@ func NewStudioController(
 		finetune:   finetune,
 		invoker:    invoker,
 	}
-}
-
-// WithNotebookNamespace enables ProxyNotebook for environments created in the
-// studio's namespace.
-func (h *StudioController) WithNotebookNamespace(namespace string) *StudioController {
-	h.notebookNamespace = namespace
-	return h
 }
 
 func (h *StudioController) requireUser(c *gin.Context) (*int64, bool) {
@@ -277,12 +269,8 @@ func loginJupyter(ctx context.Context, session service.NotebookSession) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	// The token travels in a header, never in a URL. The request goes to the
-	// cluster Service, but the Host header names the browser's host because
-	// Jupyter derives its identity cookie's name from the Host it is asked
-	// with, and the proxied browser request will carry that same Host.
+	// The token travels in a header, never in a URL.
 	req.Header.Set("Authorization", "token "+session.Token)
-	req.Host = published.Host
 	resp, err := jupyterClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -330,32 +318,49 @@ func relayJupyterCookies(setCookies []string, path string, secure bool) []string
 
 var notebookNamePattern = regexp.MustCompile(`^[a-z]([a-z0-9-]*[a-z0-9])?$`)
 
-// ProxyNotebook forwards the browser's notebook traffic to the environment's
-// cluster Service under the original host, so Jupyter's identity cookie (named
-// after that host) and its websocket sessions behave as if it were reached
-// directly. The public hostname belongs to MedRouter's own gateway route,
-// which shadows the host-less route the platform publishes. Jupyter's token
-// and identity cookie still guard every request.
+// ProxyNotebook forwards the browser's notebook traffic to the operator's
+// published Gateway endpoint. The public hostname belongs to MedRouter's own
+// gateway route, which shadows the host-less route the platform publishes, so
+// the request is addressed to the Gateway endpoint's host instead. loginJupyter
+// calls the same endpoint, which is what makes Jupyter's host-named identity
+// cookie match. Jupyter's token and identity cookie still guard every request.
 func (h *StudioController) ProxyNotebook(c *gin.Context) {
 	name := c.Param("name")
-	if h.notebookNamespace == "" || !notebookNamePattern.MatchString(name) {
+	if h.workspaces == nil || !notebookNamePattern.MatchString(name) {
 		c.Status(http.StatusNotFound)
 		return
 	}
-	target, err := url.Parse(fmt.Sprintf("http://%s.%s.svc.cluster.local:%s",
-		name, h.notebookNamespace, notebookServicePort))
+	endpoint, found, err := h.workspaces.NotebookEndpoint(c.Request.Context(), name)
 	if err != nil {
 		c.Status(http.StatusBadGateway)
 		return
 	}
+	if !found {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	target, err := url.Parse(endpoint)
+	if err != nil || target.Scheme == "" || target.Host == "" {
+		c.Status(http.StatusBadGateway)
+		return
+	}
+	// The incoming path already carries the notebook's published base path.
+	target.Path = ""
+	target.RawPath = ""
+	target.RawQuery = ""
+	target.Fragment = ""
+
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	director := proxy.Director
-	host := c.Request.Host
+	upstreamOrigin := target.Scheme + "://" + target.Host
 	proxy.Director = func(req *http.Request) {
 		director(req)
-		// Jupyter names its identity cookie after the Host it sees, and the
-		// browser sends it to this host, so the upstream must see the same.
-		req.Host = host
+		req.Host = target.Host
+		// Jupyter checks a websocket's Origin against the Host it is reached
+		// with; the browser's public origin would not match.
+		if req.Header.Get("Origin") != "" {
+			req.Header.Set("Origin", upstreamOrigin)
+		}
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) {
 		http.Error(w, "The notebook is unreachable", http.StatusBadGateway)
@@ -367,10 +372,6 @@ func (h *StudioController) ProxyNotebook(c *gin.Context) {
 	_ = controller.SetWriteDeadline(time.Time{})
 	proxy.ServeHTTP(c.Writer, c.Request)
 }
-
-// notebookServicePort is the port the DevEnvironment platform exposes a
-// notebook's Service on.
-const notebookServicePort = "8888"
 
 func workspaceID(c *gin.Context) (int64, *common.APIError) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
