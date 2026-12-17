@@ -298,6 +298,9 @@ func TestWorkspaceCreateCallsClusterAndRecordsRow(t *testing.T) {
 	if volume["mountPath"] != "/home/jovyan/data/pubmedqa" {
 		t.Fatalf("mountPath = %v", volume["mountPath"])
 	}
+	if _, has := volume["subPath"]; has {
+		t.Fatalf("per-dataset claim must not set subPath: %+v", volume)
+	}
 	// Notebooks install packages on their own behalf, so egress is open by
 	// default; the platform restricts it unless asked otherwise.
 	network := spec["network"].(map[string]any)
@@ -663,8 +666,60 @@ func TestWorkspaceFineTuneCreatesJob(t *testing.T) {
 }
 
 // A single claim holding every dataset replaces the one-claim-per-dataset
-// convention: the workspace mounts that claim read-only and reads
-// <mount>/<dataset>, so staging a new dataset needs no cluster object.
+// convention: the workspace mounts only its own <dataset> directory out of that
+// claim via subPath, at the same per-dataset path a dedicated claim would use,
+// so staging a new dataset needs no cluster object.
+func TestWorkspaceCreateRejectsUnstagedDataset(t *testing.T) {
+	favoriteTestDB(t)
+	starDataset(t, 5, "pubmedqa")
+
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(studioConfig(false), cluster, nil).
+		WithDatasetReady(func(context.Context, string) bool { return false })
+
+	_, apiErr := svc.Create(context.Background(), 5, FavoriteDataset, "pubmedqa", "")
+	if apiErr == nil || apiErr.Code != "DATASET_NOT_READY" {
+		t.Fatalf("apiErr = %+v", apiErr)
+	}
+	if len(cluster.created) != 0 {
+		t.Fatalf("cluster calls = %+v", cluster.created)
+	}
+}
+
+func TestWorkspaceCreateAllowsStagedDataset(t *testing.T) {
+	favoriteTestDB(t)
+	starDataset(t, 5, "pubmedqa")
+
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(studioConfig(false), cluster, nil).
+		WithDatasetReady(func(context.Context, string) bool { return true })
+
+	if _, apiErr := svc.Create(context.Background(), 5, FavoriteDataset, "pubmedqa", ""); apiErr != nil {
+		t.Fatalf("Create: %v", apiErr)
+	}
+	if len(cluster.created) != 1 {
+		t.Fatalf("cluster calls = %+v", cluster.created)
+	}
+}
+
+func TestWorkspaceFineTuneRejectsUnstagedDataset(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	cluster := &fakeNotebooks{}
+	svc := finetuneWorkspaceService(t, false, cluster, hostPathStorage()).
+		WithDatasetReady(func(context.Context, string) bool { return false })
+
+	_, apiErr := svc.Create(context.Background(), 1, FavoriteModel, "biomistral-7b", "medmcqa")
+	if apiErr == nil || apiErr.Code != "DATASET_NOT_READY" {
+		t.Fatalf("apiErr = %+v", apiErr)
+	}
+	if len(cluster.created) != 0 {
+		t.Fatalf("cluster calls = %+v", cluster.created)
+	}
+}
+
 func TestWorkspaceSharedDatasetClaim(t *testing.T) {
 	favoriteTestDB(t)
 	starDataset(t, 5, "pubmedqa")
@@ -681,7 +736,7 @@ func TestWorkspaceSharedDatasetClaim(t *testing.T) {
 	if volume["pvcName"] != "medrouter-datasets" {
 		t.Fatalf("volume = %+v", volume)
 	}
-	if volume["mountPath"] != "/home/jovyan/data" || volume["readOnly"] != true {
+	if volume["mountPath"] != "/home/jovyan/data/pubmedqa" || volume["subPath"] != "pubmedqa" || volume["readOnly"] != true {
 		t.Fatalf("volume = %+v", volume)
 	}
 }
@@ -717,7 +772,7 @@ func TestWorkspaceFineTuneSharedDatasetClaim(t *testing.T) {
 		t.Fatalf("args = %v", container["args"])
 	}
 	mount := container["volumeMounts"].([]any)[1].(map[string]any)
-	if mount["mountPath"] != "/datasets" {
+	if mount["mountPath"] != "/datasets/medmcqa" || mount["subPath"] != "medmcqa" || mount["readOnly"] != true {
 		t.Fatalf("mount = %+v", mount)
 	}
 	claim := template["volumes"].([]any)[1].(map[string]any)["persistentVolumeClaim"].(map[string]any)

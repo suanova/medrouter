@@ -37,6 +37,7 @@ export interface DatasetSummary {
   latest_version: string
   version_count: number
   featured: boolean
+  studio_ready: boolean
   created_at: string
   updated_at: string
 }

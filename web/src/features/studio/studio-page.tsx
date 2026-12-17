@@ -42,6 +42,8 @@ interface Favorite {
   name: string
   /** Joined from the catalog; empty when the entry is no longer listed. */
   meta?: string
+  /** Dataset staging state (medrouter.io/runnable); models are gated per version. */
+  ready: boolean
 }
 
 export function StudioPage() {
@@ -68,14 +70,23 @@ export function StudioPage() {
 
   // Favorites carry only kind+name; the card subtitle is joined from the
   // catalogs already loaded on this page.
-  const favorites: Favorite[] = (favoritesQuery.data ?? []).map((favorite) => ({
-    kind: favorite.kind,
-    name: favorite.name,
-    meta:
-      favorite.kind === 'model'
-        ? (models.data?.models.find((m) => m.model === favorite.name)?.latest_version ?? '')
-        : (datasets.data?.datasets.find((d) => d.dataset === favorite.name)?.format ?? ''),
-  }))
+  const favorites: Favorite[] = (favoritesQuery.data ?? []).map((favorite) => {
+    if (favorite.kind === 'model') {
+      return {
+        kind: favorite.kind,
+        name: favorite.name,
+        meta: models.data?.models.find((m) => m.model === favorite.name)?.latest_version ?? '',
+        ready: true,
+      }
+    }
+    const dataset = datasets.data?.datasets.find((d) => d.dataset === favorite.name)
+    return {
+      kind: favorite.kind,
+      name: favorite.name,
+      meta: dataset?.format ?? '',
+      ready: Boolean(dataset?.studio_ready),
+    }
+  })
 
   const modelFavorites = favorites.filter((favorite) => favorite.kind === 'model')
   const datasetFavorites = favorites.filter((favorite) => favorite.kind === 'dataset')
@@ -282,6 +293,7 @@ export function StudioPage() {
                         favorite={favorite}
                         inference={workspaceFor(favorite, 'inference')}
                         finetune={workspaceFor(favorite, 'finetune')}
+                        notebook={workspaceFor(favorite, 'notebook')}
                         pending={launchMutation.isPending}
                         onLaunch={(version) => launchMutation.mutate({ favorite, version })}
                         onOpen={openWorkspace}
@@ -370,6 +382,7 @@ function FavoriteCard({
   favorite,
   inference,
   finetune,
+  notebook,
   pending,
   onLaunch,
   onOpen,
@@ -378,6 +391,7 @@ function FavoriteCard({
   favorite: Favorite
   inference?: Workspace
   finetune?: Workspace
+  notebook?: Workspace
   pending: boolean
   onLaunch: (version?: string) => void
   onOpen: (workspace: Workspace) => void
@@ -386,7 +400,7 @@ function FavoriteCard({
   const { t } = useTranslation()
   const isModel = favorite.kind === 'model'
   const Icon = isModel ? Server : BookOpen
-  const workspace = inference ?? finetune
+  const workspace = inference ?? finetune ?? notebook
 
   // One model can have several versions; the fine-tuned one is usually the
   // newest, and that is what deploying without a choice means. The selector
@@ -403,9 +417,9 @@ function FavoriteCard({
   const deploying = inference?.phase === 'creating'
   const running = inference?.phase === 'running'
   const selectedVersion = versions.find((version) => version.ref === versionRef)
-  // Only model versions opt in to launch via medrouter.io/runnable; a dataset
-  // card has no versions query, so it is always launchable.
-  const runnable = isModel ? (selectedVersion?.runnable ?? false) : true
+  // Models opt in per version via medrouter.io/runnable; datasets opt in as a
+  // whole once staged (studio_ready), so an unstaged dataset cannot launch.
+  const runnable = isModel ? (selectedVersion?.runnable ?? false) : favorite.ready
   // Fine-tuning is a property of the model, not of the chosen version: one
   // version with a training recipe is enough. The backend already applies the
   // full gate (runnable + LoRA + known task), so no button means no dead end.
@@ -473,7 +487,16 @@ function FavoriteCard({
             {t('studio.favorites.finetune')}
           </button>
         ) : null}
-        {running && inference ? (
+        {notebook?.phase === 'running' ? (
+          <button
+            type='button'
+            className='ml-btn ml-btn-primary st-fav-btn'
+            onClick={() => onOpen(notebook)}
+          >
+            <ExternalLink aria-hidden='true' />
+            {t('studio.workspace.open')}
+          </button>
+        ) : running && inference ? (
           <button
             type='button'
             className='ml-btn ml-btn-primary st-fav-btn'
@@ -487,7 +510,15 @@ function FavoriteCard({
             type='button'
             className='ml-btn ml-btn-primary st-fav-btn'
             disabled={pending || deploying || !runnable}
-            title={!runnable ? t('studio.favorites.notRunnable') : undefined}
+            title={
+              !runnable
+                ? t(
+                    isModel
+                      ? 'studio.favorites.notRunnable'
+                      : 'studio.favorites.datasetNotReady'
+                  )
+                : undefined
+            }
             onClick={() => onLaunch(versionRef || undefined)}
           >
             {pending || deploying ? (

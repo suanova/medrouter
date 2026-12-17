@@ -319,10 +319,10 @@ Helm Chart 为数据集库单独创建只读 ClusterRole/ClusterRoleBinding，�
 
 | 配置 | 卷布局 | Pod 内路径 |
 |---|---|---|
-| `STUDIO_DATASET_PVC`（推荐） | 一个 PVC 承载全部数据集，`<卷根>/<dataset>` | 训练读 `/datasets/<dataset>`；Notebook 在 `/home/jovyan/data/<dataset>` 下浏览 |
+| `STUDIO_DATASET_PVC`（推荐） | 一个 PVC 承载全部数据集，`<卷根>/<dataset>`，通过 `subPath: <dataset>` 只挂载该工作区的数据集目录 | 训练读 `/datasets/<dataset>`；Notebook 在 `/home/jovyan/data/<dataset>` 下浏览 |
 | `STUDIO_DATASET_PVC_PATTERN`（默认 `%s-data`） | 每个数据集一个 PVC | 训练 `/data/<dataset>`；Notebook `/home/jovyan/data/<dataset>` |
 
-共享卷模式新增一个数据集只是往卷里拷一个目录，不用建集群对象；单卷模式依赖缓存层预先建好 `<dataset>-data`，缺卷时 Pod 会停在容器创建阶段，这是最常见的启动失败原因。两者都只读挂载，训练产物写在 base 权重的 `.adapters/<工作区>` 里。
+共享卷模式新增一个数据集只是往卷里拷一个目录，不用建集群对象，且工作区只能看到自己的数据集目录；单卷模式依赖缓存层预先建好 `<dataset>-data`，缺卷时 Pod 会停在容器创建阶段，这是最常见的启动失败原因。两者都只读挂载，训练产物写在 base 权重的 `.adapters/<工作区>` 里。
 
 CephFS 上的做法：把数据集放在 `/datasets` 下，用一个静态 PV（`rootPath: /datasets`）暴露成 PVC；节点上再挂一次同一目录，就能直接 `cp` 数据进去：
 

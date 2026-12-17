@@ -287,3 +287,17 @@
     min-height: 64px;
   }
 }
+
+/* Datasets whose data is not staged on the shared volume cannot start Studio. */
+.ml-scope .ds-not-ready {
+  border-color: color-mix(in oklch, var(--ml-warn) 45%, var(--ml-border));
+  background: var(--ml-warn-soft);
+  color: var(--ml-warn-ink);
+}
+
+.ml-scope .ds-not-ready-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ml-warn-ink);
+}

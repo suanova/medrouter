@@ -17,28 +17,32 @@ type DatasetCatalogStatus struct {
 
 // DatasetSummary is one dataset group (all versions sharing spec.dataset).
 type DatasetSummary struct {
-	Dataset           string    `json:"dataset"`
-	DisplayName       string    `json:"display_name"`
-	Publisher         string    `json:"publisher"`
-	PublisherInitials string    `json:"publisher_initials"`
-	Description       string    `json:"description"`
-	Format            string    `json:"format"`
-	Task              string    `json:"task"`
-	License           string    `json:"license"`
-	Tags              []string  `json:"tags"`
-	Access            string    `json:"access"`
-	Deidentification  string    `json:"deidentification"`
-	Ethics            string    `json:"ethics"`
-	SourceRepo        string    `json:"source_repo"`
-	UsageBoundary     string    `json:"usage_boundary"`
-	Size              string    `json:"size,omitempty"`
-	RecordCount       *int64    `json:"record_count,omitempty"`
-	StorageStrategy   string    `json:"storage_strategy"`
-	LatestVersion     string    `json:"latest_version"`
-	VersionCount      int       `json:"version_count"`
-	Featured          bool      `json:"featured"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	Dataset           string   `json:"dataset"`
+	DisplayName       string   `json:"display_name"`
+	Publisher         string   `json:"publisher"`
+	PublisherInitials string   `json:"publisher_initials"`
+	Description       string   `json:"description"`
+	Format            string   `json:"format"`
+	Task              string   `json:"task"`
+	License           string   `json:"license"`
+	Tags              []string `json:"tags"`
+	Access            string   `json:"access"`
+	Deidentification  string   `json:"deidentification"`
+	Ethics            string   `json:"ethics"`
+	SourceRepo        string   `json:"source_repo"`
+	UsageBoundary     string   `json:"usage_boundary"`
+	Size              string   `json:"size,omitempty"`
+	RecordCount       *int64   `json:"record_count,omitempty"`
+	StorageStrategy   string   `json:"storage_strategy"`
+	LatestVersion     string   `json:"latest_version"`
+	VersionCount      int      `json:"version_count"`
+	Featured          bool     `json:"featured"`
+	// StudioReady reports whether the dataset has been staged for Studio: at
+	// least one version is marked medrouter.io/runnable=true. The UI disables
+	// workspace launch until it is true.
+	StudioReady bool      `json:"studio_ready"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // DatasetList is the payload of GET /api/datasets.

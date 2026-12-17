@@ -26,6 +26,8 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState('')
   const [plan, setPlan] = useState<Workspace | null>(null)
+  const selectedReady =
+    targets.data?.datasets.find((dataset) => dataset.name === selected)?.studio_ready ?? false
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -36,9 +38,9 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
   }, [onClose])
 
   useEffect(() => {
-    if (!selected && targets.data?.datasets.length) {
-      setSelected(targets.data.datasets[0].name)
-    }
+    if (selected) return
+    const ready = targets.data?.datasets.find((dataset) => dataset.studio_ready)
+    if (ready) setSelected(ready.name)
   }, [selected, targets.data])
 
   const start = useMutation({
@@ -103,13 +105,20 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
                 {targets.data.datasets.map((dataset) => (
                   <label
                     key={dataset.name}
-                    className={selected === dataset.name ? 'st-dataset is-active' : 'st-dataset'}
+                    className={[
+                      'st-dataset',
+                      selected === dataset.name ? 'is-active' : '',
+                      dataset.studio_ready ? '' : 'is-disabled',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                   >
                     <input
                       type='radio'
                       name='finetune-dataset'
                       value={dataset.name}
                       checked={selected === dataset.name}
+                      disabled={!dataset.studio_ready}
                       onChange={() => setSelected(dataset.name)}
                     />
                     <span className='st-dataset-main'>
@@ -120,7 +129,11 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
                           .join(' · ')}
                       </em>
                     </span>
-                    {dataset.annotated ? null : (
+                    {!dataset.studio_ready ? (
+                      <span className='st-dataset-hint is-warn'>
+                        {t('studio.finetune.datasetNotReady')}
+                      </span>
+                    ) : dataset.annotated ? null : (
                       <span className='st-dataset-hint'>{t('studio.finetune.inferred')}</span>
                     )}
                   </label>
@@ -186,7 +199,7 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
           <button
             type='button'
             className='ml-btn ml-btn-primary'
-            disabled={!selected || start.isPending || Boolean(plan)}
+            disabled={!selectedReady || start.isPending || Boolean(plan)}
             onClick={() => start.mutate()}
           >
             {start.isPending ? <Loader2 className='st-spin' aria-hidden='true' /> : null}

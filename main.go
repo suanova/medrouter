@@ -90,8 +90,13 @@ func main() {
 		}
 		return detail.Size, true
 	}
+	datasetReady := func(ctx context.Context, name string) bool {
+		detail, found := datasetCatalog.Detail(ctx, name)
+		return found && detail != nil && detail.StudioReady
+	}
 	finetuneService := service.NewFineTuneService(catalog, datasetCatalog)
 	workspaceService := service.NewWorkspaceService(cfg, workspaceCluster, datasetSize).
+		WithDatasetReady(datasetReady).
 		WithFineTune(catalog.StorageOf, finetuneService).
 		WithDeployment(catalog.Artifact, catalog.Profiles)
 	if cfg.DshEnabled && cfg.DshDeploymentName != "" {

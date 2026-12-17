@@ -625,6 +625,11 @@
   background: var(--ml-accent-soft);
 }
 
+.st-dataset.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .st-dataset input {
   accent-color: var(--ml-accent);
 }
@@ -654,6 +659,10 @@
   font-size: 10px;
   color: var(--ml-muted);
   white-space: nowrap;
+}
+
+.st-dataset-hint.is-warn {
+  color: var(--ml-warn-ink);
 }
 
 .st-finetune-blocked {
