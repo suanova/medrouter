@@ -648,6 +648,18 @@
       "emptyTitle": "Nothing starred yet",
       "emptyText": "Star a model or dataset in the catalog and it shows up here, ready to start.",
       "browse": "Browse models",
+      "emptyTabTitle": {
+        "model": "No starred models yet",
+        "dataset": "No starred datasets yet"
+      },
+      "emptyTabText": {
+        "model": "Star a model in the catalog and it shows up here, ready to deploy or fine-tune.",
+        "dataset": "Star a dataset in the catalog and it shows up here, ready to start an environment."
+      },
+      "browseTab": {
+        "model": "Browse models",
+        "dataset": "Browse datasets"
+      },
       "kinds": {
         "model": "Model",
         "dataset": "Dataset"

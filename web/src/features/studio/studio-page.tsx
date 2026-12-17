@@ -52,6 +52,7 @@ export function StudioPage() {
   const navigate = useNavigate()
   const [plan, setPlan] = useState<Workspace | null>(null)
   const [finetuneModel, setFinetuneModel] = useState<string | null>(null)
+  const [favTab, setFavTab] = useState<FavoriteKind>('model')
 
   const favoritesQuery = useQuery({ ...favoritesQueryOptions, enabled: Boolean(user) })
   const workspacesQuery = useQuery({
@@ -75,6 +76,10 @@ export function StudioPage() {
         ? (models.data?.models.find((m) => m.model === favorite.name)?.latest_version ?? '')
         : (datasets.data?.datasets.find((d) => d.dataset === favorite.name)?.format ?? ''),
   }))
+
+  const modelFavorites = favorites.filter((favorite) => favorite.kind === 'model')
+  const datasetFavorites = favorites.filter((favorite) => favorite.kind === 'dataset')
+  const visibleFavorites = favTab === 'model' ? modelFavorites : datasetFavorites
 
   const workspaces = workspacesQuery.data ?? []
   const running = workspaces.filter((workspace) => workspace.phase === 'running').length
@@ -238,20 +243,54 @@ export function StudioPage() {
                 </Link>
               </div>
             ) : (
-              <div className='st-work-grid'>
-                {favorites.map((favorite) => (
-                  <FavoriteCard
-                    key={`${favorite.kind}:${favorite.name}`}
-                    favorite={favorite}
-                    inference={workspaceFor(favorite, 'inference')}
-                    finetune={workspaceFor(favorite, 'finetune')}
-                    pending={launchMutation.isPending}
-                    onLaunch={(version) => launchMutation.mutate({ favorite, version })}
-                    onOpen={openWorkspace}
-                    onFinetune={() => setFinetuneModel(favorite.name)}
-                  />
-                ))}
-              </div>
+              <>
+                <div className='st-fav-tabs' role='tablist' aria-label={t('studio.favorites.title')}>
+                  {(['model', 'dataset'] as const).map((kind) => {
+                    const count = kind === 'model' ? modelFavorites.length : datasetFavorites.length
+                    const active = favTab === kind
+                    return (
+                      <button
+                        key={kind}
+                        type='button'
+                        role='tab'
+                        aria-selected={active}
+                        className={`st-fav-tab${active ? ' is-active' : ''}`}
+                        onClick={() => setFavTab(kind)}
+                      >
+                        {t(`studio.favorites.kinds.${kind}`)}
+                        <span className='st-fav-tab-count'>{count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {visibleFavorites.length === 0 ? (
+                  <div className='st-empty'>
+                    <strong>{t(`studio.favorites.emptyTabTitle.${favTab}`)}</strong>
+                    <span>{t(`studio.favorites.emptyTabText.${favTab}`)}</span>
+                    <Link
+                      to={favTab === 'model' ? '/models' : '/datasets'}
+                      className='ml-btn ml-btn-primary'
+                    >
+                      {t(`studio.favorites.browseTab.${favTab}`)}
+                    </Link>
+                  </div>
+                ) : (
+                  <div className='st-work-grid'>
+                    {visibleFavorites.map((favorite) => (
+                      <FavoriteCard
+                        key={`${favorite.kind}:${favorite.name}`}
+                        favorite={favorite}
+                        inference={workspaceFor(favorite, 'inference')}
+                        finetune={workspaceFor(favorite, 'finetune')}
+                        pending={launchMutation.isPending}
+                        onLaunch={(version) => launchMutation.mutate({ favorite, version })}
+                        onOpen={openWorkspace}
+                        onFinetune={() => setFinetuneModel(favorite.name)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </section>
 

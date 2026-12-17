@@ -642,6 +642,18 @@
       "emptyTitle": "还没有收藏",
       "emptyText": "在模型或数据集目录里收藏一个，它就会出现在这里，随时可以启动。",
       "browse": "去浏览模型",
+      "emptyTabTitle": {
+        "model": "还没有收藏模型",
+        "dataset": "还没有收藏数据集"
+      },
+      "emptyTabText": {
+        "model": "在模型目录里收藏一个，它就会出现在这里，随时可以部署或微调。",
+        "dataset": "在数据集目录里收藏一个，它就会出现在这里，随时可以启动开发环境。"
+      },
+      "browseTab": {
+        "model": "去浏览模型",
+        "dataset": "去浏览数据集"
+      },
       "kinds": {
         "model": "模型",
         "dataset": "数据集"
