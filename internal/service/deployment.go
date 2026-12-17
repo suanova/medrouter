@@ -117,6 +117,34 @@ func declaresAccelerator(extended kube.ExtendedResources) bool {
 	return false
 }
 
+// profileModelRoles lists the roles that mount the model, matching exactly the
+// set the platform requires in spec.modelRefs. A role with no mounts is not
+// counted; only profiles that declare no roles at all fall back to the engine
+// role name.
+func profileModelRoles(profile kube.RuntimeProfile) []string {
+	roles := make([]string, 0, len(profile.Spec.Roles))
+	for _, role := range profile.Spec.Roles {
+		for _, mount := range role.PodTemplate.Mounts {
+			if mount.Model == "main" {
+				roles = append(roles, role.Name)
+				break
+			}
+		}
+	}
+	if len(roles) == 0 && len(profile.Spec.Roles) == 0 && profile.Spec.Engine.Name != "" {
+		roles = append(roles, profile.Spec.Engine.Name)
+	}
+	return roles
+}
+
+func modelRefMapping(roles []string, modelVersion string) map[string]string {
+	mapping := make(map[string]string, len(roles))
+	for _, role := range roles {
+		mapping[role] = modelVersion
+	}
+	return mapping
+}
+
 func gpuTypeMapping(roles []string, product string) map[string]string {
 	mapping := make(map[string]string, len(roles))
 	for _, role := range roles {
@@ -216,8 +244,13 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		// model.
 		overrides["lora_paths"] = artifact.Name + "=${MODEL_PATH}/" + artifact.Adapter
 	}
+	modelRoles := profileModelRoles(profile)
+	if len(modelRoles) == 0 {
+		return nil, common.NewAPIErrorStatus(http.StatusConflict, "NO_MODEL_ROLE",
+			"The runtime profile has no role that mounts the model")
+	}
 	spec := map[string]any{
-		"modelRef":   artifact.Name,
+		"modelRefs":  modelRefMapping(modelRoles, artifact.Name),
 		"profileRef": profile.Metadata.Name,
 		"overrides":  overrides,
 	}

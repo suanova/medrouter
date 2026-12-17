@@ -140,7 +140,16 @@ type Role struct {
 }
 
 type PodTemplate struct {
+	Mounts    []ModelMount  `json:"mounts,omitempty"`
 	Resources *PodResources `json:"resources,omitempty"`
+}
+
+// ModelMount declares a model volume mount of a role. v1alpha1 supports a
+// single main model.
+type ModelMount struct {
+	At       string `json:"at"`
+	Model    string `json:"model"`
+	ReadOnly bool   `json:"readOnly,omitempty"`
 }
 
 type PodResources struct {

@@ -807,16 +807,19 @@ func runtimeProfiles(context.Context) []kube.RuntimeProfile {
 			Spec: kube.RuntimeProfileSpec{
 				Engine:            kube.Engine{Name: "vllm", Version: "0.8"},
 				ModelRequirements: kube.ModelRequirements{Architectures: []string{"mistral"}, Quantization: []string{"bf16"}},
+				Roles:             []kube.Role{{Name: "vllm", PodTemplate: kube.PodTemplate{Mounts: []kube.ModelMount{{At: "/models", Model: "main", ReadOnly: true}}}}},
 			}},
 		{Metadata: kube.ObjectMeta{Name: "metax-sglang-biomistral"},
 			Spec: kube.RuntimeProfileSpec{
 				Engine:            kube.Engine{Name: "sglang", Version: "0.5.14"},
 				ModelRequirements: kube.ModelRequirements{Architectures: []string{"mistral"}, Quantization: []string{"bf16"}},
+				Roles:             []kube.Role{{Name: "sglang", PodTemplate: kube.PodTemplate{Mounts: []kube.ModelMount{{At: "/models", Model: "main", ReadOnly: true}}}}},
 			}},
 		{Metadata: kube.ObjectMeta{Name: "metax-custom-medsam"},
 			Spec: kube.RuntimeProfileSpec{
 				Engine:            kube.Engine{Name: "custom", Version: "1.0"},
 				ModelRequirements: kube.ModelRequirements{Architectures: []string{"medsam"}, Quantization: []string{"fp32"}},
+				Roles:             []kube.Role{{Name: "custom", PodTemplate: kube.PodTemplate{Mounts: []kube.ModelMount{{At: "/models", Model: "main", ReadOnly: true}}}}},
 			}},
 	}
 }
@@ -935,8 +938,12 @@ func TestWorkspaceDeployCreatesInferenceService(t *testing.T) {
 		t.Fatalf("cluster calls = %+v", cluster.created)
 	}
 	spec := cluster.specs[0]
-	if spec["modelRef"] != "biomistral-7b-bf16" || spec["profileRef"] != "metax-sglang-biomistral" {
+	if spec["profileRef"] != "metax-sglang-biomistral" {
 		t.Fatalf("spec = %+v", spec)
+	}
+	refs, ok := spec["modelRefs"].(map[string]string)
+	if !ok || len(refs) != 1 || refs["sglang"] != "biomistral-7b-bf16" {
+		t.Fatalf("modelRefs = %#v", spec["modelRefs"])
 	}
 	route := spec["route"].(map[string]any)
 	if route["aigatewayRouter"] != "cubestack-ai-gateway-private" {
@@ -1402,8 +1409,8 @@ func TestWorkspaceDeployChosenVersion(t *testing.T) {
 		t.Fatalf("CreateVersion: %v", apiErr)
 	}
 	spec := cluster.specs[0]
-	if spec["modelRef"] != "biomistral-7b-bf16" {
-		t.Fatalf("modelRef = %v", spec["modelRef"])
+	if refs, _ := spec["modelRefs"].(map[string]string); refs["sglang"] != "biomistral-7b-bf16" {
+		t.Fatalf("modelRefs = %v", spec["modelRefs"])
 	}
 	if overrides, _ := spec["overrides"].(map[string]any); len(overrides) != 0 {
 		t.Fatalf("the base version must not carry a lora override: %+v", overrides)
@@ -1421,8 +1428,8 @@ func TestWorkspaceDeployChosenVersion(t *testing.T) {
 	if _, apiErr := svc2.CreateVersion(context.Background(), 2, FavoriteModel, "biomistral-7b", "", ""); apiErr != nil {
 		t.Fatalf("CreateVersion: %v", apiErr)
 	}
-	if other.specs[0]["modelRef"] != "biomistral-7b-medmcqa-u1-lora" {
-		t.Fatalf("modelRef = %v", other.specs[0]["modelRef"])
+	if refs, _ := other.specs[0]["modelRefs"].(map[string]string); refs["sglang"] != "biomistral-7b-medmcqa-u1-lora" {
+		t.Fatalf("modelRefs = %v", other.specs[0]["modelRefs"])
 	}
 
 	// A version of another model is refused.
