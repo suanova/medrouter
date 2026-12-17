@@ -1477,6 +1477,22 @@
   gap: 5px;
 }
 
+/* In the side card the usage boundary is prose, not a truncated chip:
+   let it wrap onto its own line instead of overflowing over the tags. */
+.ml-side-tags .ml-usage-badge {
+  flex: 1 1 100%;
+  height: auto;
+  min-height: 22px;
+  padding: 3px 8px;
+  white-space: normal;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ml-side-tags .ml-usage-badge::before {
+  flex: none;
+}
+
 .ml-side-card .ml-sub-label {
   margin: 14px 0 7px;
   font-family: var(--ml-mono);
