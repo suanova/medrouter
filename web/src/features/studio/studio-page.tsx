@@ -364,7 +364,9 @@ function FavoriteCard({
   const deploying = inference?.phase === 'creating'
   const running = inference?.phase === 'running'
   const selectedVersion = versions.find((version) => version.ref === versionRef)
-  const runnable = selectedVersion?.runnable ?? false
+  // Only model versions opt in to launch via medrouter.io/runnable; a dataset
+  // card has no versions query, so it is always launchable.
+  const runnable = isModel ? (selectedVersion?.runnable ?? false) : true
   // Fine-tuning is a property of the model, not of the chosen version: one
   // version with a training recipe is enough. The backend already applies the
   // full gate (runnable + LoRA + known task), so no button means no dead end.
