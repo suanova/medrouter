@@ -161,10 +161,11 @@ type Config struct {
 	// so on its own behalf, and the restricted default both fails silently at
 	// the network and misreports the failure as a missing import.
 	StudioNotebookEgress bool
-	// StudioDatasetPVC names one claim that holds every dataset under
-	// <mount>/<dataset>. It is the staged CephFS directory operators copy
-	// datasets into, so a new dataset needs no cluster object. When empty, each
-	// dataset is expected in its own claim named by StudioDatasetPVCPattern.
+	// StudioDatasetPVC names one claim that holds every dataset as a
+	// subdirectory <dataset>. Workspaces mount only their own directory via
+	// subPath, so a new dataset needs a directory copy and no cluster object.
+	// When empty, each dataset is expected in its own claim named by
+	// StudioDatasetPVCPattern.
 	StudioDatasetPVC        string
 	StudioDatasetPVCPattern string
 	StudioMaxWorkspaces     int

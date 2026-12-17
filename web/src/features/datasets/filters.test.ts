@@ -31,6 +31,7 @@ export function dataset(overrides: Partial<DatasetSummary> = {}): DatasetSummary
     latest_version: 'v1.1.0',
     version_count: 2,
     featured: false,
+    studio_ready: true,
     created_at: '2026-09-01T08:00:00Z',
     updated_at: '2026-10-01T08:00:00Z',
     ...overrides,

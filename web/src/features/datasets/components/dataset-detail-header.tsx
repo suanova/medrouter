@@ -61,6 +61,9 @@ export function DatasetDetailHeader({
               <span key={item}>{item}</span>
             ))}
           </div>
+          {detail.studio_ready ? null : (
+            <p className='ds-not-ready-note'>{t('datasets.detail.studioNotReady')}</p>
+          )}
         </div>
 
         <div className='ml-detail-actions'>

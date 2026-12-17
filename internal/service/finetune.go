@@ -75,12 +75,13 @@ var fallbackDatasetTask = map[string]string{
 
 // FineTuneDataset is one dataset that can be used to fine-tune the model.
 type FineTuneDataset struct {
-	Name      string `json:"name"`
-	Format    string `json:"format"`
-	Size      string `json:"size,omitempty"`
-	Records   *int64 `json:"record_count,omitempty"`
-	Task      string `json:"task"`
-	Annotated bool   `json:"annotated"`
+	Name        string `json:"name"`
+	Format      string `json:"format"`
+	Size        string `json:"size,omitempty"`
+	Records     *int64 `json:"record_count,omitempty"`
+	Task        string `json:"task"`
+	Annotated   bool   `json:"annotated"`
+	StudioReady bool   `json:"studio_ready"`
 }
 
 // ExcludedDataset explains why a dataset is not offered. The reason is shown
@@ -175,12 +176,13 @@ func (s *FineTuneService) Targets(ctx context.Context, model string) *FineTuneTa
 			continue
 		}
 		out.Datasets = append(out.Datasets, FineTuneDataset{
-			Name:      name,
-			Format:    dataset.Spec.Format,
-			Size:      dataset.Spec.Size,
-			Records:   dataset.Spec.RecordCount,
-			Task:      task,
-			Annotated: datasetAnnotated,
+			Name:        name,
+			Format:      dataset.Spec.Format,
+			Size:        dataset.Spec.Size,
+			Records:     dataset.Spec.RecordCount,
+			Task:        task,
+			Annotated:   datasetAnnotated,
+			StudioReady: annotationBool(dataset.Metadata.Annotations, annotationRunnable),
 		})
 	}
 

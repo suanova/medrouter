@@ -58,6 +58,11 @@ type WorkspaceCluster interface {
 // catalog is injected as a function so the studio does not depend on it.
 type DatasetSizeFunc func(ctx context.Context, name string) (string, bool)
 
+// DatasetReadyFunc reports whether a dataset has been staged for Studio
+// (Dataset CR annotation medrouter.io/runnable=true). It gates workspace
+// creation so an unstaged dataset never produces a Pending pod.
+type DatasetReadyFunc func(ctx context.Context, name string) bool
+
 // ModelStorageFunc reports where a model's weights live. Fine-tuning can only
 // mount HostPath weights today.
 type ModelStorageFunc func(ctx context.Context, model string) (kube.ModelStorage, bool)
@@ -111,14 +116,15 @@ type WorkspaceDTO struct {
 // WorkspaceService turns a favorite into a running environment. It owns the
 // resource matching: the caller supplies only which favorite to start.
 type WorkspaceService struct {
-	cfg       *config.Config
-	cluster   WorkspaceCluster
-	datasetSz DatasetSizeFunc
-	modelStor ModelStorageFunc
-	finetune  *FineTuneService
-	modelInfo ModelInfoFunc
-	profiles  ProfilesFunc
-	now       func() time.Time
+	cfg          *config.Config
+	cluster      WorkspaceCluster
+	datasetSz    DatasetSizeFunc
+	datasetReady DatasetReadyFunc
+	modelStor    ModelStorageFunc
+	finetune     *FineTuneService
+	modelInfo    ModelInfoFunc
+	profiles     ProfilesFunc
+	now          func() time.Time
 
 	// dshDeployment/Npace identify the runtime MedRouter rolls when the set of
 	// running inference services changes. Empty disables the catalog sync.
@@ -132,6 +138,14 @@ type WorkspaceService struct {
 
 func NewWorkspaceService(cfg *config.Config, cluster WorkspaceCluster, datasetSize DatasetSizeFunc) *WorkspaceService {
 	return &WorkspaceService{cfg: cfg, cluster: cluster, datasetSz: datasetSize, now: time.Now}
+}
+
+// WithDatasetReady wires the dataset staging check used to gate workspace
+// creation. A nil check is treated as "all datasets ready" for older tests and
+// dry-run-only setups.
+func (s *WorkspaceService) WithDatasetReady(ready DatasetReadyFunc) *WorkspaceService {
+	s.datasetReady = ready
+	return s
 }
 
 // WithFineTune wires the parts the fine-tune path needs: model storage lookup
@@ -213,6 +227,9 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 		return s.createFinetune(ctx, ownerID, sourceName, datasetName, isRoot)
 	}
 
+	if s.datasetReady != nil && !s.datasetReady(ctx, sourceName) {
+		return nil, datasetNotReadyError()
+	}
 	if apiErr := s.checkQuota(ownerID, isRoot); apiErr != nil {
 		return nil, apiErr
 	}
@@ -488,25 +505,44 @@ func publicEndpoint(endpoint, base string) string {
 // readable from code but invisible in the UI. Mount datasets below it instead.
 const notebookHome = "/home/jovyan"
 
-// notebookDatasetRoot is where the shared dataset claim is mounted, so the file
-// browser lists every staged dataset under one folder.
+// notebookDatasetRoot is the directory under the jupyter home that datasets are
+// mounted in, one subdirectory per dataset, so the file browser can open the
+// workspace's dataset without leaving the UI.
 const notebookDatasetRoot = notebookHome + "/data"
 
-// finetuneDatasetRoot is where the shared dataset claim is mounted in a training
-// job. The job only reads <root>/<dataset>.
+// finetuneDatasetRoot is where a training job sees the shared dataset claim's
+// dataset directory.
 const finetuneDatasetRoot = "/datasets"
+
+// datasetVolume is one dataset mount planned for a workspace. mountPath is
+// where the dataset directory lands in the container, which is always
+// <root>/<dataset>: a workspace sees its own dataset and nothing else.
+type datasetVolume struct {
+	pvc       string
+	subPath   string
+	mountPath string
+}
 
 // datasetMount resolves where one dataset comes from and where it lands.
 //
 // A shared claim (StudioDatasetPVC) holds every dataset as a subdirectory of one
 // tree staged on the platform's CephFS, so adding a dataset is a copy rather
-// than a new claim. Without it each dataset keeps its own "<dataset>-data"
-// claim, which is what the dataset caching layer used to produce.
-func (s *WorkspaceService) datasetMount(dataset, sharedRoot, legacyRoot string) (pvc, mountPath string) {
+// than a new claim. The workspace mounts only its own <dataset> directory via
+// subPath, keeping the per-dataset layout. Without a shared claim each dataset
+// keeps its own "<dataset>-data" claim, which is what the dataset caching layer
+// used to produce.
+func (s *WorkspaceService) datasetMount(dataset, sharedRoot, legacyRoot string) datasetVolume {
 	if s.cfg.StudioDatasetPVC != "" {
-		return s.cfg.StudioDatasetPVC, sharedRoot
+		return datasetVolume{
+			pvc:       s.cfg.StudioDatasetPVC,
+			subPath:   dataset,
+			mountPath: sharedRoot + "/" + dataset,
+		}
 	}
-	return fmt.Sprintf(s.cfg.StudioDatasetPVCPattern, dataset), legacyRoot + "/" + dataset
+	return datasetVolume{
+		pvc:       fmt.Sprintf(s.cfg.StudioDatasetPVCPattern, dataset),
+		mountPath: legacyRoot + "/" + dataset,
+	}
 }
 
 // notebookPlan is the automatic resource choice: size tiers by dataset size,
@@ -517,15 +553,24 @@ func (s *WorkspaceService) notebookPlan(ctx context.Context, dataset string) (Ma
 		sizeLabel, _ = s.datasetSz(ctx, dataset)
 	}
 	cpu, memory := notebookTier(sizeLabel)
-	volume, mountPath := s.datasetMount(dataset, notebookDatasetRoot, notebookDatasetRoot)
+	volume := s.datasetMount(dataset, notebookDatasetRoot, notebookDatasetRoot)
 
 	matched := MatchedResources{
 		Image:       s.cfg.StudioNotebookImage,
 		CPU:         cpu,
 		Memory:      memory,
-		Volume:      volume,
+		Volume:      volume.pvc,
 		DatasetSize: sizeLabel,
 		IdleTimeout: 7200,
+	}
+	datasetMount := map[string]any{
+		"name":      "dataset",
+		"mountPath": volume.mountPath,
+		"pvcName":   volume.pvc,
+		"readOnly":  true,
+	}
+	if volume.subPath != "" {
+		datasetMount["subPath"] = volume.subPath
 	}
 	spec := map[string]any{
 		"type":    "jupyter",
@@ -537,14 +582,7 @@ func (s *WorkspaceService) notebookPlan(ctx context.Context, dataset string) (Ma
 		},
 		"lifecycle": map[string]any{"idleTimeout": matched.IdleTimeout},
 		"network":   map[string]any{"egress": map[string]any{"unrestricted": s.cfg.StudioNotebookEgress}},
-		"volumes": []any{
-			map[string]any{
-				"name":      "dataset",
-				"mountPath": mountPath,
-				"pvcName":   volume,
-				"readOnly":  true,
-			},
-		},
+		"volumes":   []any{datasetMount},
 	}
 	return matched, spec
 }
@@ -631,6 +669,11 @@ func derivePhase(state kube.NotebookState) (phase, reason string) {
 	}
 }
 
+func datasetNotReadyError() *common.APIError {
+	return common.NewAPIErrorStatus(http.StatusConflict, "DATASET_NOT_READY",
+		"This dataset has not been staged for Studio yet")
+}
+
 func workspaceAPIError(err error) *common.APIError {
 	var status *kube.StatusError
 	if errors.As(err, &status) {
@@ -708,6 +751,9 @@ func (s *WorkspaceService) createFinetune(ctx context.Context, ownerID int64, mo
 	if !found {
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "DATASET_NOT_COMPATIBLE",
 			"This dataset does not match the model's fine-tuning tasks")
+	}
+	if s.datasetReady != nil && !s.datasetReady(ctx, datasetName) {
+		return nil, datasetNotReadyError()
 	}
 
 	storage, ok := s.modelStor(ctx, modelName)
@@ -852,8 +898,8 @@ func (s *WorkspaceService) checkQuota(ownerID int64, isRoot bool) *common.APIErr
 // finetunePlan is the fixed recipe: one accelerator, the dataset PVC read-only,
 // the base weights read-only, and the adapter under the output path.
 func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (MatchedResources, map[string]any) {
-	datasetPVC, datasetRoot := s.datasetMount(dataset, finetuneDatasetRoot, "/data")
-	datasetDir := datasetRoot + "/" + dataset
+	volume := s.datasetMount(dataset, finetuneDatasetRoot, "/data")
+	datasetDir := volume.mountPath
 	// The adapter must live inside the base model's mounted tree: a serving
 	// pod only ever mounts the ModelVersion storage, so anything outside it is
 	// unreachable when the adapter is loaded.
@@ -871,7 +917,7 @@ func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (
 		GPU:        1,
 		BaseModel:  basePath,
 		Dataset:    dataset,
-		Volume:     datasetPVC,
+		Volume:     volume.pvc,
 		Output:     output,
 		Deadline:   deadline,
 		MaxSamples: s.cfg.StudioFinetuneMaxSamples,
@@ -904,7 +950,7 @@ func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (
 		"volumeMounts": []any{
 			// Writable: the adapter is written under <base>/.adapters/<name>.
 			map[string]any{"name": "base", "mountPath": "/models/base"},
-			map[string]any{"name": "dataset", "mountPath": datasetRoot, "readOnly": true},
+			datasetContainerMount(volume),
 		},
 	}
 	spec := map[string]any{
@@ -918,12 +964,23 @@ func (s *WorkspaceService) finetunePlan(name, model, dataset, basePath string) (
 				"containers":    []any{container},
 				"volumes": []any{
 					map[string]any{"name": "base", "hostPath": map[string]any{"path": basePath, "type": "Directory"}},
-					map[string]any{"name": "dataset", "persistentVolumeClaim": map[string]any{"claimName": datasetPVC}},
+					map[string]any{"name": "dataset", "persistentVolumeClaim": map[string]any{"claimName": volume.pvc}},
 				},
 			},
 		},
 	}
 	return matched, spec
+}
+
+// datasetContainerMount builds the training job's dataset volumeMount. A
+// shared claim mounts only the workspace's dataset directory via subPath; a
+// per-dataset claim is already the dataset root.
+func datasetContainerMount(v datasetVolume) map[string]any {
+	mount := map[string]any{"name": "dataset", "mountPath": v.mountPath, "readOnly": true}
+	if v.subPath != "" {
+		mount["subPath"] = v.subPath
+	}
+	return mount
 }
 
 // finetuneArgs builds the training command. The row cap is passed explicitly so

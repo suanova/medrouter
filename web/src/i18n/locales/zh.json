@@ -263,6 +263,7 @@
         "license": "许可证 · {{license}}",
         "versions": "{{count}} 个版本"
       },
+      "studioNotReady": "该数据集尚未在共享存储中准备完成，暂不能启动 Studio 开发环境。",
       "tabs": {
         "aria": "模型详情",
         "overview": "概览",
@@ -465,6 +466,7 @@
     "rows": {
       "records": "{{rows}} 条记录",
       "versions": "{{count}} 个版本",
+      "notReady": "暂不可启动开发环境",
       "open": "预览"
     },
     "cards": {
@@ -673,7 +675,8 @@
       "deploying": "部署中…",
       "version": "版本",
       "latest": "最新",
-      "notRunnable": "该模型未标记为可运行。"
+      "notRunnable": "该模型未标记为可运行。",
+      "datasetNotReady": "该数据集尚未就绪，暂不能启动开发环境。"
     },
     "workspace": {
       "title": "工作台",
@@ -781,6 +784,7 @@
       "subtitle": "为 {{model}} 选择训练数据。",
       "dataset": "训练数据",
       "inferred": "按格式推断",
+      "datasetNotReady": "暂未就绪",
       "method": "训练方式",
       "methodValue": "LoRA",
       "hardware": "算力",

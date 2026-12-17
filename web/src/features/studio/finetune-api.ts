@@ -9,6 +9,7 @@ export interface FineTuneDataset {
   record_count?: number
   task: string
   annotated: boolean
+  studio_ready: boolean
 }
 
 export interface ExcludedDataset {

@@ -59,6 +59,9 @@ func TestFineTuneTargetsUsesAnnotations(t *testing.T) {
 	if !targets.Datasets[0].Annotated {
 		t.Fatal("medmcqa should be reported as annotated")
 	}
+	if targets.Datasets[0].StudioReady {
+		t.Fatal("medmcqa without medrouter.io/runnable must not be studio ready")
+	}
 	if len(targets.Excluded) != 2 {
 		t.Fatalf("excluded = %+v", targets.Excluded)
 	}

@@ -96,6 +96,9 @@ func TestBuildDatasetListGroupsAndProjects(t *testing.T) {
 	if !ds.Featured || ds.StorageStrategy != "S3" {
 		t.Fatalf("storage/featured = %#v", ds)
 	}
+	if ds.StudioReady {
+		t.Fatal("a dataset without medrouter.io/runnable must not be studio ready")
+	}
 	if !ds.CreatedAt.Equal(baseTime()) || !ds.UpdatedAt.Equal(baseTime().Add(48*time.Hour)) {
 		t.Fatalf("times = %s / %s", ds.CreatedAt, ds.UpdatedAt)
 	}
@@ -146,6 +149,16 @@ func TestDatasetSummaryOmitsSecrets(t *testing.T) {
 		if strings.Contains(out, secret) {
 			t.Fatalf("response leaked %q: %s", secret, out)
 		}
+	}
+}
+
+func TestDatasetStudioReadyFromAnyVersion(t *testing.T) {
+	base := time.Date(2026, 9, 1, 8, 0, 0, 0, time.UTC)
+	older := testDataset("demo-v1", "demo", "v1", "Parquet", base, map[string]string{annotationRunnable: "true"})
+	newer := testDataset("demo-v2", "demo", "v2", "Parquet", base.Add(time.Hour), nil)
+	list := BuildDatasetList([]kube.Dataset{older, newer}, base.Add(2*time.Hour))
+	if len(list.Datasets) != 1 || !list.Datasets[0].StudioReady {
+		t.Fatalf("studio_ready = %#v", list.Datasets)
 	}
 }
 

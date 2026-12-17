@@ -263,6 +263,7 @@
         "license": "License · {{license}}",
         "versions": "{{count}} versions"
       },
+      "studioNotReady": "This dataset has not been staged on the shared volume, so a Studio environment cannot be started yet.",
       "tabs": {
         "aria": "Model details",
         "overview": "Overview",
@@ -470,6 +471,7 @@
       "records": "{{rows}} rows",
       "versions_one": "{{count}} version",
       "versions_other": "{{count}} versions",
+      "notReady": "Studio unavailable",
       "open": "Preview"
     },
     "cards": {
@@ -679,7 +681,8 @@
       "deploying": "Deploying…",
       "version": "Version",
       "latest": "latest",
-      "notRunnable": "This model is not marked runnable."
+      "notRunnable": "This model is not marked runnable.",
+      "datasetNotReady": "This dataset is not staged for Studio yet."
     },
     "workspace": {
       "title": "Workbenches",
@@ -787,6 +790,7 @@
       "subtitle": "Choose the training data for {{model}}.",
       "dataset": "Training data",
       "inferred": "inferred",
+      "datasetNotReady": "Not ready",
       "method": "Method",
       "methodValue": "LoRA",
       "hardware": "Hardware",

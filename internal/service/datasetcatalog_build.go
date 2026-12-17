@@ -100,6 +100,7 @@ func summarizeDatasetGroup(group datasetGroup) DatasetSummary {
 		LatestVersion:    latest.Spec.Version,
 		VersionCount:     len(group.versions),
 		Featured:         strings.EqualFold(strings.TrimSpace(annotations[annotationFeatured]), "true"),
+		StudioReady:      datasetVersionsRunnable(group),
 		Tags:             datasetTags(annotations, latest),
 	}
 	if summary.Publisher == "" {
@@ -117,6 +118,19 @@ func summarizeDatasetGroup(group datasetGroup) DatasetSummary {
 	summary.PublisherInitials = initials(summary.Publisher, summary.DisplayName)
 	summary.CreatedAt, summary.UpdatedAt = datasetGroupTimes(group)
 	return summary
+}
+
+// datasetVersionsRunnable reports whether at least one version is explicitly
+// marked medrouter.io/runnable=true. Operators set it once the dataset
+// directory has been staged on the shared dataset volume; without it the UI
+// keeps the workspace launch disabled.
+func datasetVersionsRunnable(group datasetGroup) bool {
+	for _, version := range group.versions {
+		if annotationBool(version.Metadata.Annotations, annotationRunnable) {
+			return true
+		}
+	}
+	return false
 }
 
 type datasetGroup struct {
