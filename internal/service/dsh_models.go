@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"sort"
 	"strings"
 
 	"gorm.io/gorm"
@@ -138,16 +139,38 @@ func RunningAgentModelChatCapable(ownerID int64, name string) (found, capable bo
 func agentModelDisplay(row model.Workspace) string {
 	if row.Spec != "" {
 		var spec struct {
-			ModelRef string `json:"modelRef"`
+			ModelRef  string            `json:"modelRef"`
+			ModelRefs map[string]string `json:"modelRefs"`
 		}
-		if err := json.Unmarshal([]byte(row.Spec), &spec); err == nil && spec.ModelRef != "" {
-			return spec.ModelRef
+		if err := json.Unmarshal([]byte(row.Spec), &spec); err == nil {
+			if ref := modelRefFromSpec(spec.ModelRefs, spec.ModelRef); ref != "" {
+				return ref
+			}
 		}
 	}
 	if row.SourceName != "" {
 		return row.SourceName
 	}
 	return row.Name
+}
+
+// modelRefFromSpec resolves the displayed model version from a stored
+// workspace spec. New rows carry spec.modelRefs (role -> ModelVersion);
+// older rows carry the single spec.modelRef string.
+func modelRefFromSpec(refs map[string]string, legacy string) string {
+	if len(refs) > 0 {
+		roles := make([]string, 0, len(refs))
+		for role := range refs {
+			roles = append(roles, role)
+		}
+		sort.Strings(roles)
+		for _, role := range roles {
+			if ref := refs[role]; ref != "" {
+				return ref
+			}
+		}
+	}
+	return legacy
 }
 
 // AgentModelCatalogHash identifies one set of model routes. The dsh Deployment
