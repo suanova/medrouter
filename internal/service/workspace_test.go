@@ -1295,10 +1295,11 @@ func TestNotebookSessionUsesPublicEndpoint(t *testing.T) {
 	if session.URL != wantPublic {
 		t.Fatalf("url = %q, want %q", session.URL, wantPublic)
 	}
-	// The login must address the same host as the browser, because Jupyter
-	// names its identity cookie after the Host it was asked with.
-	if session.Upstream != wantPublic {
-		t.Fatalf("upstream = %q, want %q", session.Upstream, wantPublic)
+	// The login reaches the cluster Service directly; loginJupyter sets the
+	// Host header to the public host so the cookie matches the browser's.
+	wantUpstream := "http://" + workspace.Name + ".medrouter-workspace.svc.cluster.local:8888/dev/medrouter-workspace/" + workspace.Name + "/lab"
+	if session.Upstream != wantUpstream {
+		t.Fatalf("upstream = %q, want %q", session.Upstream, wantUpstream)
 	}
 	if session.Token != "server-token" {
 		t.Fatalf("token = %q", session.Token)

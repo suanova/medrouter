@@ -105,7 +105,8 @@ func main() {
 		workspaceService.WithDshCatalog(cfg.DshDeploymentName, cfg.DshDeploymentNamespace)
 	}
 	studioController := controller.NewStudioController(service.NewFavoriteService(), workspaceService, finetuneService,
-		service.NewModelInvoker(cfg, workspaceService))
+		service.NewModelInvoker(cfg, workspaceService)).
+		WithNotebookNamespace(cfg.StudioNamespace)
 
 	// The chat controller talks to the in-cluster dsh runtime. A disabled or
 	// unreachable runtime is reported by /api/chat/status and never prevents

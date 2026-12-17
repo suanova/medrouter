@@ -31,9 +31,10 @@ func TestRelayJupyterCookiesWithoutSecure(t *testing.T) {
 }
 
 func TestLoginJupyterMintsSessionCookie(t *testing.T) {
-	var auth string
+	var auth, host string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
+		host = r.Host
 		http.SetCookie(w, &http.Cookie{Name: "username-lab", Value: "session-value", Path: "/"})
 		http.SetCookie(w, &http.Cookie{Name: "_xsrf", Value: "should-not-relay", Path: "/"})
 		w.WriteHeader(http.StatusOK)
@@ -50,6 +51,11 @@ func TestLoginJupyterMintsSessionCookie(t *testing.T) {
 	}
 	if auth != "token secret" {
 		t.Fatalf("authorization = %q", auth)
+	}
+	// Jupyter names the identity cookie after the Host header, so the login
+	// must present the browser's host even though it calls the Service.
+	if host != "www.medrouter.com:8443" {
+		t.Fatalf("host = %q, want public host", host)
 	}
 	want := "username-lab=session-value; Path=/dev/medrouter-workspace/lab/; HttpOnly; SameSite=Lax; Secure"
 	if len(cookies) != 1 || cookies[0] != want {
