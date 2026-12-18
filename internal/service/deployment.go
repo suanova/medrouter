@@ -198,6 +198,12 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "VERSION_MISMATCH",
 			"That version belongs to a different model")
 	}
+	// Deployments are per model version: re-launching the same version returns
+	// the existing deployment, while another version gets its own workspace.
+	if existing, ok := s.inferenceForVersion(ownerID, artifact.Model, artifact.Name); ok {
+		dto := toWorkspaceDTO(existing)
+		return &dto, nil
+	}
 	if !artifact.Runnable {
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "MODEL_NOT_RUNNABLE",
 			"This model version is not marked runnable")
@@ -220,7 +226,9 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 		return nil, apiErr
 	}
 
-	name := inferenceName(artifact.Model, ownerID)
+	// Each version gets its own InferenceService so several versions of one
+	// model can run side by side and appear as separate chat models.
+	name := inferenceName(artifact.Name, ownerID)
 	engine := profile.Spec.Engine.Name
 	// Only chat-capable engines are published to the AI gateway. Its catalog is
 	// shared and bounded, and a non-chat service (NER, CLIP, segmentation) has
@@ -317,6 +325,27 @@ func (s *WorkspaceService) createInference(ctx context.Context, ownerID int64, m
 	}
 	dto := toWorkspaceDTO(row)
 	return &dto, nil
+}
+
+// inferenceForVersion returns the caller's deployment for one model version,
+// if it already exists. Matching is by source model plus the resolved
+// ModelVersion name, so different versions are independent deployments.
+func (s *WorkspaceService) inferenceForVersion(ownerID int64, modelName, versionName string) (model.Workspace, bool) {
+	var rows []model.Workspace
+	if err := model.DB.Where("owner_id = ? AND kind = ? AND source_kind = ? AND source_name = ?",
+		ownerID, WorkspaceInference, FavoriteModel, modelName).Find(&rows).Error; err != nil {
+		return model.Workspace{}, false
+	}
+	for _, row := range rows {
+		var matched MatchedResources
+		if err := json.Unmarshal([]byte(row.Matched), &matched); err != nil {
+			continue
+		}
+		if matched.ModelVersion == versionName {
+			return row, true
+		}
+	}
+	return model.Workspace{}, false
 }
 
 // projectInferenceState maps an InferenceService onto the studio phases.

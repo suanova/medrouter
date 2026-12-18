@@ -97,13 +97,14 @@ func InitDB(cfg *config.Config) error {
 		Update("channel", ChannelEmail).Error; err != nil {
 		log.Printf("WARN verification codes: channel backfill failed: %v", err)
 	}
-	// One workspace per (owner, kind) for regular users. Administrator rows
-	// carry admin_exempt=true, so a partial index lets them hold several
-	// workspaces of one kind. Created outside AutoMigrate so an older database
-	// that still contains duplicates can start: the index is skipped with a
-	// warning, and the service layer still enforces the rule.
+	// One workspace per (owner, kind) for regular users, except deployments:
+	// an inference workspace is per model version, so a user may hold several.
+	// Administrator rows carry admin_exempt=true, so a partial index lets them
+	// hold several workspaces of one kind. Created outside AutoMigrate so an
+	// older database that still contains duplicates can start: the index is
+	// skipped with a warning, and the service layer still enforces the rule.
 	_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_kind").Error
-	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_workspaces_owner_kind ON workspaces (owner_id, kind) WHERE admin_exempt = false").Error; err != nil {
+	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_workspaces_owner_kind ON workspaces (owner_id, kind) WHERE admin_exempt = false AND kind <> 'inference'").Error; err != nil {
 		log.Printf("WARN workspaces: the one-per-kind index was not created; remove duplicate rows and restart: %v", err)
 	} else {
 		// The per-favorite index it replaced is no longer the rule.

@@ -195,6 +195,10 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 	// and fine-tuning it are two workspaces. Regular users hold a single
 	// workspace per kind, so a second favorite of the same kind is refused
 	// until the existing one is deleted; administrators are exempt.
+	// Deployments are the exception: one is created per model version, so a
+	// model with several versions (for example a base and a fine-tuned one)
+	// can be deployed more than once. Version-level idempotency is resolved
+	// in createInference, after the requested version has been looked up.
 	kind := WorkspaceNotebook
 	if sourceKind == FavoriteModel {
 		if strings.TrimSpace(datasetName) == "" {
@@ -204,6 +208,11 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 		}
 	}
 	isRoot := ownerIsRoot(ownerID)
+	if kind == WorkspaceInference {
+		if sourceKind == FavoriteModel {
+			return s.createInference(ctx, ownerID, sourceName, versionRef, isRoot)
+		}
+	}
 	var existing []model.Workspace
 	if err := model.DB.Where("owner_id = ? AND kind = ?", ownerID, kind).Find(&existing).Error; err != nil {
 		return nil, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to read workspaces")
@@ -221,9 +230,6 @@ func (s *WorkspaceService) CreateVersion(ctx context.Context, ownerID int64, sou
 	}
 
 	if sourceKind == FavoriteModel {
-		if strings.TrimSpace(datasetName) == "" {
-			return s.createInference(ctx, ownerID, sourceName, versionRef, isRoot)
-		}
 		return s.createFinetune(ctx, ownerID, sourceName, datasetName, isRoot)
 	}
 

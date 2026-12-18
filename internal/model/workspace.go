@@ -18,9 +18,10 @@ const (
 )
 
 // Workspace is one launched environment derived from a favorite. Regular users
-// may hold at most one workspace per kind (notebook, inference, finetune);
-// workspaces started by administrators set AdminExempt=true so the partial
-// unique index on (owner_id, kind) does not apply to them.
+// may hold at most one workspace per kind (notebook, finetune); deployments
+// are the exception and are tracked per model version. Workspaces started by
+// administrators set AdminExempt=true so the partial unique index on
+// (owner_id, kind) does not apply to them.
 type Workspace struct {
 	ID           int64  `gorm:"primaryKey" json:"id"`
 	OwnerID      int64  `gorm:"not null" json:"-"`

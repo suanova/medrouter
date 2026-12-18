@@ -1498,6 +1498,58 @@ func TestWorkspaceDeployChosenVersion(t *testing.T) {
 	}
 }
 
+func TestWorkspaceDeployMultipleVersions(t *testing.T) {
+	favoriteTestDB(t)
+	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {
+		t.Fatalf("star: %v", apiErr)
+	}
+	versions := func(_ context.Context, ref string) (ModelArtifact, bool) {
+		switch ref {
+		case "biomistral-7b", "biomistral-7b-medmcqa-u1-lora":
+			return ModelArtifact{
+				Name: "biomistral-7b-medmcqa-u1-lora", Model: "biomistral-7b",
+				Architecture: "mistral", Quantization: "bf16", Storage: hostPathStorage(), Runnable: true,
+				Adapter: ".adapters/biomistral-7b-medmcqa-u1-lora",
+			}, true
+		case "biomistral-7b-bf16":
+			return ModelArtifact{
+				Name: "biomistral-7b-bf16", Model: "biomistral-7b",
+				Architecture: "mistral", Quantization: "bf16", Storage: hostPathStorage(), Runnable: true,
+			}, true
+		}
+		return ModelArtifact{}, false
+	}
+	cluster := &fakeNotebooks{}
+	svc := NewWorkspaceService(studioConfig(false), cluster, nil).WithDeployment(versions, runtimeProfiles)
+
+	base, apiErr := svc.CreateVersion(context.Background(), 1, FavoriteModel, "biomistral-7b", "", "biomistral-7b-bf16")
+	if apiErr != nil {
+		t.Fatalf("deploy base: %v", apiErr)
+	}
+	adapter, apiErr := svc.CreateVersion(context.Background(), 1, FavoriteModel, "biomistral-7b", "", "biomistral-7b-medmcqa-u1-lora")
+	if apiErr != nil {
+		t.Fatalf("deploy adapter: %v", apiErr)
+	}
+	if base.ID == adapter.ID || base.Name == adapter.Name {
+		t.Fatalf("versions share a deployment: base=%+v adapter=%+v", base, adapter)
+	}
+	if len(cluster.created) != 2 {
+		t.Fatalf("cluster calls = %+v", cluster.created)
+	}
+	// Re-launching a deployed version stays idempotent.
+	again, apiErr := svc.CreateVersion(context.Background(), 1, FavoriteModel, "biomistral-7b", "", "biomistral-7b-bf16")
+	if apiErr != nil || again.ID != base.ID {
+		t.Fatalf("idempotent base deploy = %+v / %v", again, apiErr)
+	}
+	var rows []model.Workspace
+	if err := model.DB.Where("owner_id = ? AND kind = ?", 1, WorkspaceInference).Find(&rows).Error; err != nil {
+		t.Fatalf("read rows: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("inference rows = %d, want 2", len(rows))
+	}
+}
+
 func TestWorkspaceInferenceUsesOperatorPhase(t *testing.T) {
 	favoriteTestDB(t)
 	if _, apiErr := NewFavoriteService().Add(1, FavoriteModel, "biomistral-7b"); apiErr != nil {
