@@ -803,14 +803,6 @@
       "unavailableTitle": "该模型暂不支持微调",
       "noDatasetTitle": "没有可用的数据集",
       "noDatasetText": "目录里没有与该模型任务匹配的数据集。",
-      "excludedTitle": "不兼容的数据集（{{count}}）",
-      "excludedHint": "以下数据集未通过兼容性检查，不会出现在可选列表里。",
-      "excludedReasons": {
-        "TASK_UNKNOWN": "数据集未声明任务类型",
-        "TASK_MISMATCH": "任务类型不匹配",
-        "DATASET_NOT_LISTED": "不在该模型允许的数据集列表中",
-        "MODEL_MISMATCH": "数据集未声明支持该模型或架构"
-      },
       "reasons": {
         "NO_RECIPE": "这个模型还没有训练配方。",
         "MODEL_NOT_FOUND": "目录里没有这个模型。",
