@@ -113,6 +113,15 @@ export function StudioPage() {
         workspace.source_name === favorite.name
     )
 
+  // Deployments are per model version, so one favorite may have several.
+  const inferencesFor = (favorite: Favorite) =>
+    workspaces.filter(
+      (workspace) =>
+        workspace.kind === 'inference' &&
+        workspace.source_kind === favorite.kind &&
+        workspace.source_name === favorite.name
+    )
+
   // Custom models expose a native task (NER, retrieval, segmentation) instead
   // of a chat API; they run from the Chat page's 模型运行 tab.
   const openRun = (workspace: Workspace) => {
@@ -302,7 +311,7 @@ export function StudioPage() {
                       <FavoriteCard
                         key={`${favorite.kind}:${favorite.name}`}
                         favorite={favorite}
-                        inference={workspaceFor(favorite, 'inference')}
+                        inferences={inferencesFor(favorite)}
                         finetune={workspaceFor(favorite, 'finetune')}
                         notebook={workspaceFor(favorite, 'notebook')}
                         pending={launchMutation.isPending}
@@ -397,7 +406,7 @@ export function StudioPage() {
  */
 function FavoriteCard({
   favorite,
-  inference,
+  inferences,
   finetune,
   notebook,
   pending,
@@ -408,7 +417,7 @@ function FavoriteCard({
   onUnfavorite,
 }: {
   favorite: Favorite
-  inference?: Workspace
+  inferences: Workspace[]
   finetune?: Workspace
   notebook?: Workspace
   pending: boolean
@@ -421,7 +430,6 @@ function FavoriteCard({
   const { t } = useTranslation()
   const isModel = favorite.kind === 'model'
   const Icon = isModel ? Server : BookOpen
-  const workspace = inference ?? finetune ?? notebook
 
   // One model can have several versions; the fine-tuned one is usually the
   // newest, and that is what deploying without a choice means. The selector
@@ -429,10 +437,11 @@ function FavoriteCard({
   const detail = useQuery({ ...modelDetailQueryOptions(favorite.name), enabled: isModel })
   const versions = detail.data?.versions ?? []
   const [chosen, setChosen] = useState<string | undefined>(undefined)
-  // A deployment pins the version it was created with; the selector shows that
-  // instead of pretending another version could be chosen from the same card.
-  const deployed = inference?.matched.model_version
-  const versionRef = deployed || chosen || detail.data?.latest_ref || ''
+  const versionRef = chosen || detail.data?.latest_ref || ''
+  // Deployments are tracked per version: each version has its own deploy →
+  // chat state, so several versions can be deployed side by side.
+  const inference = inferences.find((row) => row.matched.model_version === versionRef)
+  const workspace = inference ?? finetune ?? notebook
   // The deploy button follows the deployment only; a running fine-tune must not
   // disable it.
   const deploying = inference?.phase === 'creating'
@@ -483,7 +492,7 @@ function FavoriteCard({
           <span>{t('studio.favorites.version')}</span>
           <select
             value={versionRef}
-            disabled={Boolean(inference) || pending}
+            disabled={pending}
             onChange={(event) => setChosen(event.target.value)}
           >
             {versions.map((version) => (
