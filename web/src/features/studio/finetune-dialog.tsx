@@ -17,8 +17,7 @@ interface FineTuneDialogProps {
 /**
  * The only place in the studio where the user picks something, because a
  * fine-tune is inherently a model × dataset pair. The dataset list is filtered
- * by the backend's compatibility rules; incompatible entries stay visible
- * behind a toggle so a missing dataset never looks like a bug.
+ * by the backend's compatibility rules.
  */
 export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
   const { t } = useTranslation()
@@ -195,26 +194,6 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
             )}
           </>
         )}
-
-        {targets.data?.available && targets.data.excluded.length > 0 ? (
-          <details className='st-finetune-excluded'>
-            <summary>{t('studio.finetune.excludedTitle', { count: targets.data.excluded.length })}</summary>
-            <p className='st-plan-note'>{t('studio.finetune.excludedHint')}</p>
-            <ul className='st-excluded-list'>
-              {targets.data.excluded.map((dataset) => (
-                <li key={dataset.name}>
-                  <strong>{dataset.name}</strong>
-                  {dataset.task ? (
-                    <em>{t(`studio.finetune.tasks.${dataset.task}`, { defaultValue: dataset.task })}</em>
-                  ) : null}
-                  <span>
-                    {t(`studio.finetune.excludedReasons.${dataset.reason}`, { defaultValue: dataset.reason })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
 
         <footer className='st-dialog-foot'>
           <button type='button' className='ml-btn ml-btn-secondary' onClick={onClose}>

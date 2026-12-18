@@ -809,14 +809,6 @@
       "unavailableTitle": "Fine-tuning is not available",
       "noDatasetTitle": "No compatible dataset",
       "noDatasetText": "No dataset in the catalog matches this model's tasks.",
-      "excludedTitle": "Incompatible datasets ({{count}})",
-      "excludedHint": "These datasets did not pass the compatibility checks and are not selectable.",
-      "excludedReasons": {
-        "TASK_UNKNOWN": "The dataset does not declare a task",
-        "TASK_MISMATCH": "Task does not match",
-        "DATASET_NOT_LISTED": "Not in this model's allowed dataset list",
-        "MODEL_MISMATCH": "The dataset does not declare support for this model or architecture"
-      },
       "reasons": {
         "NO_RECIPE": "This model has no training recipe yet.",
         "MODEL_NOT_FOUND": "This model is not in the catalog.",
