@@ -337,3 +337,26 @@ func TestBuildDatasetOverviewsMatchesBySpecDataset(t *testing.T) {
 		t.Fatalf("expected overview for d1, got %v", m)
 	}
 }
+
+func TestDatasetSummaryTaskPrefersSpecMeta(t *testing.T) {
+	base := time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC)
+	withMeta := testDataset("demo-v2", "demo", "v2.0", "Parquet", base, map[string]string{
+		annotationTask: "instruction-tuning",
+	})
+	withMeta.Spec.Meta = map[string]string{metaTask: TaskTextQA}
+	legacy := testDataset("legacy-v1", "legacy", "v1.0", "Parquet", base, map[string]string{
+		annotationTask: "instruction-tuning",
+	})
+
+	list := BuildDatasetList([]kube.Dataset{withMeta, legacy}, base)
+	tasks := map[string]string{}
+	for _, ds := range list.Datasets {
+		tasks[ds.Dataset] = ds.Task
+	}
+	if tasks["demo"] != TaskTextQA {
+		t.Fatalf("demo task = %q, want %q", tasks["demo"], TaskTextQA)
+	}
+	if tasks["legacy"] != "instruction-tuning" {
+		t.Fatalf("legacy task = %q, want annotation fallback", tasks["legacy"])
+	}
+}

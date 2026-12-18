@@ -133,9 +133,13 @@ type ModelVersionDetail struct {
 	Runnable           bool           `json:"runnable"`
 	// FineTunable is true only when this version is runnable and carries a LoRA
 	// recipe for at least one known task; the studio hides 微调 otherwise.
-	FineTunable bool      `json:"fine_tunable"`
-	Accelerator string    `json:"accelerator,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	FineTunable bool `json:"fine_tunable"`
+	// FineTuneTasks and FineTuneDatasets expose the LoRA recipe so the model
+	// page can explain what this version accepts and which datasets it names.
+	FineTuneTasks    []string  `json:"finetune_tasks,omitempty"`
+	FineTuneDatasets []string  `json:"finetune_datasets,omitempty"`
+	Accelerator      string    `json:"accelerator,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 // ModelDetail is the payload of GET /api/models/:name.

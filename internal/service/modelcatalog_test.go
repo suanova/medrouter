@@ -421,7 +421,7 @@ func TestVersionDetailExposesFineTunable(t *testing.T) {
 			ann: map[string]string{
 				annotationRunnable:      "true",
 				annotationFineTune:      "lora",
-				annotationFineTuneTasks: "token-classification",
+				annotationFineTuneTasks: "bogus-task",
 			},
 			want: false,
 		},
@@ -434,5 +434,31 @@ func TestVersionDetailExposesFineTunable(t *testing.T) {
 		if got := versionDetail(mv, true, nil).FineTunable; got != tc.want {
 			t.Fatalf("%s: detail fine_tunable = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestVersionDetailExposesFineTuneRecipe(t *testing.T) {
+	base := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	mv := testModelVersion("ft-recipe", "ft-model", "v1", "mistral", "bf16", base, map[string]string{
+		annotationRunnable:         "true",
+		annotationFineTune:         "lora",
+		annotationFineTuneTasks:    "text-qa, text-classification",
+		annotationFineTuneDatasets: "medmcqa, pubmedqa",
+	})
+	detail := versionDetail(mv, true, nil)
+	if len(detail.FineTuneTasks) != 2 || detail.FineTuneTasks[0] != TaskTextQA || detail.FineTuneTasks[1] != TaskTextClassification {
+		t.Fatalf("fine_tune_tasks = %+v", detail.FineTuneTasks)
+	}
+	if len(detail.FineTuneDatasets) != 2 || detail.FineTuneDatasets[0] != "medmcqa" || detail.FineTuneDatasets[1] != "pubmedqa" {
+		t.Fatalf("fine_tune_datasets = %+v", detail.FineTuneDatasets)
+	}
+
+	// Without a LoRA recipe the capability fields stay empty.
+	plain := testModelVersion("ft-plain", "ft-model", "v1", "mistral", "bf16", base, map[string]string{
+		annotationRunnable: "true",
+		annotationFineTune: "none",
+	})
+	if got := versionDetail(plain, true, nil); len(got.FineTuneTasks) != 0 || len(got.FineTuneDatasets) != 0 {
+		t.Fatalf("plain recipe = %+v", got)
 	}
 }

@@ -84,6 +84,18 @@ export function VersionList({ versions, profilesAvailable }: VersionListProps) {
                 .join(' · ')}
             </p>
           ) : null}
+
+          {version.finetune_tasks?.length ? (
+            <p className='ml-version-usedby'>
+              {t('models.fields.fineTune')}:{' '}
+              {version.finetune_tasks
+                .map((task) => t(`studio.finetune.tasks.${task}`, { defaultValue: task }))
+                .join(' / ')}
+              {version.finetune_datasets?.length
+                ? ` · ${t('models.fields.fineTuneDatasets')}: ${version.finetune_datasets.join(' · ')}`
+                : ''}
+            </p>
+          ) : null}
         </article>
       ))}
     </div>

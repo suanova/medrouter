@@ -10,25 +10,52 @@ import (
 
 // Fine-tuning task vocabulary. Both Dataset.spec.meta.task and
 // ModelVersion.spec.meta.tasks use these exact values; anything else is
-// ignored rather than guessed.
+// ignored rather than guessed. The set mirrors the task values declared in
+// dataset-collection and model-collection so valid records are not dropped.
 const (
-	TaskTextQA             = "text-qa"
-	TaskTextClassification = "text-classification"
-	TaskSequence           = "sequence"
-	TaskStructure          = "structure"
-	TaskMolecule           = "molecule"
-	TaskScRNA              = "scrna"
-	TaskVQA                = "vqa"
+	TaskTextQA                 = "text-qa"
+	TaskTextClassification     = "text-classification"
+	TaskTextGeneration         = "text-generation"
+	TaskTokenClassification    = "token-classification"
+	TaskSummarization          = "summarization"
+	TaskSentenceSimilarity     = "sentence-similarity"
+	TaskImageClassification    = "image-classification"
+	TaskZeroShotClassification = "zero-shot-classification"
+	TaskSegmentation           = "segmentation"
+	TaskSequence               = "sequence"
+	TaskStructure              = "structure"
+	TaskMolecule               = "molecule"
+	TaskScRNA                  = "scrna"
+	TaskVQA                    = "vqa"
+	TaskTabular                = "tabular"
+	TaskEvaluation             = "evaluation"
+	TaskImaging                = "imaging"
+	TaskMapping                = "mapping"
+	TaskASR                    = "asr"
+	TaskClinicalCalculation    = "clinical-calculation"
 )
 
 var knownTasks = map[string]struct{}{
-	TaskTextQA:             {},
-	TaskTextClassification: {},
-	TaskSequence:           {},
-	TaskStructure:          {},
-	TaskMolecule:           {},
-	TaskScRNA:              {},
-	TaskVQA:                {},
+	TaskTextQA:                 {},
+	TaskTextClassification:     {},
+	TaskTextGeneration:         {},
+	TaskTokenClassification:    {},
+	TaskSummarization:          {},
+	TaskSentenceSimilarity:     {},
+	TaskImageClassification:    {},
+	TaskZeroShotClassification: {},
+	TaskSegmentation:           {},
+	TaskSequence:               {},
+	TaskStructure:              {},
+	TaskMolecule:               {},
+	TaskScRNA:                  {},
+	TaskVQA:                    {},
+	TaskTabular:                {},
+	TaskEvaluation:             {},
+	TaskImaging:                {},
+	TaskMapping:                {},
+	TaskASR:                    {},
+	TaskClinicalCalculation:    {},
 }
 
 // Where the capability lives differs by resource: DatasetSpec is mutable, but

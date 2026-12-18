@@ -124,7 +124,11 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
                     <span className='st-dataset-main'>
                       <strong>{dataset.name}</strong>
                       <em>
-                        {[dataset.format, dataset.size, t(`studio.finetune.tasks.${dataset.task}`)]
+                        {[
+                          dataset.format,
+                          dataset.size,
+                          t(`studio.finetune.tasks.${dataset.task}`, { defaultValue: dataset.task }),
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </em>
@@ -191,6 +195,26 @@ export function FineTuneDialog({ model, onClose }: FineTuneDialogProps) {
             )}
           </>
         )}
+
+        {targets.data?.available && targets.data.excluded.length > 0 ? (
+          <details className='st-finetune-excluded'>
+            <summary>{t('studio.finetune.excludedTitle', { count: targets.data.excluded.length })}</summary>
+            <p className='st-plan-note'>{t('studio.finetune.excludedHint')}</p>
+            <ul className='st-excluded-list'>
+              {targets.data.excluded.map((dataset) => (
+                <li key={dataset.name}>
+                  <strong>{dataset.name}</strong>
+                  {dataset.task ? (
+                    <em>{t(`studio.finetune.tasks.${dataset.task}`, { defaultValue: dataset.task })}</em>
+                  ) : null}
+                  <span>
+                    {t(`studio.finetune.excludedReasons.${dataset.reason}`, { defaultValue: dataset.reason })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
 
         <footer className='st-dialog-foot'>
           <button type='button' className='ml-btn ml-btn-secondary' onClick={onClose}>
