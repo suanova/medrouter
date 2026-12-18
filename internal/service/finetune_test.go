@@ -65,26 +65,134 @@ func TestFineTuneTargetsUsesAnnotations(t *testing.T) {
 	if len(targets.Excluded) != 2 {
 		t.Fatalf("excluded = %+v", targets.Excluded)
 	}
+	reasons := map[string]string{}
 	for _, excluded := range targets.Excluded {
-		if excluded.Reason != "TASK_MISMATCH" {
-			t.Fatalf("reason = %+v", excluded)
-		}
+		reasons[excluded.Name] = excluded.Reason
+	}
+	if reasons["chembl"] != "TASK_MISMATCH" {
+		t.Fatalf("chembl reason = %+v", targets.Excluded)
+	}
+	if reasons["uniprot"] != "TASK_UNKNOWN" {
+		t.Fatalf("uniprot reason = %+v", targets.Excluded)
 	}
 }
 
 func TestFineTuneTargetsFallsBackToArchitecture(t *testing.T) {
 	mvs := []kube.ModelVersion{modelVersion("biomistral-7b", "mistral", nil)}
 	datasets := []kube.Dataset{
-		dataset("medmcqa", "Parquet", ""),
-		dataset("chembl", "SDF / TSV", ""),
+		dataset("medmcqa", "Parquet", TaskTextQA),
+		dataset("chembl", "SDF / TSV", TaskMolecule),
 	}
 
 	targets := finetuneService(mvs, datasets).Targets(context.Background(), "biomistral-7b")
 	if !targets.Available || targets.Annotated {
 		t.Fatalf("targets = %+v", targets)
 	}
-	if len(targets.Datasets) != 1 || targets.Datasets[0].Name != "medmcqa" || targets.Datasets[0].Annotated {
+	if len(targets.Datasets) != 1 || targets.Datasets[0].Name != "medmcqa" || !targets.Datasets[0].Annotated {
 		t.Fatalf("datasets = %+v", targets.Datasets)
+	}
+}
+
+func TestFineTuneTargetsRejectsUnannotatedDataset(t *testing.T) {
+	// Format is no longer used to guess a task: Parquet alone does not make a
+	// dataset a text-qa corpus.
+	mvs := []kube.ModelVersion{modelVersion("biomistral-7b", "mistral", map[string]string{
+		metaFinetune: "lora",
+		metaTasks:    "text-qa",
+	})}
+	datasets := []kube.Dataset{
+		dataset("medmcqa", "Parquet", ""),
+		dataset("chembl", "SDF / TSV", ""),
+	}
+
+	targets := finetuneService(mvs, datasets).Targets(context.Background(), "biomistral-7b")
+	if len(targets.Datasets) != 0 {
+		t.Fatalf("datasets = %+v", targets.Datasets)
+	}
+	if len(targets.Excluded) != 2 {
+		t.Fatalf("excluded = %+v", targets.Excluded)
+	}
+	for _, excluded := range targets.Excluded {
+		if excluded.Reason != "TASK_UNKNOWN" {
+			t.Fatalf("excluded = %+v", targets.Excluded)
+		}
+	}
+}
+
+func TestFineTuneTargetsModelDatasetWhitelist(t *testing.T) {
+	mvs := []kube.ModelVersion{modelVersion("biomistral-7b", "mistral", map[string]string{
+		metaFinetune: "lora",
+		metaTasks:    "text-qa",
+		metaDatasets: "medmcqa",
+	})}
+	datasets := []kube.Dataset{
+		dataset("medmcqa", "Parquet", TaskTextQA),
+		dataset("pubmedqa", "JSONL", TaskTextQA),
+	}
+
+	targets := finetuneService(mvs, datasets).Targets(context.Background(), "biomistral-7b")
+	if len(targets.Datasets) != 1 || targets.Datasets[0].Name != "medmcqa" {
+		t.Fatalf("datasets = %+v", targets.Datasets)
+	}
+	if len(targets.Excluded) != 1 || targets.Excluded[0].Name != "pubmedqa" ||
+		targets.Excluded[0].Reason != "DATASET_NOT_LISTED" {
+		t.Fatalf("excluded = %+v", targets.Excluded)
+	}
+}
+
+func TestFineTuneTargetsModelDatasetWhitelistAnnotation(t *testing.T) {
+	mv := modelVersion("biomistral-7b", "mistral", nil)
+	mv.Metadata.Annotations = map[string]string{
+		annotationRunnable:         "true",
+		annotationFineTune:         "lora",
+		annotationFineTuneTasks:    "text-qa",
+		annotationFineTuneDatasets: "medmcqa",
+	}
+	datasets := []kube.Dataset{
+		dataset("medmcqa", "Parquet", TaskTextQA),
+		dataset("pubmedqa", "JSONL", TaskTextQA),
+	}
+	targets := finetuneService([]kube.ModelVersion{mv}, datasets).Targets(context.Background(), "biomistral-7b")
+	if len(targets.Datasets) != 1 || targets.Datasets[0].Name != "medmcqa" {
+		t.Fatalf("datasets = %+v", targets.Datasets)
+	}
+}
+
+func TestFineTuneTargetsDatasetModelAndArchitectureRestrictions(t *testing.T) {
+	mvs := []kube.ModelVersion{modelVersion("biomistral-7b", "mistral", map[string]string{
+		metaFinetune: "lora",
+		metaTasks:    "text-qa, text-classification",
+	})}
+	withMeta := func(name string, meta map[string]string) kube.Dataset {
+		ds := dataset(name, "Parquet", TaskTextQA)
+		ds.Spec.Meta[metaModels] = meta[metaModels]
+		ds.Spec.Meta[metaArchitectures] = meta[metaArchitectures]
+		return ds
+	}
+	datasets := []kube.Dataset{
+		withMeta("by-model", map[string]string{metaModels: "biomistral-7b"}),
+		withMeta("by-arch", map[string]string{metaArchitectures: "mistral"}),
+		withMeta("wrong-arch", map[string]string{metaArchitectures: "llama"}),
+		withMeta("wrong-model", map[string]string{metaModels: "qwen2-7b"}),
+	}
+
+	targets := finetuneService(mvs, datasets).Targets(context.Background(), "biomistral-7b")
+	got := map[string]bool{}
+	for _, d := range targets.Datasets {
+		got[d.Name] = true
+	}
+	if !got["by-model"] || !got["by-arch"] {
+		t.Fatalf("datasets = %+v", targets.Datasets)
+	}
+	if got["wrong-arch"] || got["wrong-model"] {
+		t.Fatalf("mismatched datasets offered: %+v", targets.Datasets)
+	}
+	reasons := map[string]string{}
+	for _, excluded := range targets.Excluded {
+		reasons[excluded.Name] = excluded.Reason
+	}
+	if reasons["wrong-arch"] != "MODEL_MISMATCH" || reasons["wrong-model"] != "MODEL_MISMATCH" {
+		t.Fatalf("excluded = %+v", targets.Excluded)
 	}
 }
 
@@ -138,8 +246,9 @@ func TestFineTuneIgnoresUnknownVocabulary(t *testing.T) {
 	}
 }
 
-func TestFineTuneDatasetTaskPrecedence(t *testing.T) {
-	// meta.task wins over the format fallback: a TSV text set can be text-qa.
+func TestFineTuneDatasetTaskRequiresDeclaration(t *testing.T) {
+	// meta.task is the only source: a TSV text set can be text-qa, while an
+	// unannotated format is unknown rather than guessed.
 	task, annotated := datasetTask(kube.DatasetSpec{
 		Format: "TSV",
 		Meta:   map[string]string{metaTask: TaskTextQA},
@@ -148,7 +257,7 @@ func TestFineTuneDatasetTaskPrecedence(t *testing.T) {
 		t.Fatalf("task = %q annotated=%v", task, annotated)
 	}
 	task, annotated = datasetTask(kube.DatasetSpec{Format: "SDF / TSV"})
-	if task != TaskMolecule || annotated {
+	if task != "" || annotated {
 		t.Fatalf("fallback task = %q annotated=%v", task, annotated)
 	}
 }
@@ -161,7 +270,7 @@ func TestFineTuneTargetsReadsAnnotations(t *testing.T) {
 		annotationFineTune:      "lora",
 		annotationFineTuneTasks: "text-qa",
 	}
-	targets := finetuneService([]kube.ModelVersion{mv}, []kube.Dataset{dataset("medmcqa", "Parquet", "")}).
+	targets := finetuneService([]kube.ModelVersion{mv}, []kube.Dataset{dataset("medmcqa", "Parquet", TaskTextQA)}).
 		Targets(context.Background(), "biomistral-7b")
 	if !targets.Available || !targets.Annotated {
 		t.Fatalf("targets = %+v", targets)

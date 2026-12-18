@@ -740,6 +740,49 @@
   color: var(--ml-muted);
 }
 
+.st-finetune-excluded {
+  font-size: 12.5px;
+  color: var(--ml-muted);
+}
+
+.st-finetune-excluded summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ml-ink);
+}
+
+.st-excluded-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-excluded-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: var(--ml-surface);
+}
+
+.st-excluded-list em {
+  font-family: var(--ml-mono);
+  font-size: 11px;
+  font-style: normal;
+  color: var(--ml-muted);
+}
+
+.st-excluded-list span {
+  margin-left: auto;
+  color: var(--ml-warn-ink);
+}
+
 .ml-scope .st-work-phase.is-succeeded {
   color: var(--ml-success-ink);
   background: var(--ml-success-soft);

@@ -294,6 +294,12 @@ func versionDetail(mv kube.ModelVersion, latest bool, profiles []kube.RuntimePro
 	for _, ref := range mv.Status.UsedBy {
 		usedBy = append(usedBy, UsedByRef{Namespace: ref.Namespace, Name: ref.Name, Version: mv.Spec.Version})
 	}
+	recipe := versionRecipe(mv)
+	var fineTuneTasks, fineTuneDatasets []string
+	if containsString(recipe.methods, "lora") {
+		fineTuneTasks = recipe.tasks
+		fineTuneDatasets = recipe.datasets
+	}
 	return ModelVersionDetail{
 		Ref:                mv.Metadata.Name,
 		Version:            mv.Spec.Version,
@@ -310,6 +316,8 @@ func versionDetail(mv kube.ModelVersion, latest bool, profiles []kube.RuntimePro
 		CreatedAt:          mv.Metadata.CreationTimestamp.UTC(),
 		Runnable:           annotationBool(mv.Metadata.Annotations, annotationRunnable),
 		FineTunable:        fineTunable(mv),
+		FineTuneTasks:      fineTuneTasks,
+		FineTuneDatasets:   fineTuneDatasets,
 		Accelerator:        annotationText(mv.Metadata.Annotations, annotationAccelerator, 40),
 	}
 }

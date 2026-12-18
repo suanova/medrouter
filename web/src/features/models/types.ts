@@ -122,6 +122,10 @@ export interface ModelVersionDetail {
   runnable?: boolean
   /** Runnable and carrying a LoRA recipe for a known task; Studio hides 微调 otherwise. */
   fine_tunable?: boolean
+  /** Tasks the LoRA recipe accepts; present only when this version has one. */
+  finetune_tasks?: string[]
+  /** Datasets this version explicitly names for fine-tuning, if any. */
+  finetune_datasets?: string[]
   accelerator?: string
   created_at: string
 }

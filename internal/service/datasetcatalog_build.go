@@ -87,7 +87,7 @@ func summarizeDatasetGroup(group datasetGroup) DatasetSummary {
 		Publisher:        annotationText(annotations, annotationPublisher, 120),
 		Description:      annotationText(annotations, annotationDescription, maxDescription),
 		Format:           latest.Spec.Format,
-		Task:             annotationText(annotations, annotationTask, 80),
+		Task:             datasetSummaryTask(latest, annotations),
 		License:          annotationText(annotations, annotationLicense, 80),
 		Access:           annotationTextFallback(annotations, 500, annotationAccess, annotationAcquisitionMethod),
 		Deidentification: annotationTextFallback(annotations, 120, annotationDeidentification, annotationDeIdentification),
@@ -242,6 +242,16 @@ func metaText(meta map[string]string, key string, limit int) string {
 		return ""
 	}
 	return truncateText(stripControl(raw), limit)
+}
+
+// datasetSummaryTask prefers spec.meta.task, the value fine-tuning matches on,
+// so the catalog card and the fine-tune picker never disagree. The annotation is
+// kept as a fallback for older records created before spec.meta was populated.
+func datasetSummaryTask(ds kube.Dataset, annotations map[string]string) string {
+	if task := metaText(ds.Spec.Meta, metaTask, 80); task != "" {
+		return task
+	}
+	return annotationText(annotations, annotationTask, 80)
 }
 
 func datasetTags(annotations map[string]string, ds kube.Dataset) []string {
