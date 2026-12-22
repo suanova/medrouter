@@ -212,6 +212,19 @@
   border-color: color-mix(in oklab, var(--ml-border) 45%, var(--ml-fg));
 }
 
+.ml-scope .ml-btn[aria-pressed='true'] {
+  background: var(--ml-accent-soft);
+  border-color: color-mix(in oklch, var(--ml-accent) 45%, var(--ml-border));
+  color: var(--ml-accent-ink);
+  font-weight: 600;
+}
+
+.ml-scope .ml-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .ml-scope .ml-icon-btn {
   display: inline-grid;
   place-items: center;

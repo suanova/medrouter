@@ -26,6 +26,7 @@ type Deps struct {
 	Studio       *controller.StudioController
 	Chat         *controller.ChatController
 	Assistant    *controller.AssistantController
+	Uploads      *controller.UploadController
 	Sessions     *service.SessionService
 	Static       fs.FS
 }
@@ -138,6 +139,23 @@ func New(d Deps) *gin.Engine {
 			middleware.RequireAuth(d.Sessions),
 		)
 		uploads.POST("/chat/uploads", d.Chat.Upload)
+	}
+
+	// Model and dataset uploads. The body is the raw file, not JSON, so the
+	// route gets its own group without LimitBody and with the same origin and
+	// auth gates as the rest of the signed-in API.
+	if d.Uploads != nil {
+		uploads := engine.Group(apiPrefix)
+		uploads.Use(
+			middleware.RequireSameOrigin(d.Config.PublicOrigin),
+			middleware.RequireAuth(d.Sessions),
+		)
+		uploads.GET("/uploads/status", d.Uploads.Status)
+		uploads.POST("/uploads", d.Uploads.Upload)
+		uploads.GET("/uploads/mine", d.Uploads.Mine)
+		uploads.POST("/uploads/register", d.Uploads.Register)
+		uploads.GET("/uploads/items/:id/download", d.Uploads.Download)
+		uploads.DELETE("/uploads/items/:id", d.Uploads.Delete)
 	}
 
 	engine.GET(basePath+"/healthz", d.Status.Health)

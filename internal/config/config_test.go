@@ -595,3 +595,35 @@ func TestAssistantDefaultsFollowConfiguration(t *testing.T) {
 		t.Fatal("ASSISTANT_ENABLED=false was ignored")
 	}
 }
+
+func TestUploadMultipartEnvAndCaps(t *testing.T) {
+	t.Setenv("MC_UPLOAD_MULTIPART_SIZE", "6MiB")
+	t.Setenv("MC_UPLOAD_MULTIPART_THREADS", "4")
+	t.Setenv("S3_BUCKET", "my-bucket")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.UploadMultipartSize != 6<<20 || cfg.UploadMultipartThreads != 4 || cfg.S3Bucket != "my-bucket" {
+		t.Fatalf("upload config = size %d threads %d bucket %q", cfg.UploadMultipartSize, cfg.UploadMultipartThreads, cfg.S3Bucket)
+	}
+
+	t.Setenv("MC_UPLOAD_MULTIPART_SIZE", "64MiB")
+	t.Setenv("MC_UPLOAD_MULTIPART_THREADS", "32")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.UploadMultipartSize != 8<<20 || cfg.UploadMultipartThreads != 8 {
+		t.Fatalf("caps not applied: size %d threads %d", cfg.UploadMultipartSize, cfg.UploadMultipartThreads)
+	}
+
+	t.Setenv("MC_UPLOAD_MULTIPART_SIZE", "1MiB")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.UploadMultipartSize != 5<<20 {
+		t.Fatalf("minimum not applied: %d", cfg.UploadMultipartSize)
+	}
+}

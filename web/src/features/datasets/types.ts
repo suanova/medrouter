@@ -38,6 +38,7 @@ export interface DatasetSummary {
   version_count: number
   featured: boolean
   studio_ready: boolean
+  owner_id?: number
   created_at: string
   updated_at: string
 }

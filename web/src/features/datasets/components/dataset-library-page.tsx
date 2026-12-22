@@ -1,10 +1,12 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, RotateCw, Search } from 'lucide-react'
-import { useMemo } from 'react'
+import { ChevronDown, Plus, RotateCw, Search, User } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
+import { UploadDialog } from '@/features/uploads/upload-dialog'
+import { useAuthStore } from '@/stores/auth-store'
 import { EmptyState } from '@/features/models/components/empty-state'
 import { NoticeBar } from '@/features/models/components/notice-bar'
 import { PageHead } from '@/features/models/components/page-head'
@@ -32,24 +34,32 @@ export function DatasetLibraryPage() {
   const { data, isPending, isError, isFetching, refetch } = useQuery(
     datasetListQueryOptions
   )
+  const [createOpen, setCreateOpen] = useState(false)
+  const user = useAuthStore((state) => state.user)
 
-  const filters = { q: search.q, task: search.task }
+  const filters = { q: search.q, task: search.task, mine: search.mine }
   const sort = resolveDatasetSort(search.sort)
   const activeCount = activeDatasetFilterCount(filters)
 
-  const taskFacets = useMemo(() => buildTaskFacets(data?.datasets ?? []), [data])
+  const scopedDatasets = useMemo(() => {
+    const datasets = data?.datasets ?? []
+    if (!filters.mine) return datasets
+    if (!user) return []
+    return datasets.filter((dataset) => dataset.owner_id === user.id)
+  }, [data, filters.mine, user])
+  const taskFacets = useMemo(() => buildTaskFacets(scopedDatasets), [scopedDatasets])
   const visible = useMemo(
-    () => sortDatasets(filterDatasets(data?.datasets ?? [], filters), sort),
-    [data, search.q, search.task, sort]
+    () => sortDatasets(filterDatasets(scopedDatasets, filters), sort),
+    [scopedDatasets, search.q, search.task, sort]
   )
   const formatCount = useMemo(
     () =>
       new Set(
-        (data?.datasets ?? [])
+        scopedDatasets
           .map((dataset) => dataset.format.trim())
           .filter(Boolean)
       ).size,
-    [data]
+    [scopedDatasets]
   )
 
   const updateSearch = (patch: Partial<DatasetSearch>) => {
@@ -63,7 +73,15 @@ export function DatasetLibraryPage() {
   }
 
   const resetFilters = () => {
-    updateSearch({ q: undefined, task: undefined })
+    updateSearch({ q: undefined, task: undefined, mine: undefined })
+  }
+
+  const toggleMine = () => {
+    if (!user) {
+      void navigate({ to: '/sign-in' })
+      return
+    }
+    updateSearch({ mine: search.mine ? undefined : true })
   }
 
   return (
@@ -72,9 +90,9 @@ export function DatasetLibraryPage() {
       <main className='ml-main'>
         <div className='ml-container'>
           <PageHead
-            kicker={t('datasets.kicker')}
-            title={t('datasets.title')}
-            lead={t('datasets.lead')}
+            kicker={t(search.mine ? 'datasets.kickerMine' : 'datasets.kicker')}
+            title={t(search.mine ? 'datasets.titleMine' : 'datasets.title')}
+            lead={t(search.mine ? 'datasets.leadMine' : 'datasets.lead')}
             notes={
               data?.available
                 ? [
@@ -85,15 +103,43 @@ export function DatasetLibraryPage() {
                 : []
             }
             actions={
-              <button
-                type='button'
-                className='ml-btn ml-btn-secondary'
-                onClick={() => void refetch()}
-                disabled={isFetching}
-              >
-                <RotateCw aria-hidden='true' />
-                {isFetching ? t('datasets.refreshing') : t('datasets.refresh')}
-              </button>
+              <>
+                {!search.mine ? (
+                  <button
+                    type='button'
+                    className='ml-btn ml-btn-secondary'
+                    onClick={toggleMine}
+                  >
+                    <User aria-hidden='true' />
+                    {t('uploads.actions.myDatasets')}
+                  </button>
+                ) : null}
+                {search.mine ? (
+                  <button
+                    type='button'
+                    className='ml-btn ml-btn-primary'
+                    onClick={() => {
+                      if (!user) {
+                        void navigate({ to: '/sign-in' })
+                        return
+                      }
+                      setCreateOpen(true)
+                    }}
+                  >
+                    <Plus aria-hidden='true' />
+                    {t('uploads.actions.createDataset')}
+                  </button>
+                ) : null}
+                <button
+                  type='button'
+                  className='ml-btn ml-btn-secondary'
+                  onClick={() => void refetch()}
+                  disabled={isFetching}
+                >
+                  <RotateCw aria-hidden='true' />
+                  {isFetching ? t('datasets.refreshing') : t('datasets.refresh')}
+                </button>
+              </>
             }
           />
 
@@ -253,6 +299,12 @@ export function DatasetLibraryPage() {
           ) : null}
         </div>
       </main>
+
+      <UploadDialog
+        open={createOpen}
+        kind='dataset'
+        onClose={() => setCreateOpen(false)}
+      />
 
       <footer className='ml-foot'>
         <div className='ml-container ml-foot-inner'>

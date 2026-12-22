@@ -1,0 +1,198 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"reflect"
+	"testing"
+
+	"github.com/suanova/medrouter/internal/config"
+	"github.com/suanova/medrouter/internal/kube"
+)
+
+type fakeRegistrar struct {
+	modelExists   bool
+	datasetExists bool
+	existsErr     error
+	createErr     error
+
+	modelName        string
+	modelLabels      map[string]string
+	modelAnnotations map[string]string
+	modelSpec        map[string]any
+
+	datasetName        string
+	datasetLabels      map[string]string
+	datasetAnnotations map[string]string
+	datasetSpec        map[string]any
+}
+
+func (f *fakeRegistrar) CreateModelVersion(_ context.Context, name string, labels, annotations map[string]string, spec map[string]any) error {
+	f.modelName, f.modelLabels, f.modelAnnotations, f.modelSpec = name, labels, annotations, spec
+	return f.createErr
+}
+
+func (f *fakeRegistrar) ModelVersionExists(context.Context, string) (bool, error) {
+	return f.modelExists, f.existsErr
+}
+
+func (f *fakeRegistrar) CreateDataset(_ context.Context, name string, labels, annotations map[string]string, spec map[string]any) error {
+	f.datasetName, f.datasetLabels, f.datasetAnnotations, f.datasetSpec = name, labels, annotations, spec
+	return f.createErr
+}
+
+func (f *fakeRegistrar) DatasetExists(context.Context, string) (bool, error) {
+	return f.datasetExists, f.existsErr
+}
+
+func registerConfig() *config.Config {
+	return &config.Config{S3Bucket: "medrouter"}
+}
+
+func TestRegisterPublicModelCreatesModelVersion(t *testing.T) {
+	fake := &fakeRegistrar{}
+	svc := NewUploadRegistrar(registerConfig(), fake)
+	receipt, apiErr := svc.Register(context.Background(), RegisterRequest{
+		Kind:         "model",
+		Visibility:   "public",
+		Name:         "Qwen3-8B/v1.0",
+		UserID:       42,
+		DisplayName:  "Qwen3 8B",
+		Description:  "Uploaded model",
+		Publisher:    "MedRouter",
+		License:      "Apache-2.0",
+		Task:         "chat",
+		Tags:         "qwen, chat, qwen",
+		Architecture: "qwen3",
+		Quantization: "bf16",
+	})
+	if apiErr != nil {
+		t.Fatalf("Register: %v", apiErr)
+	}
+	if receipt.Kind != "model" || receipt.CatalogName != "Qwen3-8B" || receipt.Version != "v1.0" || receipt.CRName != "model-qwen3-8b-v1-0" {
+		t.Fatalf("receipt = %#v", receipt)
+	}
+	if fake.modelName != "model-qwen3-8b-v1-0" {
+		t.Fatalf("cr name = %q", fake.modelName)
+	}
+	if fake.modelSpec["model"] != "Qwen3-8B" || fake.modelSpec["version"] != "v1.0" ||
+		fake.modelSpec["architecture"] != "qwen3" || fake.modelSpec["quantization"] != "bf16" {
+		t.Fatalf("spec = %#v", fake.modelSpec)
+	}
+	storage, _ := fake.modelSpec["storage"].(map[string]any)
+	s3Block, _ := storage["s3"].(map[string]any)
+	if storage["strategy"] != "S3" || s3Block["uri"] != "s3://medrouter/models/Qwen3-8B/v1.0" {
+		t.Fatalf("storage = %#v", fake.modelSpec["storage"])
+	}
+	wantAnn := map[string]string{
+		annotationVisibility:  "public",
+		annotationSource:      "upload",
+		annotationOwnerID:     "42",
+		annotationDisplayName: "Qwen3 8B",
+		annotationDescription: "Uploaded model",
+		annotationPublisher:   "MedRouter",
+		annotationLicense:     "Apache-2.0",
+		annotationTask:        "chat",
+		annotationTags:        "qwen,chat",
+	}
+	if !reflect.DeepEqual(fake.modelAnnotations, wantAnn) {
+		t.Fatalf("annotations = %#v, want %#v", fake.modelAnnotations, wantAnn)
+	}
+	if fake.modelLabels["medrouter.io/uploaded"] != "true" {
+		t.Fatalf("labels = %#v", fake.modelLabels)
+	}
+}
+
+func TestRegisterPublicDatasetCreatesDataset(t *testing.T) {
+	fake := &fakeRegistrar{}
+	svc := NewUploadRegistrar(registerConfig(), fake)
+	records := int64(120000)
+	receipt, apiErr := svc.Register(context.Background(), RegisterRequest{
+		Kind:        "dataset",
+		Visibility:  "public",
+		Name:        "pubmedqa/1.0",
+		UserID:      7,
+		Format:      "Parquet",
+		Size:        "1.2Gi",
+		RecordCount: &records,
+		Task:        "sft",
+	})
+	if apiErr != nil {
+		t.Fatalf("Register: %v", apiErr)
+	}
+	if receipt.CRName != "dataset-pubmedqa-1-0" || receipt.CatalogName != "pubmedqa" || receipt.Version != "1.0" {
+		t.Fatalf("receipt = %#v", receipt)
+	}
+	if fake.datasetSpec["dataset"] != "pubmedqa" || fake.datasetSpec["format"] != "Parquet" ||
+		fake.datasetSpec["size"] != "1.2Gi" || fake.datasetSpec["recordCount"] != int64(120000) {
+		t.Fatalf("spec = %#v", fake.datasetSpec)
+	}
+	storage, _ := fake.datasetSpec["storage"].(map[string]any)
+	s3Block, _ := storage["s3"].(map[string]any)
+	if s3Block["uri"] != "s3://medrouter/datasets/pubmedqa/1.0" {
+		t.Fatalf("uri = %#v", s3Block)
+	}
+}
+
+func TestRegisterRejectsPrivateAndInvalidMetadata(t *testing.T) {
+	fake := &fakeRegistrar{}
+	svc := NewUploadRegistrar(registerConfig(), fake)
+
+	cases := []struct {
+		name   string
+		req    RegisterRequest
+		code   string
+		status int
+	}{
+		{"private", RegisterRequest{Kind: "model", Visibility: "private", Name: "m/v1", Architecture: "qwen2", Quantization: "bf16"}, RegisterPrivateDenied, http.StatusBadRequest},
+		{"bad kind", RegisterRequest{Kind: "other", Visibility: "public", Name: "m/v1"}, RegisterInvalid, http.StatusBadRequest},
+		{"traversal", RegisterRequest{Kind: "model", Visibility: "public", Name: "../m/v1", Architecture: "qwen2", Quantization: "bf16"}, RegisterInvalid, http.StatusBadRequest},
+		{"missing arch", RegisterRequest{Kind: "model", Visibility: "public", Name: "m/v1", Quantization: "bf16"}, RegisterInvalid, http.StatusBadRequest},
+		{"missing quant", RegisterRequest{Kind: "model", Visibility: "public", Name: "m/v1", Architecture: "qwen2"}, RegisterInvalid, http.StatusBadRequest},
+		{"missing format", RegisterRequest{Kind: "dataset", Visibility: "public", Name: "d/v1"}, RegisterInvalid, http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, apiErr := svc.Register(context.Background(), tc.req)
+			if apiErr == nil || apiErr.Code != tc.code || apiErr.Status != tc.status {
+				t.Fatalf("err = %#v", apiErr)
+			}
+		})
+	}
+	if fake.modelName != "" || fake.datasetName != "" {
+		t.Fatal("invalid requests must not create CRs")
+	}
+}
+
+func TestRegisterConflictAndClusterErrors(t *testing.T) {
+	exists := &fakeRegistrar{modelExists: true}
+	svc := NewUploadRegistrar(registerConfig(), exists)
+	_, apiErr := svc.Register(context.Background(), RegisterRequest{Kind: "model", Visibility: "public", Name: "m/v1", Architecture: "qwen2", Quantization: "bf16"})
+	if apiErr == nil || apiErr.Code != RegisterExists || apiErr.Status != http.StatusConflict {
+		t.Fatalf("exists err = %#v", apiErr)
+	}
+
+	forbidden := &fakeRegistrar{createErr: &kube.StatusError{Status: http.StatusForbidden, Reason: "FORBIDDEN"}}
+	svc = NewUploadRegistrar(registerConfig(), forbidden)
+	_, apiErr = svc.Register(context.Background(), RegisterRequest{Kind: "dataset", Visibility: "public", Name: "d/v1", Format: "Parquet"})
+	if apiErr == nil || apiErr.Code != RegisterForbidden || apiErr.Status != http.StatusForbidden {
+		t.Fatalf("forbidden err = %#v", apiErr)
+	}
+
+	broken := &fakeRegistrar{existsErr: errors.New("boom")}
+	svc = NewUploadRegistrar(registerConfig(), broken)
+	_, apiErr = svc.Register(context.Background(), RegisterRequest{Kind: "dataset", Visibility: "public", Name: "d/v1", Format: "Parquet"})
+	if apiErr == nil || apiErr.Status != http.StatusBadGateway {
+		t.Fatalf("generic err = %#v", apiErr)
+	}
+
+	disabled := NewUploadRegistrar(registerConfig(), nil)
+	if disabled.Enabled() {
+		t.Fatal("nil registrar must be disabled")
+	}
+	_, apiErr = disabled.Register(context.Background(), RegisterRequest{Kind: "dataset", Visibility: "public", Name: "d/v1", Format: "Parquet"})
+	if apiErr == nil || apiErr.Code != RegisterDisabled || apiErr.Status != http.StatusServiceUnavailable {
+		t.Fatalf("disabled err = %#v", apiErr)
+	}
+}

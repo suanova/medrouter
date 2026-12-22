@@ -1,0 +1,333 @@
+package service
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/suanova/medrouter/internal/common"
+	"github.com/suanova/medrouter/internal/config"
+	"github.com/suanova/medrouter/internal/kube"
+)
+
+// Upload registration creates a public ModelVersion or Dataset CR pointing at
+// an uploaded prefix so the entry appears in the catalog. Private uploads stay
+// in "我的上传" and are deliberately not registered in the shared catalog.
+const (
+	RegisterDisabled      = "REGISTRATION_UNAVAILABLE"
+	RegisterInvalid       = "INVALID_REGISTRATION"
+	RegisterPrivateDenied = "PRIVATE_UPLOAD_NOT_REGISTERED"
+	RegisterExists        = "ALREADY_REGISTERED"
+	RegisterForbidden     = "REGISTRATION_FORBIDDEN"
+)
+
+const (
+	annotationVisibility = "medrouter.io/visibility"
+	annotationOwnerID    = "medrouter.io/owner-id"
+	annotationSource     = "medrouter.io/source"
+)
+
+// CatalogRegistrar is the Kubernetes write subset used to publish uploads.
+// kube.Client implements it; tests use a fake.
+type CatalogRegistrar interface {
+	CreateModelVersion(ctx context.Context, name string, labels, annotations map[string]string, spec map[string]any) error
+	ModelVersionExists(ctx context.Context, name string) (bool, error)
+	CreateDataset(ctx context.Context, name string, labels, annotations map[string]string, spec map[string]any) error
+	DatasetExists(ctx context.Context, name string) (bool, error)
+}
+
+// UploadRegistrar publishes public uploads into the CubeStack catalogs.
+type UploadRegistrar struct {
+	cluster CatalogRegistrar
+	bucket  string
+}
+
+func NewUploadRegistrar(cfg *config.Config, cluster CatalogRegistrar) *UploadRegistrar {
+	if cluster == nil || cfg == nil {
+		return &UploadRegistrar{}
+	}
+	bucket := strings.TrimSpace(cfg.S3Bucket)
+	if bucket == "" {
+		bucket = "medrouter"
+	}
+	return &UploadRegistrar{cluster: cluster, bucket: bucket}
+}
+
+func (r *UploadRegistrar) Enabled() bool { return r != nil && r.cluster != nil }
+
+// RegisterRequest describes the catalog metadata entered after uploading.
+// Only Name and Kind group the files; the rest are catalog display fields.
+type RegisterRequest struct {
+	Kind        string
+	Visibility  string
+	Name        string
+	UserID      int64
+	DisplayName string
+	Description string
+	Publisher   string
+	License     string
+	Task        string
+	Tags        string
+
+	// Model fields.
+	Architecture string
+	Quantization string
+
+	// Dataset fields.
+	Format      string
+	Size        string
+	RecordCount *int64
+}
+
+// RegisterReceipt is returned once the CR is created.
+type RegisterReceipt struct {
+	Kind        string `json:"kind"`
+	CatalogName string `json:"catalog_name"`
+	Version     string `json:"version"`
+	CRName      string `json:"cr_name"`
+	Destination string `json:"destination"`
+	Message     string `json:"message,omitempty"`
+}
+
+// Register validates metadata and creates the public catalog CR. Creation is
+// idempotent only in the sense that an existing CR returns 409, so a repeated
+// click never overwrites curation done on the cluster.
+func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*RegisterReceipt, *common.APIError) {
+	if !r.Enabled() {
+		return nil, common.NewAPIErrorStatus(http.StatusServiceUnavailable, RegisterDisabled,
+			"Catalog registration is unavailable: no Kubernetes API is configured")
+	}
+	kind := strings.ToLower(strings.TrimSpace(req.Kind))
+	var kindDir string
+	switch kind {
+	case UploadKindModel:
+		kindDir = "models"
+	case UploadKindDataset:
+		kindDir = "datasets"
+	default:
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "kind must be model or dataset")
+	}
+	if strings.ToLower(strings.TrimSpace(req.Visibility)) != VisibilityPublic {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterPrivateDenied,
+			"Private uploads stay in My Uploads and are not added to the public catalog")
+	}
+	name, err := normalizeRelative(req.Name, false)
+	if err != nil {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "invalid name: "+err.Error())
+	}
+	if strings.HasSuffix(strings.TrimSpace(req.Name), "/") || len(name) > 512 {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "invalid name")
+	}
+
+	catalogName, version := splitUploadName(name)
+	crName := uploadCRName(kind, catalogName, version)
+	if crName == "" {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "name cannot be converted into a Kubernetes resource name")
+	}
+
+	annotations := map[string]string{
+		annotationVisibility: VisibilityPublic,
+		annotationSource:     "upload",
+	}
+	if req.UserID > 0 {
+		annotations[annotationOwnerID] = strconv.FormatInt(req.UserID, 10)
+	}
+	setAnnotation(annotations, annotationDisplayName, req.DisplayName, 200)
+	setAnnotation(annotations, annotationPublisher, req.Publisher, 120)
+	setAnnotation(annotations, annotationDescription, req.Description, maxDescription)
+	setAnnotation(annotations, annotationTask, req.Task, 80)
+	setAnnotation(annotations, annotationLicense, req.License, 80)
+	if tags := normalizeUploadTags(req.Tags); tags != "" {
+		annotations[annotationTags] = tags
+	}
+	labels := map[string]string{
+		"app.kubernetes.io/managed-by": "medrouter",
+		"medrouter.io/uploaded":        "true",
+	}
+	s3URI := fmt.Sprintf("s3://%s/%s/%s", r.bucket, kindDir, name)
+
+	switch kind {
+	case UploadKindModel:
+		architecture := strings.TrimSpace(req.Architecture)
+		quantization := strings.TrimSpace(req.Quantization)
+		if architecture == "" || len(architecture) > 64 {
+			return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "architecture is required for a model")
+		}
+		if quantization == "" || len(quantization) > 64 {
+			return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "quantization is required for a model")
+		}
+		exists, err := r.cluster.ModelVersionExists(ctx, crName)
+		if err != nil {
+			return nil, registerAPIError(err)
+		}
+		if exists {
+			return nil, common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This model version is already registered")
+		}
+		spec := map[string]any{
+			"model":        catalogName,
+			"version":      version,
+			"architecture": architecture,
+			"quantization": quantization,
+			"storage": map[string]any{
+				"strategy": "S3",
+				"s3":       map[string]any{"uri": s3URI},
+			},
+		}
+		if err := r.cluster.CreateModelVersion(ctx, crName, labels, annotations, spec); err != nil {
+			return nil, registerAPIError(err)
+		}
+	case UploadKindDataset:
+		format := strings.TrimSpace(req.Format)
+		if format == "" || len(format) > 40 {
+			return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "format is required for a dataset")
+		}
+		exists, err := r.cluster.DatasetExists(ctx, crName)
+		if err != nil {
+			return nil, registerAPIError(err)
+		}
+		if exists {
+			return nil, common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This dataset version is already registered")
+		}
+		spec := map[string]any{
+			"dataset": catalogName,
+			"version": version,
+			"format":  format,
+			"storage": map[string]any{
+				"strategy": "S3",
+				"s3":       map[string]any{"uri": s3URI},
+			},
+		}
+		if size := strings.TrimSpace(req.Size); size != "" {
+			if len(size) > 32 {
+				return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "size is too long")
+			}
+			spec["size"] = size
+		}
+		if req.RecordCount != nil && *req.RecordCount > 0 {
+			spec["recordCount"] = *req.RecordCount
+		}
+		if err := r.cluster.CreateDataset(ctx, crName, labels, annotations, spec); err != nil {
+			return nil, registerAPIError(err)
+		}
+	}
+
+	return &RegisterReceipt{
+		Kind:        kind,
+		CatalogName: catalogName,
+		Version:     version,
+		CRName:      crName,
+		Destination: fmt.Sprintf("%s/%s", kindDir, name),
+		Message:     "Registered in the catalog",
+	}, nil
+}
+
+func setAnnotation(dst map[string]string, key, value string, max int) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return
+	}
+	if runes := []rune(value); len(runes) > max {
+		value = string(runes[:max])
+	}
+	dst[key] = value
+}
+
+var uploadTagSeparator = regexp.MustCompile(`[,，\s]+`)
+
+func normalizeUploadTags(raw string) string {
+	parts := uploadTagSeparator.Split(strings.TrimSpace(raw), -1)
+	seen := map[string]bool{}
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" || seen[strings.ToLower(part)] {
+			continue
+		}
+		if runes := []rune(part); len(runes) > maxTagLength {
+			part = string(runes[:maxTagLength])
+		}
+		seen[strings.ToLower(part)] = true
+		out = append(out, part)
+		if len(out) == maxTagCount {
+			break
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// splitUploadName derives (catalogName, version) from the upload destination.
+// "qwen3-8b/v1" becomes ("qwen3-8b", "v1"); a single segment uses v1.0.0.
+func splitUploadName(name string) (string, string) {
+	segments := strings.Split(name, "/")
+	if len(segments) == 1 {
+		return name, "v1.0.0"
+	}
+	version := segments[len(segments)-1]
+	catalogName := strings.Join(segments[:len(segments)-1], "-")
+	if strings.TrimSpace(catalogName) == "" {
+		catalogName = name
+	}
+	if strings.TrimSpace(version) == "" {
+		version = "v1.0.0"
+	}
+	return catalogName, version
+}
+
+var dnsInvalidChars = regexp.MustCompile(`[^a-z0-9-]+`)
+
+func uploadCRName(kind, catalogName, version string) string {
+	base := dnsSlug(catalogName + "-" + version)
+	if base == "" {
+		return ""
+	}
+	prefix := "model-"
+	if kind == UploadKindDataset {
+		prefix = "dataset-"
+	}
+	name := prefix + base
+	if len(name) <= 200 {
+		return name
+	}
+	sum := sha1.Sum([]byte(name))
+	suffix := hex.EncodeToString(sum[:4])
+	return strings.TrimRight(name[:200-len(suffix)-1], "-") + "-" + suffix
+}
+
+func dnsSlug(raw string) string {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	slug := dnsInvalidChars.ReplaceAllString(lower, "-")
+	for strings.Contains(slug, "--") {
+		slug = strings.ReplaceAll(slug, "--", "-")
+	}
+	slug = strings.Trim(slug, "-")
+	if len(slug) > 180 {
+		slug = strings.TrimRight(slug[:180], "-")
+	}
+	return slug
+}
+
+func registerAPIError(err error) *common.APIError {
+	var status *kube.StatusError
+	if errors.As(err, &status) {
+		switch status.Status {
+		case http.StatusConflict:
+			return common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This version is already registered")
+		case http.StatusForbidden:
+			return common.NewAPIErrorStatus(http.StatusForbidden, RegisterForbidden, "The cluster refused permission to create catalog entries")
+		case http.StatusUnauthorized:
+			return common.NewAPIErrorStatus(http.StatusBadGateway, CatalogUnauthorized, "The cluster rejected the service account")
+		case http.StatusNotFound:
+			return common.NewAPIErrorStatus(http.StatusServiceUnavailable, CatalogCRDMissing, "The CubeStack CRD is not installed")
+		}
+		if status.Retryable {
+			return common.NewAPIErrorStatus(http.StatusServiceUnavailable, "CLUSTER_UNAVAILABLE", "The cluster API is unavailable")
+		}
+	}
+	return common.NewAPIErrorStatus(http.StatusBadGateway, "REGISTRATION_FAILED", "The catalog entry could not be created")
+}

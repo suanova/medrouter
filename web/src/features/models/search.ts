@@ -33,6 +33,7 @@ export const modelSearchSchema = z.object({
   evidence: filterList,
   license: filterList,
   sort: z.enum(MODEL_SORTS).optional().catch(undefined),
+  mine: z.boolean().optional().catch(undefined),
 })
 
 export type ModelSearch = z.infer<typeof modelSearchSchema>

@@ -64,6 +64,10 @@ data:
   S3_REQUEST_TIMEOUT_SECONDS: {{ .Values.datasetFiles.requestTimeoutSeconds | quote }}
   S3_STREAM_TIMEOUT_SECONDS: {{ .Values.datasetFiles.streamTimeoutSeconds | quote }}
   S3_DOWNLOAD_MODE: {{ .Values.datasetFiles.downloadMode | quote }}
+  S3_BUCKET: {{ .Values.datasetFiles.bucket | quote }}
+  MC_UPLOAD_MULTIPART_SIZE: {{ .Values.datasetFiles.upload.multipartSize | quote }}
+  MC_UPLOAD_MULTIPART_THREADS: {{ .Values.datasetFiles.upload.multipartThreads | quote }}
+  MC_UPLOAD_MAX_BYTES: {{ .Values.datasetFiles.upload.maxBytes | int64 | quote }}
   S3_PREVIEW_ENABLED: {{ .Values.datasetFiles.preview.enabled | quote }}
   S3_PREVIEW_TEXT_WINDOW_BYTES: {{ .Values.datasetFiles.preview.textWindowBytes | int64 | quote }}
   S3_PREVIEW_IMAGE_MAX_BYTES: {{ .Values.datasetFiles.preview.imageMaxBytes | int64 | quote }}

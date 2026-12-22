@@ -117,6 +117,35 @@ func (c *Client) CreateModelVersion(ctx context.Context, name string, labels, an
 	return c.send(ctx, http.MethodPost, modelVersionBase, "application/json", payload, nil)
 }
 
+// CreateDataset registers a new cluster-scoped Dataset version.
+func (c *Client) CreateDataset(ctx context.Context, name string, labels, annotations map[string]string, spec map[string]any) error {
+	payload := map[string]any{
+		"apiVersion": "ai.cubestack.io/v1alpha1",
+		"kind":       "Dataset",
+		"metadata": map[string]any{
+			"name":        name,
+			"labels":      labels,
+			"annotations": annotations,
+		},
+		"spec": spec,
+	}
+	return c.send(ctx, http.MethodPost, datasetPath, "application/json", payload, nil)
+}
+
+// DatasetExists reports whether a Dataset CR is already registered.
+func (c *Client) DatasetExists(ctx context.Context, name string) (bool, error) {
+	var out json.RawMessage
+	err := c.send(ctx, http.MethodGet, datasetPath+"/"+name, "", nil, &out)
+	if err != nil {
+		var status *StatusError
+		if errors.As(err, &status) && status.Status == http.StatusNotFound {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 // ModelVersionExists reports whether a ModelVersion is already registered.
 func (c *Client) ModelVersionExists(ctx context.Context, name string) (bool, error) {
 	var out json.RawMessage

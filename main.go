@@ -61,7 +61,14 @@ func main() {
 	oauth := service.NewOAuthService(cfg, users, sessions)
 	catalog := service.NewModelCatalog(cfg, newCatalogSource(cfg))
 	datasetCatalog := service.NewDatasetCatalog(cfg, newDatasetSource(cfg))
-	objectStore := newObjectStore(cfg)
+	// A typed nil must not be stored in an interface: a nil *s3.Client in
+	// service.ObjectStore would defeat the disabled checks.
+	var objectStore service.ObjectStore
+	var uploadStore service.UploadStore
+	if store := newObjectStore(cfg); store != nil {
+		objectStore = store
+		uploadStore = store
+	}
 	// The preview limiter and the download quota are per process, so both
 	// libraries must share one instance; two would double the limits.
 	fileLimiter := service.NewLimiter(cfg.S3PreviewConcurrency)
@@ -70,6 +77,7 @@ func main() {
 		service.WithLimiter(fileLimiter), service.WithQuota(fileQuota))
 	datasetFiles := service.NewFilesService(cfg, datasetCatalog, objectStore,
 		service.WithLimiter(fileLimiter), service.WithQuota(fileQuota))
+	uploadService := service.NewUploadService(cfg, uploadStore)
 
 	userController := controller.NewUserController(cfg, users, sessions)
 	verificationController := controller.NewVerificationController(verification)
@@ -128,6 +136,15 @@ func main() {
 		DailyModelCalls: cfg.AssistantDailyModelCalls,
 	})
 	assistantController := controller.NewAssistantController(assistantService)
+	// Catalog registration uses a write-capable client independent of Studio:
+	// uploading a public model or dataset should work even when workbenches
+	// are disabled.
+	var catalogRegistrar service.CatalogRegistrar
+	if client := newRegistrationCluster(cfg); client != nil {
+		catalogRegistrar = client
+	}
+	uploadRegistrar := service.NewUploadRegistrar(cfg, catalogRegistrar)
+	uploadController := controller.NewUploadController(uploadService, uploadRegistrar)
 
 	engine := router.New(router.Deps{
 		Config:       cfg,
@@ -140,6 +157,7 @@ func main() {
 		Studio:       studioController,
 		Chat:         chatController,
 		Assistant:    assistantController,
+		Uploads:      uploadController,
 		Sessions:     sessions,
 		Static:       webDist,
 	})
@@ -234,7 +252,7 @@ func main() {
 // and model libraries. It returns nil (S3_DISABLED in the API) when the feature
 // is off or misconfigured; a bad configuration must never keep MedRouter from
 // starting.
-func newObjectStore(cfg *config.Config) service.ObjectStore {
+func newObjectStore(cfg *config.Config) *s3.Client {
 	if !cfg.S3Enabled {
 		return nil
 	}
@@ -258,6 +276,7 @@ func newObjectStore(cfg *config.Config) service.ObjectStore {
 		SessionToken:     credentials.SessionToken,
 		HTTPClient:       &http.Client{Timeout: cfg.S3Timeout},
 		StreamHTTPClient: newStreamHTTPClient(cfg.S3Timeout),
+		UploadHTTPClient: newUploadHTTPClient(cfg.S3Timeout),
 	})
 	if err != nil {
 		log.Printf("WARN dataset files: %v", err)
@@ -270,6 +289,18 @@ func newObjectStore(cfg *config.Config) service.ObjectStore {
 // carry a total Timeout: that value also bounds reading the response body, and
 // a preview or PDF stream legitimately outlives a metadata call.
 func newStreamHTTPClient(headerTimeout time.Duration) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = headerTimeout
+	return &http.Client{Transport: transport}
+}
+
+// newUploadHTTPClient builds the client used for multipart uploads. One 8 MiB
+// part can take well over the 5s metadata timeout on a slow uplink, so only
+// the response-header wait is bounded and the request context owns the rest.
+func newUploadHTTPClient(headerTimeout time.Duration) *http.Client {
+	if headerTimeout < 5*time.Minute {
+		headerTimeout = 5 * time.Minute
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = headerTimeout
 	return &http.Client{Transport: transport}
@@ -293,6 +324,34 @@ func newWorkspaceCluster(cfg *config.Config) *kube.Client {
 	}
 	if err != nil {
 		log.Printf("WARN studio: %v", err)
+		return nil
+	}
+	return client
+}
+
+// newRegistrationCluster builds the write-capable client used to register
+// uploaded models and datasets into the CubeStack catalogs. It is nil when no
+// Kubernetes API is reachable, in which case registration reports
+// REGISTRATION_UNAVAILABLE while uploads keep working.
+func newRegistrationCluster(cfg *config.Config) *kube.Client {
+	timeout := cfg.ModelLibraryTimeout
+	if cfg.DatasetLibraryTimeout > timeout {
+		timeout = cfg.DatasetLibraryTimeout
+	}
+	if timeout < 10*time.Second {
+		timeout = 10 * time.Second
+	}
+	if url := datasetAPIURL(cfg); url != "" {
+		client, err := kube.NewAPIClient(url, timeout)
+		if err != nil {
+			log.Printf("WARN upload registration: %v", err)
+			return nil
+		}
+		return client
+	}
+	client, err := kube.NewInClusterClient(timeout)
+	if err != nil {
+		log.Printf("WARN upload registration: %v", err)
 		return nil
 	}
 	return client

@@ -14,6 +14,7 @@ export const datasetSearchSchema = z.object({
   q: filterValue,
   task: filterValue,
   sort: z.enum(DATASET_SORTS).optional().catch(undefined),
+  mine: z.boolean().optional().catch(undefined),
 })
 
 export type DatasetSearch = z.infer<typeof datasetSearchSchema>

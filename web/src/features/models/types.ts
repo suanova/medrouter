@@ -50,6 +50,7 @@ export interface ModelSummary {
   featured: boolean
   runnable?: boolean
   accelerator?: string
+  owner_id?: number
   created_at: string
   updated_at: string
 }

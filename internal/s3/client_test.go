@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -323,5 +324,143 @@ func TestNewRejectsInvalidPublicEndpoint(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected an error for a non-http public endpoint")
+	}
+}
+
+func TestUploadMultipartAssemblesPartsInOrder(t *testing.T) {
+	partSize := MaxUploadPartSize
+	data := make([]byte, partSize*2+1234)
+	for i := range data {
+		data[i] = byte(i % 251)
+	}
+
+	var (
+		uploadsCreated int
+		uploadsAborted int
+		completed      bool
+		parts          = map[string][]byte{}
+		uploadID       = "upload-1"
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		switch {
+		case r.Method == http.MethodPost && query.Has("uploads"):
+			uploadsCreated++
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = fmt.Fprintf(w, `<InitiateMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Bucket>medrouter</Bucket><Key>%s</Key><UploadId>%s</UploadId></InitiateMultipartUploadResult>`, strings.TrimPrefix(r.URL.Path, "/medrouter/"), uploadID)
+		case r.Method == http.MethodPut && query.Get("uploadId") == uploadID:
+			body, _ := io.ReadAll(r.Body)
+			parts[query.Get("partNumber")] = body
+			w.Header().Set("ETag", fmt.Sprintf(`"etag-%s"`, query.Get("partNumber")))
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPost && query.Get("uploadId") == uploadID:
+			body, _ := io.ReadAll(r.Body)
+			completed = strings.Contains(string(body), "<PartNumber>1</PartNumber>") &&
+				strings.Contains(string(body), "<PartNumber>2</PartNumber>") &&
+				strings.Contains(string(body), "<PartNumber>3</PartNumber>")
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = fmt.Fprint(w, `<CompleteMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Bucket>medrouter</Bucket><Key>models/qwen/config.json</Key><ETag>"final-etag"</ETag></CompleteMultipartUploadResult>`)
+		case r.Method == http.MethodDelete && query.Get("uploadId") == uploadID:
+			uploadsAborted++
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	client := testClient(t, server.URL)
+	result, err := client.Upload(context.Background(), strings.NewReader(string(data)), UploadOptions{
+		Bucket:      "medrouter",
+		Key:         "models/qwen/config.json",
+		ContentType: "application/json",
+		Size:        int64(len(data)),
+		PartSize:    64 << 20, // clamped to 8 MiB
+		Concurrency: 32,       // clamped to 8
+	})
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if uploadsCreated != 1 || uploadsAborted != 0 || !completed {
+		t.Fatalf("created=%d aborted=%d completed=%v", uploadsCreated, uploadsAborted, completed)
+	}
+	if result.Size != int64(len(data)) || result.Parts != 3 || result.ETag != "final-etag" {
+		t.Fatalf("result = %#v", result)
+	}
+	var rebuilt []byte
+	for _, n := range []string{"1", "2", "3"} {
+		rebuilt = append(rebuilt, parts[n]...)
+	}
+	if len(parts) != 3 || len(parts["1"]) != partSize || len(parts["2"]) != partSize || len(parts["3"]) != 1234 {
+		t.Fatalf("part sizes = %d/%d/%d", len(parts["1"]), len(parts["2"]), len(parts["3"]))
+	}
+	if string(rebuilt) != string(data) {
+		t.Fatal("reassembled object does not match input")
+	}
+}
+
+func TestUploadEmptyObjectUsesPut(t *testing.T) {
+	var (
+		putCount int
+		gotKey   string
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Query().Has("partNumber") {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		putCount++
+		gotKey = strings.TrimPrefix(r.URL.Path, "/medrouter/")
+		w.Header().Set("ETag", `"empty-etag"`)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := testClient(t, server.URL)
+	result, err := client.Upload(context.Background(), strings.NewReader(""), UploadOptions{
+		Bucket: "medrouter",
+		Key:    "models/empty.txt",
+		Size:   0,
+	})
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if putCount != 1 || gotKey != "models/empty.txt" || result.Size != 0 || result.ETag != "empty-etag" {
+		t.Fatalf("put=%d key=%q result=%#v", putCount, gotKey, result)
+	}
+}
+
+func TestUploadAbortsMultipartOnPartFailure(t *testing.T) {
+	var aborted bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		switch {
+		case r.Method == http.MethodPost && query.Has("uploads"):
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = fmt.Fprint(w, `<InitiateMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Bucket>medrouter</Bucket><Key>k</Key><UploadId>u2</UploadId></InitiateMultipartUploadResult>`)
+		case r.Method == http.MethodPut:
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprint(w, `<Error><Code>InternalError</Code></Error>`)
+		case r.Method == http.MethodDelete:
+			aborted = true
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	client := testClient(t, server.URL)
+	_, err := client.Upload(context.Background(), strings.NewReader(strings.Repeat("x", MinUploadPartSize)), UploadOptions{
+		Bucket: "medrouter", Key: "k", Size: MinUploadPartSize, PartSize: MinUploadPartSize, Concurrency: 1,
+	})
+	var s3Err *Error
+	if !errors.As(err, &s3Err) || s3Err.Reason != ReasonUnavailable {
+		t.Fatalf("err = %#v", err)
+	}
+	if !aborted {
+		t.Fatal("failed multipart upload was not aborted")
 	}
 }

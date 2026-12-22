@@ -76,6 +76,7 @@
   "Model hub": "模型广场",
   "Models": "模型",
   "Datasets": "数据集",
+  "Upload": "上传",
   "Models Supported": "支持模型",
   "Monthly Tokens": "月 Token",
   "Need a new verification code? Create your account again with the same email.": "需要新的验证码？请使用同一邮箱重新注册。",
@@ -431,7 +432,10 @@
         "API_ERROR": "暂时无法加载数据集目录，请稍后重试。",
         "default": "暂时无法加载数据集文件。"
       }
-    }
+    },
+    "kickerMine": "MODEL HUB · 我的模型库",
+    "titleMine": "我的模型库",
+    "leadMine": "管理你创建并登记到目录的模型，查看版本信息以及匹配的运行时配置。"
   },
   "datasets": {
     "kicker": "DATA HUB · 数据集",
@@ -626,7 +630,10 @@
         "API_ERROR": "暂时无法加载数据集目录，请稍后重试。",
         "default": "暂时无法加载数据集文件。"
       }
-    }
+    },
+    "kickerMine": "DATA HUB · 我的数据集库",
+    "titleMine": "我的数据集库",
+    "leadMine": "查看你创建并登记到目录的数据集，了解格式、规模、来源和访问条件。"
   },
   "studio": {
     "kicker": "STUDIO · 工作室",
@@ -1174,6 +1181,104 @@
     }
   },
   "Chat": "对话",
+  "uploads": {
+    "actions": {
+      "upload": "上传模型 / 数据集",
+      "uploadModel": "上传模型",
+      "uploadDataset": "上传数据集",
+      "myModels": "我的模型",
+      "myDatasets": "我的数据集",
+      "createModel": "创建模型",
+      "createDataset": "创建数据集"
+    },
+    "eyebrow": "上传",
+    "title": "上传模型与数据集",
+    "subtitle": "把模型权重或数据集文件直接上传到对象存储。私有内容只保存在“我的上传”，仅本人可见、可下载和删除；公开内容可登记到模型库或数据集库。",
+    "checking": "正在检查上传服务…",
+    "kind": {
+      "label": "类型",
+      "model": "模型",
+      "dataset": "数据集"
+    },
+    "visibility": {
+      "label": "可见性",
+      "private": "私有 (private)",
+      "public": "公开 (public)",
+      "privateHint": "私有文件写入 private/<你的用户 ID>/ 前缀，只出现在“我的上传”，不会登记到公共目录。",
+      "publicHint": "公开文件写入共享前缀，上传完成后可填写元数据登记到目录。"
+    },
+    "name": {
+      "label": "目标名称 / 版本",
+      "hint": "会作为 S3 中的目录名，例如 qwen3-8b/v1 或 pubmedqa/1.0；登记目录时按“名称/版本”拆分。"
+    },
+    "files": {
+      "label": "文件",
+      "choose": "选择文件",
+      "chooseFolder": "选择文件夹",
+      "clear": "清空",
+      "remove": "移除",
+      "retryFailed": "重试失败项 ({{count}})",
+      "limits": "单文件上限 {{max}}；分片 {{part}}，并发 {{threads}} 路。"
+    },
+    "submit": "开始上传",
+    "uploading": "上传中…",
+    "errors": {
+      "disabled": "上传功能未启用（需要配置 S3）。",
+      "nameRequired": "请填写目标名称。",
+      "filesRequired": "请至少选择一个文件。",
+      "failed": "上传失败"
+    },
+    "register": {
+      "title": "登记到目录",
+      "subtitle": "为已上传的{{kind}} {{name}} 填写展示信息，创建目录条目后即可在列表中看到。",
+      "close": "收起",
+      "submit": "登记到模型库/数据集库",
+      "success": "已登记到目录",
+      "viewModels": "前往模型库查看",
+      "viewDatasets": "前往数据集库查看",
+      "unavailable": "当前未连接 Kubernetes API，无法创建目录条目；文件已保存在“我的上传”。",
+      "fields": {
+        "displayName": "显示名称",
+        "publisher": "发布者",
+        "task": "任务类型",
+        "license": "许可证",
+        "architecture": "架构",
+        "quantization": "量化",
+        "format": "数据格式",
+        "size": "大小",
+        "recordCount": "记录数",
+        "tags": "标签（逗号分隔）",
+        "description": "描述"
+      },
+      "errors": {
+        "modelRequired": "模型需要填写架构和量化。",
+        "datasetRequired": "数据集需要填写数据格式。",
+        "recordCount": "记录数必须为正整数。",
+        "failed": "登记失败"
+      }
+    },
+    "mine": {
+      "title": "我的上传",
+      "subtitle": "只显示当前账号上传过的文件；私有文件支持下载和删除，公开文件可登记到目录。",
+      "refresh": "刷新",
+      "loading": "正在加载上传记录…",
+      "empty": "还没有上传记录。",
+      "summary": "{{count}} 个文件 · {{size}} · {{time}}",
+      "register": "登记到目录",
+      "download": "下载",
+      "delete": "删除",
+      "confirmDelete": "确定从对象存储删除这个私有文件吗？",
+      "deleted": "已删除",
+      "open": "前往我的上传管理"
+    },
+    "dialog": {
+      "createModel": "创建模型",
+      "createDataset": "创建数据集",
+      "description": "填写目标名称并选择文件上传；公开上传完成后可填写展示信息登记到目录。",
+      "close": "关闭"
+    },
+    "privateDone": "已上传到“我的上传”。"
+  },
   "dashboard": {
     "subtitle": "目录、工作台和对话集中在这里。",
     "actions": {

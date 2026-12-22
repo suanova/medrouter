@@ -41,6 +41,7 @@ type DatasetSummary struct {
 	// least one version is marked medrouter.io/runnable=true. The UI disables
 	// workspace launch until it is true.
 	StudioReady bool      `json:"studio_ready"`
+	OwnerID     int64     `json:"owner_id,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }

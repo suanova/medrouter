@@ -56,6 +56,7 @@ type ModelSummary struct {
 	Featured               bool      `json:"featured"`
 	Runnable               bool      `json:"runnable"`
 	Accelerator            string    `json:"accelerator,omitempty"`
+	OwnerID                int64     `json:"owner_id,omitempty"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`
 }

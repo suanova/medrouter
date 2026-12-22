@@ -1,6 +1,6 @@
 # MedRouter
 
-MedRouter 是一个面向 AI 模型的托管与分享平台（目标类似 Hugging Face / ModelScope）。当前是第一个可运行版本：**账号体系完整闭环**，并带有只读的模型库与数据集库（数据来自 CubeStack 集群 CRD）；模型上传、评测与在线推理尚未实现，首页内容暂留空。
+MedRouter 是一个面向 AI 模型的托管与分享平台（目标类似 Hugging Face / ModelScope）。当前版本包含：**账号体系完整闭环**、模型库与数据集库（数据来自 CubeStack 集群 CRD）、模型与数据集文件上传到 S3、文件浏览/预览/下载，以及 Studio 工作台与对话；评测与在线推理仍为只读目录展示。
 
 ## 当前功能
 
@@ -11,6 +11,7 @@ MedRouter 是一个面向 AI 模型的托管与分享平台（目标类似 Huggi
 - 完整账号界面（登录、注册、OAuth、仪表盘）与中英双语、亮/暗主题
 - 模型库列表 `/models` 与详情 `/models/$name`：直接读取 CubeStack `ModelVersion` / `InferenceRuntimeProfile`，展示模型卡、存储摘要、兼容运行时与全部版本；集群不可用时优雅降级
 - 数据集库列表 `/datasets` 与详情 `/datasets/$name`：读取 CubeStack `Dataset`，按语义名合并版本，展示格式、体积、记录数、版本与访问/去标识化/伦理等边界信息；与模型库独立降级
+- 模型 / 数据集上传（配置 S3 后启用）：登录用户在 `/upload` 选择模型或数据集、private 或 public，文件以 S3 multipart（默认 8 MiB 分片、8 并发）流式写入 `<S3_BUCKET>/models/...` 或 `.../datasets/...`；私有内容写入 `private/<userId>/`
 - 数据集 / 模型文件浏览（配置 S3 后启用）：在详情页「文件」tab 读取 `Dataset.spec.storage.s3.uri` 或 `ModelVersion.spec.storage.s3.uri`，按目录分页浏览；浏览公开，下载需登录并由后端签发短期预签名 URL
 - 工作室 `/studio`：模型与数据集目录的入口页，展示两个目录的最近更新与接入状态；普通用户每类（推理服务 / 开发环境 / 微调）最多一个工作区，换目标需先删除现有的；管理员不受此限制
 - 对话 `/chat`：接入集群里的 DeepSeek Harness（dsh）智能体，模型下拉包含用户自己部署且运行中的推理服务，以及平台通过 Secret 配置的外部 OpenAI 兼容模型；支持多轮会话、模型切换、预设、附件上传与产物下载；镜像内置演示文稿/医学写作/临床试验技能；对话历史存在浏览器，工作区、会话归属与产物按用户隔离
@@ -215,6 +216,10 @@ CI 工作流 [`.github/workflows/kind-postgres.yaml`](.github/workflows/kind-pos
 | `S3_DOWNLOAD_DAILY_QUOTA_BYTES` | `107374182400` | 单用户 24h 下载配额（100 GiB）；`0` 不限 |
 | `S3_DOWNLOAD_LARGE_THRESHOLD_BYTES` | `2147483648` | 超过此大小使用更长的下载 URL 有效期 |
 | `S3_DOWNLOAD_LARGE_TTL_SECONDS` | `3600` | 大文件的下载 URL 有效期 |
+| `S3_BUCKET` | `medrouter` | 模型/数据集上传写入的桶；凭据除读权限外还需 `PutObject`、分片上传与 `AbortMultipartUpload` |
+| `MC_UPLOAD_MULTIPART_SIZE` | `8MiB` | 上传分片大小（支持 `8MiB` 这类带单位写法）；上限 8 MiB，下限 5 MiB |
+| `MC_UPLOAD_MULTIPART_THREADS` | `8` | 单个上传并发上传的分片数；上限 8 |
+| `MC_UPLOAD_MAX_BYTES` | `53687091200` | 单文件上传上限（50 GiB）；`0` 不限 |
 | `DSH_ENABLED` | `false` | 启用「对话」页与 dsh 运行时转发 |
 | `DSH_BASE_URL` | 空 | dsh-api 地址（无路径），启用时必填 |
 | `DSH_HEADLESS_HOST` | 空 | headless Service 的 `host:port`；多副本时按用户 id 固定 Pod |
@@ -402,6 +407,18 @@ datasetFiles:
 
 完整说明（端点选择、UFile/US3 域名区别、大小上限、排查）见 [`helm/medrouter-chart/README.md`](helm/medrouter-chart/README.md#文件浏览与在线预览s3)。也可以把 AWS shared credentials 文件通过 `extraVolumes` 挂载，并设置 `datasetFiles.credentialsFile`；此时不需要 `existingSecret`。`cubestack-system/cubestack-s3-credentials` 的 `credentials` key 就是这种格式，但跨命名空间不能直接挂载，需要复制到 MedRouter 的命名空间或另建只读凭据。
 
+### 模型与数据集上传
+
+登录用户可在 `/upload` 页面（或直接调用 `POST /api/uploads`）上传模型与数据集文件。上传经 MedRouter 以 S3 multipart 流式写入，不整文件驻留内存：分片默认 8 MiB、并发 8 路（`MC_UPLOAD_MULTIPART_SIZE` / `MC_UPLOAD_MULTIPART_THREADS`，代码内分别封顶 8 MiB 与 8），每片 8 MiB 缓冲，单上传峰值内存约 64 MiB。
+
+- 私有（`visibility=private`）：`s3://<S3_BUCKET>/models/private/<userId>/<name>/<path>`、`.../datasets/private/<userId>/<name>/<path>`；`<userId>` 取自登录态，不可伪造。
+- 公开（`visibility=public`）：`s3://<S3_BUCKET>/models/<name>/<path>`、`.../datasets/<name>/<path>`。
+- `name` 为目标名称/版本（如 `qwen3-8b/v1`），`path` 为前缀内的文件相对路径（如 `config.json`、`train/part-0.parquet`）；拒绝绝对路径、`..`、反斜杠与控制字符。
+- 失败的分片上传会调用 `AbortMultipartUpload` 清理，不在桶里留下残片。
+- 上传同样要求 `S3_ENABLED=true` 且凭据具备写权限。
+- 每次成功上传会写入 `uploads` 表，`/upload` 页面的“我的上传”按当前账号列出历史记录：私有文件可下载、删除（删除会同步移除 S3 对象）；私有文件不会出现在公共目录。
+- 公开上传可在页面填写展示元数据（模型需架构/量化，数据集需格式）后登记到目录：创建 `ModelVersion` / `Dataset` CR，`spec.storage.s3.uri` 指向 `s3://<S3_BUCKET>/models/<name>` 或 `.../datasets/<name>`；同名版本已存在返回 `409 ALREADY_REGISTERED`。这需要服务账号拥有对应 CR 的 `create` 权限，否则返回 `403 REGISTRATION_FORBIDDEN`。
+
 ## API 概览
 
 响应统一为：
@@ -442,6 +459,12 @@ datasetFiles:
 | `DELETE` | `/api/chat/tasks/:id` | 请求中止当前轮次（需登录） |
 | `GET` | `/api/chat/tasks/:id/files/:key` | 同源代理下载本轮产物（需登录） |
 | `POST` | `/api/chat/uploads` | 上传单个附件（multipart，需登录；需配置共享卷） |
+| `GET` | `/api/uploads/status` | 上传开关、单文件上限、分片配置与目录登记能力（需登录） |
+| `POST` | `/api/uploads` | 上传单个模型/数据集文件（原始文件流，需登录；查询参数 `kind=model\|dataset`、`visibility=private\|public`、`name`、`path`），并记录到“我的上传” |
+| `GET` | `/api/uploads/mine` | 当前用户自己的上传记录（按类型/可见性/目标分组，可按 `kind`、`visibility` 过滤） |
+| `GET` | `/api/uploads/items/:id/download` | 为本人上传的文件签发下载 URL（校验归属） |
+| `DELETE` | `/api/uploads/items/:id` | 删除本人的私有上传文件（同时清理 S3 对象与记录；公开文件共享前缀不可在此删除） |
+| `POST` | `/api/uploads/register` | 为公开上传创建 `ModelVersion` / `Dataset` CR 登记到目录（需公共可见、填写必要元数据） |
 
 ## 测试
 
