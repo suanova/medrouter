@@ -1193,7 +1193,7 @@
     },
     "eyebrow": "上传",
     "title": "上传模型与数据集",
-    "subtitle": "把模型权重或数据集文件直接上传到对象存储。私有内容只保存在“我的上传”，仅本人可见、可下载和删除；公开内容可登记到模型库或数据集库。",
+    "subtitle": "把模型权重或数据集文件直接上传到平台。私有内容仅自己可见，可在“我的上传”中管理；公开内容可登记到模型库或数据集库。",
     "checking": "正在检查上传服务…",
     "kind": {
       "label": "类型",
@@ -1204,12 +1204,12 @@
       "label": "可见性",
       "private": "私有 (private)",
       "public": "公开 (public)",
-      "privateHint": "私有文件写入 private/<你的用户 ID>/ 前缀，只出现在“我的上传”，不会登记到公共目录。",
-      "publicHint": "公开文件写入共享前缀，上传完成后可填写元数据登记到目录。"
+      "privateHint": "仅自己可见，可在“我的上传”中下载或删除。",
+      "publicHint": "上传完成后可填写展示信息并登记到模型库或数据集库。"
     },
     "name": {
       "label": "目标名称 / 版本",
-      "hint": "会作为 S3 中的目录名，例如 qwen3-8b/v1 或 pubmedqa/1.0；登记目录时按“名称/版本”拆分。"
+      "hint": "例如 qwen3-8b/v1 或 pubmedqa/1.0。"
     },
     "files": {
       "label": "文件",
@@ -1224,20 +1224,20 @@
     "submit": "开始上传",
     "uploading": "上传中…",
     "errors": {
-      "disabled": "上传功能未启用（需要配置 S3）。",
+      "disabled": "上传功能暂不可用，请联系管理员。",
       "nameRequired": "请填写目标名称。",
       "filesRequired": "请至少选择一个文件。",
       "failed": "上传失败"
     },
     "register": {
       "title": "登记到目录",
-      "subtitle": "为已上传的{{kind}} {{name}} 填写展示信息，创建目录条目后即可在列表中看到。",
+      "subtitle": "为已上传的{{kind}} {{name}} 填写展示信息，登记后即可在列表中看到。",
       "close": "收起",
       "submit": "登记到模型库/数据集库",
       "success": "已登记到目录",
       "viewModels": "前往模型库查看",
       "viewDatasets": "前往数据集库查看",
-      "unavailable": "当前未连接 Kubernetes API，无法创建目录条目；文件已保存在“我的上传”。",
+      "unavailable": "目录登记服务暂不可用，请稍后重试或联系管理员；文件已保存在“我的上传”。",
       "fields": {
         "displayName": "显示名称",
         "publisher": "发布者",
@@ -1269,7 +1269,7 @@
       "register": "登记到目录",
       "download": "下载",
       "delete": "删除",
-      "confirmDelete": "确定从对象存储删除这个私有文件吗？",
+      "confirmDelete": "确定删除这个私有文件吗？删除后不可恢复。",
       "deleted": "已删除",
       "open": "前往我的上传管理"
     },

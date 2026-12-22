@@ -1201,7 +1201,7 @@
     },
     "eyebrow": "Upload",
     "title": "Upload models and datasets",
-    "subtitle": "Upload model weights or dataset files straight to object storage. Private uploads stay in My Uploads and are visible only to you; public uploads can be registered in the catalog.",
+    "subtitle": "Upload model weights or dataset files to the platform. Private uploads are visible only to you and managed in My Uploads; public uploads can be registered in the model or dataset library.",
     "checking": "Checking upload service…",
     "kind": {
       "label": "Type",
@@ -1212,12 +1212,12 @@
       "label": "Visibility",
       "private": "Private",
       "public": "Public",
-      "privateHint": "Private files are stored under private/<your user id>/ and only appear in My Uploads; they are never added to the public catalog.",
-      "publicHint": "Public files are stored under the shared prefix and can be registered in the catalog after upload."
+      "privateHint": "Visible only to you; download or delete it from My Uploads.",
+      "publicHint": "After uploading, add display details and register it in the model or dataset library."
     },
     "name": {
       "label": "Destination name / version",
-      "hint": "Used as the directory in S3, for example qwen3-8b/v1 or pubmedqa/1.0; catalog registration splits it into name/version."
+      "hint": "For example qwen3-8b/v1 or pubmedqa/1.0."
     },
     "files": {
       "label": "Files",
@@ -1232,20 +1232,20 @@
     "submit": "Start upload",
     "uploading": "Uploading…",
     "errors": {
-      "disabled": "Uploads are disabled (S3 must be configured).",
+      "disabled": "Uploads are temporarily unavailable. Please contact an administrator.",
       "nameRequired": "Enter a destination name.",
       "filesRequired": "Select at least one file.",
       "failed": "Upload failed"
     },
     "register": {
       "title": "Register in catalog",
-      "subtitle": "Add display metadata for the uploaded {{kind}} {{name}}. Once registered it appears in the library.",
+      "subtitle": "Add display details for the uploaded {{kind}} {{name}}; it will appear in the library once registered.",
       "close": "Close",
       "submit": "Register in catalog",
       "success": "Registered in the catalog",
       "viewModels": "Open model library",
       "viewDatasets": "Open dataset library",
-      "unavailable": "No Kubernetes API is connected, so catalog entries cannot be created; the files remain in My Uploads.",
+      "unavailable": "Catalog registration is temporarily unavailable. Please try again later or contact an administrator; the files remain in My Uploads.",
       "fields": {
         "displayName": "Display name",
         "publisher": "Publisher",
@@ -1277,7 +1277,7 @@
       "register": "Register",
       "download": "Download",
       "delete": "Delete",
-      "confirmDelete": "Delete this private file from object storage?",
+      "confirmDelete": "Delete this private file? This cannot be undone.",
       "deleted": "Deleted",
       "open": "Open My Uploads"
     },

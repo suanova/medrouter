@@ -304,16 +304,6 @@ export function UploadCreatePanel({
     setItems((current) => current.filter((item) => item.id !== id))
   }
 
-  const destinationPrefix = (() => {
-    const trimmed = name.trim().replace(/^\/+|\/+$/g, '')
-    if (!trimmed) return ''
-    const dir = kind === 'model' ? 'models' : 'datasets'
-    if (visibility === 'private') {
-      return `${dir}/private/${user?.id ?? '<id>'}/${trimmed}`
-    }
-    return `${dir}/${trimmed}`
-  })()
-
   const startUpload = async () => {
     setFormError('')
     setPrivateUploaded(false)
@@ -570,11 +560,6 @@ export function UploadCreatePanel({
                 <p className='text-xs text-muted-foreground'>
                   {t('uploads.name.hint')}
                 </p>
-                {destinationPrefix ? (
-                  <p className='break-all font-mono text-xs text-muted-foreground'>
-                    s3://medrouter/{destinationPrefix}/&lt;file&gt;
-                  </p>
-                ) : null}
                 <p className='text-xs text-muted-foreground'>
                   {visibility === 'private'
                     ? t('uploads.visibility.privateHint')
@@ -648,18 +633,6 @@ export function UploadCreatePanel({
                     event.target.value = ''
                   }}
                 />
-                <p className='text-xs text-muted-foreground'>
-                  {(status?.max_bytes ?? 0) > 0
-                    ? t('uploads.files.limits', {
-                        max: formatBytes(status?.max_bytes ?? 0),
-                        part: formatBytes(status?.multipart_size ?? 0),
-                        threads: status?.multipart_threads ?? 8,
-                      })
-                    : t('uploads.files.limitsUnlimited', {
-                        part: formatBytes(status?.multipart_size ?? 0),
-                        threads: status?.multipart_threads ?? 8,
-                      })}
-                </p>
               </div>
 
               {items.length > 0 ? (
@@ -774,8 +747,7 @@ export function UploadCreatePanel({
                       {t('uploads.register.success')}
                     </p>
                     <p className='mt-1 text-muted-foreground'>
-                      {regReceipt.catalog_name} · {regReceipt.version} ·{' '}
-                      <span className='font-mono text-xs'>{regReceipt.cr_name}</span>
+                      {regReceipt.catalog_name} · {regReceipt.version}
                     </p>
                     <div className='mt-2 flex flex-wrap gap-4'>
                       <Link
