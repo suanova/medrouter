@@ -19,7 +19,7 @@ import {
   filterDatasets,
   sortDatasets,
 } from '../filters'
-import { datasetListQueryOptions } from '../queries'
+import { datasetListQueryOptions, myDatasetListQueryOptions } from '../queries'
 import { DATASET_SORTS, resolveDatasetSort, type DatasetSearch, type DatasetSort } from '../search'
 import { DatasetListLoading } from './dataset-list-loading'
 import { DatasetListRow } from './dataset-list-row'
@@ -31,11 +31,11 @@ export function DatasetLibraryPage() {
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const search = routeApi.useSearch()
   const navigate = routeApi.useNavigate()
-  const { data, isPending, isError, isFetching, refetch } = useQuery(
-    datasetListQueryOptions
-  )
   const [createOpen, setCreateOpen] = useState(false)
   const user = useAuthStore((state) => state.user)
+  const { data, isPending, isError, isFetching, refetch } = useQuery(
+    search.mine && user ? myDatasetListQueryOptions : datasetListQueryOptions
+  )
 
   const filters = { q: search.q, task: search.task, mine: search.mine }
   const sort = resolveDatasetSort(search.sort)
@@ -45,7 +45,7 @@ export function DatasetLibraryPage() {
     const datasets = data?.datasets ?? []
     if (!filters.mine) return datasets
     if (!user) return []
-    return datasets.filter((dataset) => dataset.owner_id === user.id)
+    return datasets
   }, [data, filters.mine, user])
   const scopedVersionTotal = useMemo(
     () => scopedDatasets.reduce((sum, dataset) => sum + dataset.version_count, 0),

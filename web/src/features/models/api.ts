@@ -26,8 +26,11 @@ function unwrap<T>(envelope: ApiEnvelope<T>): T {
   return envelope.data
 }
 
-export async function fetchModelList(): Promise<ModelList> {
-  const response = await api.get<ApiEnvelope<ModelList>>('/models')
+export async function fetchModelList(mine = false): Promise<ModelList> {
+  const response = await api.get<ApiEnvelope<ModelList>>(
+    '/models',
+    mine ? { params: { mine: 1 } } : undefined
+  )
   return unwrap(response.data)
 }
 

@@ -51,6 +51,7 @@ export interface ModelSummary {
   runnable?: boolean
   accelerator?: string
   owner_id?: number
+  visibility?: 'private' | 'public'
   created_at: string
   updated_at: string
 }

@@ -166,7 +166,46 @@ func TestRegisterPublicDatasetCreatesDataset(t *testing.T) {
 	}
 }
 
-func TestRegisterRejectsPrivateAndInvalidMetadata(t *testing.T) {
+func TestRegisterPrivateModelCreatesOwnerScopedEntry(t *testing.T) {
+	fake := &fakeRegistrar{}
+	svc := NewUploadRegistrar(registerConfig(), fake)
+	receipt, apiErr := svc.Register(context.Background(), RegisterRequest{
+		Kind:         "model",
+		Visibility:   "private",
+		Name:         "qwen3-8b/v1",
+		UserID:       42,
+		DisplayName:  "My Qwen",
+		Description:  "Private model",
+		Architecture: "qwen3",
+		Quantization: "bf16",
+	})
+	if apiErr != nil {
+		t.Fatalf("Register: %v", apiErr)
+	}
+	if receipt.CatalogName != "qwen3-8b" || receipt.Ref != "private-42-qwen3-8b" ||
+		receipt.CRName != "model-private-42-qwen3-8b-v1" {
+		t.Fatalf("receipt = %#v", receipt)
+	}
+	if fake.modelSpec["model"] != "private-42-qwen3-8b" {
+		t.Fatalf("model spec = %#v", fake.modelSpec)
+	}
+	storage, _ := fake.modelSpec["storage"].(map[string]any)
+	s3Block, _ := storage["s3"].(map[string]any)
+	if s3Block["uri"] != "s3://medrouter/models/private/42/qwen3-8b/v1" {
+		t.Fatalf("storage = %#v", s3Block)
+	}
+	if fake.modelAnnotations[annotationVisibility] != "private" || fake.modelAnnotations[annotationOwnerID] != "42" {
+		t.Fatalf("annotations = %#v", fake.modelAnnotations)
+	}
+	if fake.overviewName != "overview-model-private-42-qwen3-8b" {
+		t.Fatalf("overview name = %q", fake.overviewName)
+	}
+	if body := fake.overviewData[kube.OverviewOverviewKey]; !strings.Contains(body, "model: private-42-qwen3-8b") {
+		t.Fatalf("overview body = %q", body)
+	}
+}
+
+func TestRegisterRejectsInvalidMetadata(t *testing.T) {
 	fake := &fakeRegistrar{}
 	svc := NewUploadRegistrar(registerConfig(), fake)
 
@@ -176,7 +215,8 @@ func TestRegisterRejectsPrivateAndInvalidMetadata(t *testing.T) {
 		code   string
 		status int
 	}{
-		{"private", RegisterRequest{Kind: "model", Visibility: "private", Name: "m/v1", Architecture: "qwen2", Quantization: "bf16"}, RegisterPrivateDenied, http.StatusBadRequest},
+		{"private without user", RegisterRequest{Kind: "model", Visibility: "private", Name: "m/v1", Architecture: "qwen2", Quantization: "bf16"}, "UNAUTHENTICATED", http.StatusUnauthorized},
+		{"invalid visibility", RegisterRequest{Kind: "model", Visibility: "team", Name: "m/v1", Architecture: "qwen2", Quantization: "bf16"}, RegisterInvalid, http.StatusBadRequest},
 		{"bad kind", RegisterRequest{Kind: "other", Visibility: "public", Name: "m/v1"}, RegisterInvalid, http.StatusBadRequest},
 		{"traversal", RegisterRequest{Kind: "model", Visibility: "public", Name: "../m/v1", Architecture: "qwen2", Quantization: "bf16"}, RegisterInvalid, http.StatusBadRequest},
 		{"missing arch", RegisterRequest{Kind: "model", Visibility: "public", Name: "m/v1", Quantization: "bf16"}, RegisterInvalid, http.StatusBadRequest},

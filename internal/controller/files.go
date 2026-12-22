@@ -31,6 +31,15 @@ func actorID(c *gin.Context) string {
 	return ""
 }
 
+// viewerUserID identifies the signed-in reader for owner-only private catalog
+// entries. Anonymous requests get zero and therefore only see public entries.
+func viewerUserID(c *gin.Context) int64 {
+	if user := middleware.CurrentUser(c); user != nil {
+		return user.ID
+	}
+	return 0
+}
+
 // downloadFile validates one file and either signs a presigned URL or reports
 // that the caller must stream /files/content instead.
 func downloadFile(c *gin.Context, files *service.FilesService, missing fileNotFound) {

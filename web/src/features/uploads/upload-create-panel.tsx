@@ -62,6 +62,7 @@ interface MineGroup {
 export interface RegisterReceipt {
   kind: string
   catalog_name: string
+  ref?: string
   version: string
   cr_name: string
   destination: string
@@ -223,17 +224,21 @@ export function UploadCreatePanel({
   const [items, setItems] = useState<UploadItem[]>([])
   const [uploading, setUploading] = useState(false)
   const [formError, setFormError] = useState('')
-  const [privateUploaded, setPrivateUploaded] = useState(false)
 
   const [registerTarget, setRegisterTarget] = useState<{
     kind: UploadKind
     name: string
+    visibility: Visibility
   } | null>(null)
   const [regForm, setRegForm] = useState<RegisterFormState>(emptyRegisterForm)
   const [regError, setRegError] = useState('')
   const [regSubmitting, setRegSubmitting] = useState(false)
   const [regReceipt, setRegReceipt] = useState<RegisterReceipt | null>(null)
-  const [inlinePendingName, setInlinePendingName] = useState('')
+  const [inlinePending, setInlinePending] = useState<{
+    kind: UploadKind
+    name: string
+    visibility: Visibility
+  } | null>(null)
 
   useEffect(() => {
     dirInputRef.current?.setAttribute('webkitdirectory', '')
@@ -309,7 +314,6 @@ export function UploadCreatePanel({
 
   const startUpload = async () => {
     setFormError('')
-    setPrivateUploaded(false)
     const trimmedName = name.trim().replace(/^\/+|\/+$/g, '')
     if (!enabled) {
       setFormError(t('uploads.errors.disabled'))
@@ -323,7 +327,7 @@ export function UploadCreatePanel({
       setFormError(t('uploads.errors.filesRequired'))
       return
     }
-    if (inlineMetadata && visibility === 'public') {
+    if (inlineMetadata) {
       if (!status?.registration_enabled) {
         setFormError(t('uploads.register.unavailable'))
         return
@@ -339,7 +343,7 @@ export function UploadCreatePanel({
 
     setRegReceipt(null)
     setRegError('')
-    setInlinePendingName('')
+    setInlinePending(null)
     setUploading(true)
     let succeeded = 0
     for (const item of pending) {
@@ -386,19 +390,16 @@ export function UploadCreatePanel({
     if (succeeded > 0) {
       refreshMine()
       onUploaded?.({ kind, visibility, name: trimmedName })
-      if (visibility === 'public') {
-        if (inlineMetadata) {
-          if (failed === 0) {
-            setInlinePendingName(trimmedName)
-            await submitRegister({ kind, name: trimmedName })
-          } else {
-            setFormError(t('uploads.errors.partialFailed'))
-          }
+      if (inlineMetadata) {
+        if (failed === 0) {
+          const target = { kind, name: trimmedName, visibility }
+          setInlinePending(target)
+          await submitRegister(target)
         } else {
-          setRegisterTarget({ kind, name: trimmedName })
+          setFormError(t('uploads.errors.partialFailed'))
         }
       } else {
-        setPrivateUploaded(true)
+        setRegisterTarget({ kind, name: trimmedName, visibility })
       }
     }
   }
@@ -414,14 +415,18 @@ export function UploadCreatePanel({
   }
 
   const selectForRegister = (group: MineGroup) => {
-    setRegisterTarget({ kind: group.kind, name: group.name })
+    setRegisterTarget({
+      kind: group.kind,
+      name: group.name,
+      visibility: group.visibility,
+    })
     requestAnimationFrame(() => {
       registerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }
 
   const validateRegisterFields = (targetKind: UploadKind): string => {
-    if (inlineMetadata && !regForm.display_name.trim()) {
+    if (!regForm.display_name.trim()) {
       return t('uploads.register.errors.displayNameRequired')
     }
     if (targetKind === 'model') {
@@ -439,7 +444,11 @@ export function UploadCreatePanel({
   }
 
   const submitRegister = async (
-    targetOverride?: { kind: UploadKind; name: string } | null
+    targetOverride?: {
+      kind: UploadKind
+      name: string
+      visibility: Visibility
+    } | null
   ) => {
     const target = targetOverride ?? registerTarget
     if (!target) return
@@ -447,7 +456,7 @@ export function UploadCreatePanel({
     const trimmedName = target.name.trim().replace(/^\/+|\/+$/g, '')
     const payload = {
       kind: target.kind,
-      visibility: 'public',
+      visibility: target.visibility,
       name: trimmedName,
       display_name: regForm.display_name.trim(),
       publisher: regForm.publisher.trim(),
@@ -525,8 +534,7 @@ export function UploadCreatePanel({
 <div className='mt-4 grid gap-4 sm:grid-cols-2'>
   <div className='space-y-2'>
     <Label htmlFor='reg-display-name'>
-      {t('uploads.register.fields.displayName')}
-      {inlineMetadata ? ' *' : ''}
+      {t('uploads.register.fields.displayName')} *
     </Label>
     <Input
       id='reg-display-name'
@@ -790,6 +798,10 @@ export function UploadCreatePanel({
                 </p>
               </div>
 
+              {inlineMetadata ? (
+                <div className='mt-5'>{registerFields}</div>
+              ) : null}
+
               <div className='mt-5 space-y-3'>
                 <Label>{t('uploads.files.label')}</Label>
                 <div className='flex flex-wrap gap-2'>
@@ -908,20 +920,6 @@ export function UploadCreatePanel({
                 </ul>
               ) : null}
 
-              {inlineMetadata && visibility === 'public' ? (
-                <div className='space-y-4'>
-                  <div>
-                    <h3 className='text-sm font-semibold'>
-                      {t('uploads.register.basicTitle')}
-                    </h3>
-                    <p className='mt-1 text-xs text-muted-foreground'>
-                      {t('uploads.register.basicHint')}
-                    </p>
-                  </div>
-                  {registerFields}
-                </div>
-              ) : null}
-
               {formError ? (
                 <p className='mt-4 text-sm text-destructive'>{formError}</p>
               ) : null}
@@ -941,31 +939,16 @@ export function UploadCreatePanel({
                 </Button>
               </div>
 
-              {privateUploaded ? (
-                <div className='mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm'>
-                  <span>{t('uploads.privateDone')}</span>
-                  <Link
-                    to='/upload'
-                    onClick={onClose}
-                    className='font-medium underline underline-offset-4'
-                  >
-                    {t('uploads.mine.open')}
-                  </Link>
-                </div>
-              ) : null}
-
-              {inlineMetadata && visibility === 'public' && regError ? (
+              {inlineMetadata && regError ? (
                 <div className='mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm'>
                   <span className='text-destructive'>{regError}</span>
-                  {inlinePendingName ? (
+                  {inlinePending ? (
                     <Button
                       type='button'
                       variant='outline'
                       size='sm'
                       disabled={uploading || regSubmitting}
-                      onClick={() =>
-                        void submitRegister({ kind, name: inlinePendingName })
-                      }
+                      onClick={() => void submitRegister(inlinePending)}
                     >
                       {regSubmitting ? (
                         <Loader2 aria-hidden='true' className='h-4 w-4 animate-spin' />
@@ -978,7 +961,7 @@ export function UploadCreatePanel({
                 </div>
               ) : null}
 
-              {inlineMetadata && visibility === 'public' && regReceipt ? (
+              {inlineMetadata && regReceipt ? (
                 <div className='rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm'>
                   <p className='flex items-center gap-2 font-medium text-emerald-700'>
                     <CheckCircle2 aria-hidden='true' className='h-4 w-4' />
@@ -990,7 +973,7 @@ export function UploadCreatePanel({
                   <div className='mt-2 flex flex-wrap gap-4'>
                     <Link
                       to={regReceipt.kind === 'model' ? '/models/$name' : '/datasets/$name'}
-                      params={{ name: regReceipt.catalog_name }}
+                      params={{ name: regReceipt.ref || regReceipt.catalog_name }}
                       onClick={onClose}
                       className='inline-flex text-sm font-medium underline underline-offset-4'
                     >
@@ -1049,7 +1032,7 @@ export function UploadCreatePanel({
                     <div className='mt-2 flex flex-wrap gap-4'>
                       <Link
                         to={regReceipt.kind === 'model' ? '/models/$name' : '/datasets/$name'}
-                        params={{ name: regReceipt.catalog_name }}
+                        params={{ name: regReceipt.ref || regReceipt.catalog_name }}
                         onClick={onClose}
                         className='inline-flex text-sm font-medium underline underline-offset-4'
                       >
@@ -1164,7 +1147,7 @@ export function UploadCreatePanel({
                             })}
                           </p>
                         </div>
-                        {group.visibility === 'public' && status?.registration_enabled ? (
+                        {status?.registration_enabled ? (
                           <Button
                             type='button'
                             size='sm'

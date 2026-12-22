@@ -273,8 +273,8 @@ type registerUploadBody struct {
 	RecordCount  *int64 `json:"record_count"`
 }
 
-// Register creates the public ModelVersion / Dataset CR pointing at the
-// uploaded prefix.
+// Register creates the ModelVersion / Dataset CR pointing at the uploaded
+// prefix. Public entries are shared; private entries stay owner-only.
 func (h *UploadController) Register(c *gin.Context) {
 	user := middleware.CurrentUser(c)
 	if user == nil {
@@ -290,11 +290,20 @@ func (h *UploadController) Register(c *gin.Context) {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.RegisterDisabled, "Catalog registration is unavailable"))
 		return
 	}
-	// Only register a prefix this user actually uploaded publicly. This keeps
-	// the catalog from gaining entries that point at nothing.
+	// Only register a prefix this user actually uploaded with the same
+	// visibility. This keeps the catalog from gaining entries that point at
+	// nothing, and prevents promoting another visibility's files.
+	visibility := strings.ToLower(strings.TrimSpace(body.Visibility))
+	if visibility == "" {
+		visibility = service.VisibilityPublic
+	}
+	if visibility != service.VisibilityPrivate && visibility != service.VisibilityPublic {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, service.RegisterInvalid, "visibility must be private or public"))
+		return
+	}
 	kind := strings.ToLower(strings.TrimSpace(body.Kind))
 	if kind == service.UploadKindModel || kind == service.UploadKindDataset {
-		rows, err := model.ListUploadsByOwner(user.ID, kind, service.VisibilityPublic)
+		rows, err := model.ListUploadsByOwner(user.ID, kind, visibility)
 		if err != nil {
 			log.Printf("WARN upload: verify registration history failed: %v", err)
 			common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "UPLOAD_HISTORY_FAILED", "Could not verify uploaded files"))
@@ -309,13 +318,13 @@ func (h *UploadController) Register(c *gin.Context) {
 			}
 		}
 		if !uploaded {
-			common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, service.RegisterInvalid, "Upload files to this public destination before registering"))
+			common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, service.RegisterInvalid, "Upload files to this destination before registering"))
 			return
 		}
 	}
 	receipt, apiErr := h.registrar.Register(c.Request.Context(), service.RegisterRequest{
 		Kind:         body.Kind,
-		Visibility:   body.Visibility,
+		Visibility:   visibility,
 		Name:         body.Name,
 		UserID:       user.ID,
 		DisplayName:  body.DisplayName,

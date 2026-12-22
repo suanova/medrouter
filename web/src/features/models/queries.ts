@@ -6,7 +6,15 @@ import { fetchModelDetail, fetchModelList, ModelNotFoundError } from './api'
 
 export const modelListQueryOptions = queryOptions({
   queryKey: ['models', 'list'],
-  queryFn: fetchModelList,
+  queryFn: () => fetchModelList(false),
+  staleTime: 30_000,
+  retry: CATALOG_RETRY_COUNT,
+  retryDelay: catalogRetryDelay,
+})
+
+export const myModelListQueryOptions = queryOptions({
+  queryKey: ['models', 'list', 'mine'],
+  queryFn: () => fetchModelList(true),
   staleTime: 30_000,
   retry: CATALOG_RETRY_COUNT,
   retryDelay: catalogRetryDelay,

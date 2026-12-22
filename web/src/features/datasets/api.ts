@@ -24,8 +24,11 @@ function unwrap<T>(envelope: ApiEnvelope<T>): T {
   return envelope.data
 }
 
-export async function fetchDatasetList(): Promise<DatasetList> {
-  const response = await api.get<ApiEnvelope<DatasetList>>('/datasets')
+export async function fetchDatasetList(mine = false): Promise<DatasetList> {
+  const response = await api.get<ApiEnvelope<DatasetList>>(
+    '/datasets',
+    mine ? { params: { mine: 1 } } : undefined
+  )
   return unwrap(response.data)
 }
 

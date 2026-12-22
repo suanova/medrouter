@@ -19,7 +19,7 @@ import {
   type ModelFilterState,
 } from '../filters'
 import { formatRelativeTime } from '../format'
-import { modelListQueryOptions } from '../queries'
+import { modelListQueryOptions, myModelListQueryOptions } from '../queries'
 import { resolveSort, type ModelSearch } from '../search'
 import { CatalogLoading } from './loading-states'
 import { CatalogToolbar } from './catalog-toolbar'
@@ -44,12 +44,12 @@ export function ModelLibraryPage() {
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const search = routeApi.useSearch()
   const navigate = routeApi.useNavigate()
-  const { data, isPending, isError, isFetching, refetch } = useQuery(
-    modelListQueryOptions
-  )
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const user = useAuthStore((state) => state.user)
+  const { data, isPending, isError, isFetching, refetch } = useQuery(
+    search.mine && user ? myModelListQueryOptions : modelListQueryOptions
+  )
 
   const filters: ModelFilterState = useMemo(
     () => ({
@@ -78,7 +78,7 @@ export function ModelLibraryPage() {
     const models = data?.models ?? []
     if (!filters.mine) return models
     if (!user) return []
-    return models.filter((model) => model.owner_id === user.id)
+    return models
   }, [data, filters.mine, user])
   const scopedVersionTotal = useMemo(
     () => scopedModels.reduce((sum, model) => sum + model.version_count, 0),

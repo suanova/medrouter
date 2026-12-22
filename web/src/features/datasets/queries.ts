@@ -10,7 +10,15 @@ import {
 
 export const datasetListQueryOptions = queryOptions({
   queryKey: ['datasets', 'list'],
-  queryFn: fetchDatasetList,
+  queryFn: () => fetchDatasetList(false),
+  staleTime: 30_000,
+  retry: CATALOG_RETRY_COUNT,
+  retryDelay: catalogRetryDelay,
+})
+
+export const myDatasetListQueryOptions = queryOptions({
+  queryKey: ['datasets', 'list', 'mine'],
+  queryFn: () => fetchDatasetList(true),
   staleTime: 30_000,
   retry: CATALOG_RETRY_COUNT,
   retryDelay: catalogRetryDelay,

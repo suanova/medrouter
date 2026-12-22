@@ -19,9 +19,10 @@ import (
 	"github.com/suanova/medrouter/internal/kube"
 )
 
-// Upload registration creates a public ModelVersion or Dataset CR pointing at
-// an uploaded prefix so the entry appears in the catalog. Private uploads stay
-// in "我的上传" and are deliberately not registered in the shared catalog.
+// Upload registration creates a ModelVersion or Dataset CR pointing at an
+// uploaded prefix so the entry appears in the library. Public entries are
+// visible to everyone; private entries carry the owner annotation and are only
+// exposed to their uploader through the "mine" views.
 const (
 	RegisterDisabled      = "REGISTRATION_UNAVAILABLE"
 	RegisterInvalid       = "INVALID_REGISTRATION"
@@ -104,6 +105,7 @@ type RegisterRequest struct {
 type RegisterReceipt struct {
 	Kind               string `json:"kind"`
 	CatalogName        string `json:"catalog_name"`
+	Ref                string `json:"ref,omitempty"`
 	Version            string `json:"version"`
 	CRName             string `json:"cr_name"`
 	Destination        string `json:"destination"`
@@ -111,7 +113,7 @@ type RegisterReceipt struct {
 	Message            string `json:"message,omitempty"`
 }
 
-// Register validates metadata and creates the public catalog CR. Creation is
+// Register validates metadata and creates the catalog CR. Creation is
 // idempotent only in the sense that an existing CR returns 409, so a repeated
 // click never overwrites curation done on the cluster.
 func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*RegisterReceipt, *common.APIError) {
@@ -129,9 +131,15 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	default:
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "kind must be model or dataset")
 	}
-	if strings.ToLower(strings.TrimSpace(req.Visibility)) != VisibilityPublic {
-		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterPrivateDenied,
-			"Private uploads stay in My Uploads and are not added to the public catalog")
+	visibility := strings.ToLower(strings.TrimSpace(req.Visibility))
+	if visibility == "" {
+		visibility = VisibilityPublic
+	}
+	if visibility != VisibilityPrivate && visibility != VisibilityPublic {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "visibility must be private or public")
+	}
+	if visibility == VisibilityPrivate && req.UserID <= 0 {
+		return nil, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Private registrations require a signed-in user")
 	}
 	name, err := normalizeRelative(req.Name, false)
 	if err != nil {
@@ -142,13 +150,19 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	}
 
 	catalogName, version := splitUploadName(name)
-	crName := uploadCRName(kind, catalogName, version)
+	// Private entries live in their uploader's own namespace so two users can
+	// use the same display name without leaking or merging into each other.
+	resourceName := catalogName
+	if visibility == VisibilityPrivate {
+		resourceName = fmt.Sprintf("private-%d-%s", req.UserID, catalogName)
+	}
+	crName := uploadCRName(kind, resourceName, version)
 	if crName == "" {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "name cannot be converted into a Kubernetes resource name")
 	}
 
 	annotations := map[string]string{
-		annotationVisibility: VisibilityPublic,
+		annotationVisibility: visibility,
 		annotationSource:     "upload",
 	}
 	if req.UserID > 0 {
@@ -167,6 +181,9 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		"medrouter.io/uploaded":        "true",
 	}
 	s3URI := fmt.Sprintf("s3://%s/%s/%s", r.bucket, kindDir, name)
+	if visibility == VisibilityPrivate {
+		s3URI = fmt.Sprintf("s3://%s/%s/private/%d/%s", r.bucket, kindDir, req.UserID, name)
+	}
 
 	switch kind {
 	case UploadKindModel:
@@ -186,7 +203,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 			return nil, common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This model version is already registered")
 		}
 		spec := map[string]any{
-			"model":        catalogName,
+			"model":        resourceName,
 			"version":      version,
 			"architecture": architecture,
 			"quantization": quantization,
@@ -211,7 +228,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 			return nil, common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This dataset version is already registered")
 		}
 		spec := map[string]any{
-			"dataset": catalogName,
+			"dataset": resourceName,
 			"version": version,
 			"format":  format,
 			"storage": map[string]any{
@@ -233,7 +250,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		}
 	}
 
-	overviewConfigured := r.ensureOverview(ctx, kind, catalogName, req.DisplayName, req.Description)
+	overviewConfigured := r.ensureOverview(ctx, kind, resourceName, req.DisplayName, req.Description)
 	for _, fn := range r.invalidators {
 		if fn != nil {
 			fn()
@@ -243,6 +260,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	return &RegisterReceipt{
 		Kind:               kind,
 		CatalogName:        catalogName,
+		Ref:                resourceName,
 		Version:            version,
 		CRName:             crName,
 		Destination:        fmt.Sprintf("%s/%s", kindDir, name),

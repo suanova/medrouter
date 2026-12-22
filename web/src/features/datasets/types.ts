@@ -39,6 +39,7 @@ export interface DatasetSummary {
   featured: boolean
   studio_ready: boolean
   owner_id?: number
+  visibility?: 'private' | 'public'
   created_at: string
   updated_at: string
 }

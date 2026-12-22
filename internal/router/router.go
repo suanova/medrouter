@@ -47,14 +47,17 @@ func New(d Deps) *gin.Engine {
 	api.Use(middleware.LimitBody(), middleware.RequireSameOrigin(d.Config.PublicOrigin))
 
 	api.GET("/status", d.Status.Get)
-	api.GET("/models", d.Models.List)
-	api.GET("/models/:name", d.Models.Get)
+	// Catalog routes are public, but OptionalAuth lets a signed-in user see
+	// their own private uploads and the "mine" filtered library.
+	catalog := api.Group("", middleware.OptionalAuth(d.Sessions))
+	catalog.GET("/models", d.Models.List)
+	catalog.GET("/models/:name", d.Models.Get)
 	// Browsing is public; downloading a file requires a signed-in user.
-	api.GET("/models/:name/files", d.Models.Files)
-	api.GET("/datasets", d.Datasets.List)
-	api.GET("/datasets/:name", d.Datasets.Get)
+	catalog.GET("/models/:name/files", d.Models.Files)
+	catalog.GET("/datasets", d.Datasets.List)
+	catalog.GET("/datasets/:name", d.Datasets.Get)
 	// Browsing is public; downloading a file requires a signed-in user.
-	api.GET("/datasets/:name/files", d.Datasets.Files)
+	catalog.GET("/datasets/:name/files", d.Datasets.Files)
 	api.POST("/user/register", d.Users.Register)
 	api.POST("/user/login", d.Users.Login)
 	api.POST("/user/auth/logout", d.Users.Logout)

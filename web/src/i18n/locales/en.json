@@ -1201,7 +1201,7 @@
     },
     "eyebrow": "Upload",
     "title": "Upload models and datasets",
-    "subtitle": "Upload model weights or dataset files to the platform. Private uploads are visible only to you and managed in My Uploads; public uploads can be registered in the model or dataset library.",
+    "subtitle": "Upload model weights or dataset files directly to the platform. Choose public or private when creating: both appear in My Models / My Datasets, while public entries are visible to everyone and private entries only to you.",
     "checking": "Checking upload service…",
     "kind": {
       "label": "Type",
@@ -1212,8 +1212,8 @@
       "label": "Visibility",
       "private": "Private",
       "public": "Public",
-      "privateHint": "Visible only to you; download or delete it from My Uploads.",
-      "publicHint": "After uploading, add display details and register it in the model or dataset library."
+      "privateHint": "Visible only to you; appears in My Models / My Datasets.",
+      "publicHint": "Visible to everyone; appears in the model or dataset library."
     },
     "name": {
       "label": "Destination name / version",
@@ -1240,13 +1240,13 @@
     },
     "register": {
       "title": "Register in catalog",
-      "subtitle": "Add display details for the uploaded {{kind}} {{name}}; it will appear in the library once registered.",
+      "subtitle": "Add basic information for the uploaded {{kind}} {{name}}; it will then appear in the library.",
       "close": "Close",
       "submit": "Register in catalog",
       "success": "Registered in the catalog",
       "viewModels": "Open model library",
       "viewDatasets": "Open dataset library",
-      "unavailable": "Catalog registration is temporarily unavailable. Please try again later or contact an administrator; the files remain in My Uploads.",
+      "unavailable": "Catalog service is temporarily unavailable. Please try again later or contact an administrator; the files remain in your upload history.",
       "fields": {
         "displayName": "Display name",
         "publisher": "Publisher",
@@ -1274,7 +1274,7 @@
     },
     "mine": {
       "title": "My Uploads",
-      "subtitle": "Only files uploaded by this account are listed. Private files can be downloaded or deleted; public files can be registered in the catalog.",
+      "subtitle": "Only files uploaded by this account are listed. Both public and private files can be registered in the catalog; private files can be downloaded or deleted.",
       "refresh": "Refresh",
       "loading": "Loading uploads…",
       "empty": "No uploads yet.",
@@ -1289,7 +1289,7 @@
     "dialog": {
       "createModel": "Create model",
       "createDataset": "Create dataset",
-      "description": "Fill in the basic information and choose files. Public creations are registered directly in the model or dataset library; private uploads stay in My Uploads.",
+      "description": "Fill in the basic information and choose files. The entry will appear in My Models / My Datasets; public entries are visible to everyone, private entries only to you.",
       "close": "Close"
     },
     "privateDone": "Uploaded to My Uploads."

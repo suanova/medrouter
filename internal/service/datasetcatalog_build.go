@@ -102,6 +102,7 @@ func summarizeDatasetGroup(group datasetGroup) DatasetSummary {
 		Featured:         strings.EqualFold(strings.TrimSpace(annotations[annotationFeatured]), "true"),
 		StudioReady:      datasetVersionsRunnable(group),
 		OwnerID:          catalogOwnerID(annotations),
+		Visibility:       catalogVisibility(annotations),
 		Tags:             datasetTags(annotations, latest),
 	}
 	if summary.Publisher == "" {

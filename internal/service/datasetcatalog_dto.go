@@ -42,6 +42,7 @@ type DatasetSummary struct {
 	// workspace launch until it is true.
 	StudioReady bool      `json:"studio_ready"`
 	OwnerID     int64     `json:"owner_id,omitempty"`
+	Visibility  string    `json:"visibility,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }

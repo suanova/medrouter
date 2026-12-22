@@ -84,20 +84,38 @@ func (c *ModelCatalog) Invalidate() {
 	c.mu.Unlock()
 }
 
-// List returns the projected catalog, refreshing it when the TTL expires.
+// List returns the public catalog, refreshing it when the TTL expires.
 func (c *ModelCatalog) List(ctx context.Context) *ModelList {
-	return c.snapshot(ctx).list
+	return c.ListFor(ctx, 0, false)
 }
 
-// Detail returns the expanded model and whether ref exists. When the catalog
-// is unavailable the returned detail carries the availability status and
-// found is false.
+// ListFor projects the catalog for one viewer. The shared catalog hides
+// private entries; mine returns only entries owned by viewerID, including
+// private uploads.
+func (c *ModelCatalog) ListFor(ctx context.Context, viewerID int64, mine bool) *ModelList {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return snap.list
+	}
+	return filterModelList(snap.list, viewerID, mine)
+}
+
+// Detail returns the expanded public model and whether ref exists.
 func (c *ModelCatalog) Detail(ctx context.Context, ref string) (*ModelDetail, bool) {
+	return c.DetailFor(ctx, ref, 0)
+}
+
+// DetailFor expands a model visible to viewerID: public entries plus that
+// viewer's private entries. When the catalog is unavailable the returned detail
+// carries the availability status and found is false.
+func (c *ModelCatalog) DetailFor(ctx context.Context, ref string, viewerID int64) (*ModelDetail, bool) {
 	snap := c.snapshot(ctx)
 	if !snap.available {
 		return &ModelDetail{CatalogStatus: snap.list.CatalogStatus}, false
 	}
-	detail, ok := BuildModelDetail(snap.list, snap.mvs, snap.profiles, ref)
+	mvs := filterModelVersionsForViewer(snap.mvs, viewerID)
+	base := &ModelList{CatalogStatus: snap.list.CatalogStatus}
+	detail, ok := BuildModelDetail(base, mvs, snap.profiles, ref)
 	if !ok {
 		return nil, false
 	}
@@ -105,6 +123,29 @@ func (c *ModelCatalog) Detail(ctx context.Context, ref string) (*ModelDetail, bo
 		detail.Overview = ov
 	}
 	return detail, true
+}
+
+// CanAccessVersion reports whether viewerID may browse a model version's
+// files. An unavailable catalog returns true so the file browser can surface
+// the catalog availability error instead of a misleading 404.
+func (c *ModelCatalog) CanAccessVersion(ctx context.Context, name, versionRef string, viewerID int64) bool {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return true
+	}
+	group, ok := findGroup(groupModelVersions(filterModelVersionsForViewer(snap.mvs, viewerID)), name)
+	if !ok {
+		return false
+	}
+	if ref := strings.TrimSpace(versionRef); ref != "" {
+		for _, version := range group.versions {
+			if version.Metadata.Name == ref || version.Spec.Version == ref {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // ResolveVersionStorage resolves one ModelVersion for the file browser. It
