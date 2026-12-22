@@ -47,6 +47,10 @@ export function DatasetLibraryPage() {
     if (!user) return []
     return datasets.filter((dataset) => dataset.owner_id === user.id)
   }, [data, filters.mine, user])
+  const scopedVersionTotal = useMemo(
+    () => scopedDatasets.reduce((sum, dataset) => sum + dataset.version_count, 0),
+    [scopedDatasets]
+  )
   const taskFacets = useMemo(() => buildTaskFacets(scopedDatasets), [scopedDatasets])
   const visible = useMemo(
     () => sortDatasets(filterDatasets(scopedDatasets, filters), sort),
@@ -96,8 +100,12 @@ export function DatasetLibraryPage() {
             notes={
               data?.available
                 ? [
-                    t('datasets.headNotes.datasets', { count: data.total }),
-                    t('datasets.headNotes.versions', { count: data.version_total }),
+                    t('datasets.headNotes.datasets', {
+                      count: filters.mine ? scopedDatasets.length : data.total,
+                    }),
+                    t('datasets.headNotes.versions', {
+                      count: filters.mine ? scopedVersionTotal : data.version_total,
+                    }),
                     t('datasets.headNotes.formats', { count: formatCount }),
                   ]
                 : []
@@ -235,12 +243,14 @@ export function DatasetLibraryPage() {
                     ) : null}
                   </label>
                   <span className='ml-result-line'>
-                    {activeCount > 0
+                    {activeCount > 0 && (filters.mine ? scopedDatasets.length : data.total) > 0
                       ? t('datasets.results', {
                           count: visible.length,
-                          total: data.total,
+                          total: filters.mine ? scopedDatasets.length : data.total,
                         })
-                      : t('datasets.resultsAll', { count: data.total })}
+                      : t('datasets.resultsAll', {
+                          count: filters.mine ? scopedDatasets.length : data.total,
+                        })}
                   </span>
                   {activeCount > 0 ? (
                     <button

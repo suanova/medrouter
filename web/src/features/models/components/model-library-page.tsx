@@ -80,6 +80,10 @@ export function ModelLibraryPage() {
     if (!user) return []
     return models.filter((model) => model.owner_id === user.id)
   }, [data, filters.mine, user])
+  const scopedVersionTotal = useMemo(
+    () => scopedModels.reduce((sum, model) => sum + model.version_count, 0),
+    [scopedModels]
+  )
   const facets = useMemo(() => buildFacets(scopedModels), [scopedModels])
   const visible = useMemo(
     () => sortModels(filterModels(scopedModels, filters), sort),
@@ -157,17 +161,22 @@ export function ModelLibraryPage() {
             lead={t(search.mine ? 'models.leadMine' : 'models.lead')}
             notes={
               data?.available
-                ? [
-                    t('models.headNotes.models', { count: data.total }),
-                    t('models.headNotes.versions', { count: data.version_total }),
-                    ...(data.profiles_available
-                      ? [
-                          t('models.headNotes.profiles', {
-                            count: data.profile_total,
-                          }),
-                        ]
-                      : []),
-                  ]
+                ? filters.mine
+                  ? [
+                      t('models.headNotes.models', { count: scopedModels.length }),
+                      t('models.headNotes.versions', { count: scopedVersionTotal }),
+                    ]
+                  : [
+                      t('models.headNotes.models', { count: data.total }),
+                      t('models.headNotes.versions', { count: data.version_total }),
+                      ...(data.profiles_available
+                        ? [
+                            t('models.headNotes.profiles', {
+                              count: data.profile_total,
+                            }),
+                          ]
+                        : []),
+                    ]
                 : []
             }
             actions={
@@ -269,7 +278,7 @@ export function ModelLibraryPage() {
                     query={search.q ?? ''}
                     onQueryChange={(value) => updateSearch({ q: value || undefined })}
                     resultCount={visible.length}
-                    total={data.total}
+                    total={filters.mine ? scopedModels.length : data.total}
                     filtered={activeCount > 0}
                     activeCount={activeCount}
                     filters={filters}

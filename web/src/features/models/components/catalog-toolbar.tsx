@@ -65,7 +65,7 @@ export function CatalogToolbar({
           ) : null}
         </label>
         <span className='ml-result-line'>
-          {filtered
+          {filtered && total > 0
             ? t('models.results', { count: resultCount, total })
             : t('models.resultsAll', { count: total })}
         </span>
