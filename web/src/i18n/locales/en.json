@@ -1235,7 +1235,8 @@
       "disabled": "Uploads are temporarily unavailable. Please contact an administrator.",
       "nameRequired": "Enter a destination name.",
       "filesRequired": "Select at least one file.",
-      "failed": "Upload failed"
+      "failed": "Upload failed",
+      "partialFailed": "Some files failed to upload. Retry the failed files before registering."
     },
     "register": {
       "title": "Register in catalog",
@@ -1263,9 +1264,13 @@
         "modelRequired": "Architecture and quantization are required for a model.",
         "datasetRequired": "Format is required for a dataset.",
         "recordCount": "Record count must be a positive integer.",
-        "failed": "Registration failed"
+        "failed": "Registration failed",
+        "displayNameRequired": "Enter a display name."
       },
-      "viewDetail": "View details"
+      "viewDetail": "View details",
+      "basicTitle": "Basic information",
+      "basicHint": "These details are shown on the model or dataset detail page.",
+      "retry": "Retry registration"
     },
     "mine": {
       "title": "My Uploads",
@@ -1284,7 +1289,7 @@
     "dialog": {
       "createModel": "Create model",
       "createDataset": "Create dataset",
-      "description": "Enter a destination name and choose files to upload; after a public upload you can register it in the catalog.",
+      "description": "Fill in the basic information and choose files. Public creations are registered directly in the model or dataset library; private uploads stay in My Uploads.",
       "close": "Close"
     },
     "privateDone": "Uploaded to My Uploads."

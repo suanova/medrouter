@@ -32,6 +32,7 @@ export function UploadDialog({ open, kind, onClose }: UploadDialogProps) {
         initialVisibility='public'
         showKindSelector={false}
         plain
+        inlineMetadata
         onClose={onClose}
         onRegistered={() => {
           void queryClient.invalidateQueries({

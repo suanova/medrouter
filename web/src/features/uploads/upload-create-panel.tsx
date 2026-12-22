@@ -185,6 +185,7 @@ export interface UploadCreatePanelProps {
   showKindSelector?: boolean
   showMine?: boolean
   plain?: boolean
+  inlineMetadata?: boolean
   onClose?: () => void
   onUploaded?: (info: {
     kind: UploadKind
@@ -201,6 +202,7 @@ export function UploadCreatePanel({
   showKindSelector = true,
   showMine = false,
   plain = false,
+  inlineMetadata = false,
   onClose,
   onUploaded,
   onRegistered,
@@ -231,6 +233,7 @@ export function UploadCreatePanel({
   const [regError, setRegError] = useState('')
   const [regSubmitting, setRegSubmitting] = useState(false)
   const [regReceipt, setRegReceipt] = useState<RegisterReceipt | null>(null)
+  const [inlinePendingName, setInlinePendingName] = useState('')
 
   useEffect(() => {
     dirInputRef.current?.setAttribute('webkitdirectory', '')
@@ -320,9 +323,23 @@ export function UploadCreatePanel({
       setFormError(t('uploads.errors.filesRequired'))
       return
     }
+    if (inlineMetadata && visibility === 'public') {
+      if (!status?.registration_enabled) {
+        setFormError(t('uploads.register.unavailable'))
+        return
+      }
+      const invalid = validateRegisterFields(kind)
+      if (invalid) {
+        setFormError(invalid)
+        return
+      }
+    }
     const pending = items.filter((item) => item.state !== 'done')
     if (pending.length === 0) return
 
+    setRegReceipt(null)
+    setRegError('')
+    setInlinePendingName('')
     setUploading(true)
     let succeeded = 0
     for (const item of pending) {
@@ -365,11 +382,21 @@ export function UploadCreatePanel({
       }
     }
     setUploading(false)
+    const failed = pending.length - succeeded
     if (succeeded > 0) {
       refreshMine()
       onUploaded?.({ kind, visibility, name: trimmedName })
       if (visibility === 'public') {
-        setRegisterTarget({ kind, name: trimmedName })
+        if (inlineMetadata) {
+          if (failed === 0) {
+            setInlinePendingName(trimmedName)
+            await submitRegister({ kind, name: trimmedName })
+          } else {
+            setFormError(t('uploads.errors.partialFailed'))
+          }
+        } else {
+          setRegisterTarget({ kind, name: trimmedName })
+        }
       } else {
         setPrivateUploaded(true)
       }
@@ -393,12 +420,33 @@ export function UploadCreatePanel({
     })
   }
 
-  const submitRegister = async () => {
-    if (!registerTarget) return
+  const validateRegisterFields = (targetKind: UploadKind): string => {
+    if (inlineMetadata && !regForm.display_name.trim()) {
+      return t('uploads.register.errors.displayNameRequired')
+    }
+    if (targetKind === 'model') {
+      if (!regForm.architecture.trim() || !regForm.quantization.trim()) {
+        return t('uploads.register.errors.modelRequired')
+      }
+    } else if (!regForm.format.trim()) {
+      return t('uploads.register.errors.datasetRequired')
+    }
+    const rawCount = regForm.record_count.trim()
+    if (rawCount && (!Number.isFinite(Number(rawCount)) || Number(rawCount) <= 0)) {
+      return t('uploads.register.errors.recordCount')
+    }
+    return ''
+  }
+
+  const submitRegister = async (
+    targetOverride?: { kind: UploadKind; name: string } | null
+  ) => {
+    const target = targetOverride ?? registerTarget
+    if (!target) return
     setRegError('')
-    const trimmedName = registerTarget.name.trim().replace(/^\/+|\/+$/g, '')
+    const trimmedName = target.name.trim().replace(/^\/+|\/+$/g, '')
     const payload = {
-      kind: registerTarget.kind,
+      kind: target.kind,
       visibility: 'public',
       name: trimmedName,
       display_name: regForm.display_name.trim(),
@@ -415,17 +463,9 @@ export function UploadCreatePanel({
         ? Number(regForm.record_count.trim())
         : null,
     }
-    if (registerTarget.kind === 'model') {
-      if (!payload.architecture || !payload.quantization) {
-        setRegError(t('uploads.register.errors.modelRequired'))
-        return
-      }
-    } else if (!payload.format) {
-      setRegError(t('uploads.register.errors.datasetRequired'))
-      return
-    }
-    if (payload.record_count !== null && (!Number.isFinite(payload.record_count) || payload.record_count <= 0)) {
-      setRegError(t('uploads.register.errors.recordCount'))
+    const invalid = validateRegisterFields(target.kind)
+    if (invalid) {
+      setRegError(invalid)
       return
     }
     setRegSubmitting(true)
@@ -440,7 +480,7 @@ export function UploadCreatePanel({
       setRegReceipt(response.data.data)
       toast.success(t('uploads.register.success'))
       void queryClient.invalidateQueries({
-        queryKey: [registerTarget.kind === 'model' ? 'models' : 'datasets', 'list'],
+        queryKey: [target.kind === 'model' ? 'models' : 'datasets', 'list'],
       })
       onRegistered?.(response.data.data)
     } catch (error) {
@@ -480,6 +520,189 @@ export function UploadCreatePanel({
   }
 
   const failedCount = items.filter((item) => item.state === 'error').length
+
+  const registerFields = (
+<div className='mt-4 grid gap-4 sm:grid-cols-2'>
+  <div className='space-y-2'>
+    <Label htmlFor='reg-display-name'>
+      {t('uploads.register.fields.displayName')}
+      {inlineMetadata ? ' *' : ''}
+    </Label>
+    <Input
+      id='reg-display-name'
+      placeholder='Qwen3-8B'
+      value={regForm.display_name}
+      onChange={(event) =>
+        setRegForm((prev) => ({
+          ...prev,
+          display_name: event.target.value,
+        }))
+      }
+    />
+  </div>
+  <div className='space-y-2'>
+    <Label htmlFor='reg-publisher'>
+      {t('uploads.register.fields.publisher')}
+    </Label>
+    <Input
+      id='reg-publisher'
+      value={regForm.publisher}
+      onChange={(event) =>
+        setRegForm((prev) => ({
+          ...prev,
+          publisher: event.target.value,
+        }))
+      }
+    />
+  </div>
+  <div className='space-y-2'>
+    <Label htmlFor='reg-task'>
+      {t('uploads.register.fields.task')}
+    </Label>
+    <Input
+      id='reg-task'
+      value={regForm.task}
+      placeholder='chat / sft'
+      onChange={(event) =>
+        setRegForm((prev) => ({ ...prev, task: event.target.value }))
+      }
+    />
+  </div>
+  <div className='space-y-2'>
+    <Label htmlFor='reg-license'>
+      {t('uploads.register.fields.license')}
+    </Label>
+    <Input
+      id='reg-license'
+      value={regForm.license}
+      placeholder='Apache-2.0'
+      onChange={(event) =>
+        setRegForm((prev) => ({
+          ...prev,
+          license: event.target.value,
+        }))
+      }
+    />
+  </div>
+  {(registerTarget?.kind ?? kind) === 'model' ? (
+    <>
+      <div className='space-y-2'>
+        <Label htmlFor='reg-architecture'>
+          {t('uploads.register.fields.architecture')} *
+        </Label>
+        <Input
+          id='reg-architecture'
+          value={regForm.architecture}
+          placeholder='qwen2'
+          onChange={(event) =>
+            setRegForm((prev) => ({
+              ...prev,
+              architecture: event.target.value,
+            }))
+          }
+        />
+      </div>
+      <div className='space-y-2'>
+        <Label htmlFor='reg-quantization'>
+          {t('uploads.register.fields.quantization')} *
+        </Label>
+        <Input
+          id='reg-quantization'
+          value={regForm.quantization}
+          placeholder='bf16'
+          onChange={(event) =>
+            setRegForm((prev) => ({
+              ...prev,
+              quantization: event.target.value,
+            }))
+          }
+        />
+      </div>
+    </>
+  ) : (
+    <>
+      <div className='space-y-2'>
+        <Label htmlFor='reg-format'>
+          {t('uploads.register.fields.format')} *
+        </Label>
+        <Input
+          id='reg-format'
+          value={regForm.format}
+          placeholder='Parquet'
+          onChange={(event) =>
+            setRegForm((prev) => ({
+              ...prev,
+              format: event.target.value,
+            }))
+          }
+        />
+      </div>
+      <div className='space-y-2'>
+        <Label htmlFor='reg-size'>
+          {t('uploads.register.fields.size')}
+        </Label>
+        <Input
+          id='reg-size'
+          value={regForm.size}
+          placeholder='1.2Gi'
+          onChange={(event) =>
+            setRegForm((prev) => ({
+              ...prev,
+              size: event.target.value,
+            }))
+          }
+        />
+      </div>
+      <div className='space-y-2'>
+        <Label htmlFor='reg-records'>
+          {t('uploads.register.fields.recordCount')}
+        </Label>
+        <Input
+          id='reg-records'
+          inputMode='numeric'
+          value={regForm.record_count}
+          placeholder='120000'
+          onChange={(event) =>
+            setRegForm((prev) => ({
+              ...prev,
+              record_count: event.target.value,
+            }))
+          }
+        />
+      </div>
+    </>
+  )}
+  <div className='space-y-2 sm:col-span-2'>
+    <Label htmlFor='reg-tags'>
+      {t('uploads.register.fields.tags')}
+    </Label>
+    <Input
+      id='reg-tags'
+      value={regForm.tags}
+      placeholder='qwen2, medical'
+      onChange={(event) =>
+        setRegForm((prev) => ({ ...prev, tags: event.target.value }))
+      }
+    />
+  </div>
+  <div className='space-y-2 sm:col-span-2'>
+    <Label htmlFor='reg-description'>
+      {t('uploads.register.fields.description')}
+    </Label>
+    <textarea
+      id='reg-description'
+      rows={3}
+      value={regForm.description}
+      onChange={(event) =>
+        setRegForm((prev) => ({
+          ...prev,
+          description: event.target.value,
+        }))
+      }
+      className='flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+    />
+  </div>
+</div>  )
 
   if (statusQuery.isLoading) {
     return (
@@ -685,12 +908,30 @@ export function UploadCreatePanel({
                 </ul>
               ) : null}
 
+              {inlineMetadata && visibility === 'public' ? (
+                <div className='space-y-4'>
+                  <div>
+                    <h3 className='text-sm font-semibold'>
+                      {t('uploads.register.basicTitle')}
+                    </h3>
+                    <p className='mt-1 text-xs text-muted-foreground'>
+                      {t('uploads.register.basicHint')}
+                    </p>
+                  </div>
+                  {registerFields}
+                </div>
+              ) : null}
+
               {formError ? (
                 <p className='mt-4 text-sm text-destructive'>{formError}</p>
               ) : null}
 
               <div className='mt-5 flex items-center justify-end gap-3'>
-                <Button type='button' disabled={uploading} onClick={() => void startUpload()}>
+                <Button
+                  type='button'
+                  disabled={uploading || (inlineMetadata && (regSubmitting || Boolean(regReceipt)))}
+                  onClick={() => void startUpload()}
+                >
                   {uploading ? (
                     <Loader2 aria-hidden='true' className='h-4 w-4 animate-spin' />
                   ) : (
@@ -712,9 +953,65 @@ export function UploadCreatePanel({
                   </Link>
                 </div>
               ) : null}
+
+              {inlineMetadata && visibility === 'public' && regError ? (
+                <div className='mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm'>
+                  <span className='text-destructive'>{regError}</span>
+                  {inlinePendingName ? (
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      disabled={uploading || regSubmitting}
+                      onClick={() =>
+                        void submitRegister({ kind, name: inlinePendingName })
+                      }
+                    >
+                      {regSubmitting ? (
+                        <Loader2 aria-hidden='true' className='h-4 w-4 animate-spin' />
+                      ) : (
+                        <RotateCw aria-hidden='true' className='h-4 w-4' />
+                      )}
+                      {t('uploads.register.retry')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {inlineMetadata && visibility === 'public' && regReceipt ? (
+                <div className='rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm'>
+                  <p className='flex items-center gap-2 font-medium text-emerald-700'>
+                    <CheckCircle2 aria-hidden='true' className='h-4 w-4' />
+                    {t('uploads.register.success')}
+                  </p>
+                  <p className='mt-1 text-muted-foreground'>
+                    {regReceipt.catalog_name} · {regReceipt.version}
+                  </p>
+                  <div className='mt-2 flex flex-wrap gap-4'>
+                    <Link
+                      to={regReceipt.kind === 'model' ? '/models/$name' : '/datasets/$name'}
+                      params={{ name: regReceipt.catalog_name }}
+                      onClick={onClose}
+                      className='inline-flex text-sm font-medium underline underline-offset-4'
+                    >
+                      {t('uploads.register.viewDetail')}
+                    </Link>
+                    <Link
+                      to={regReceipt.kind === 'model' ? '/models' : '/datasets'}
+                      search={{ mine: true }}
+                      onClick={onClose}
+                      className='inline-flex text-sm font-medium underline underline-offset-4'
+                    >
+                      {regReceipt.kind === 'model'
+                        ? t('uploads.register.viewModels')
+                        : t('uploads.register.viewDatasets')}
+                    </Link>
+                  </div>
+                </div>
+              ) : null}
             </div>
 
-            {registerTarget && status?.registration_enabled ? (
+            {!inlineMetadata && registerTarget && status?.registration_enabled ? (
               <div
                 ref={registerRef}
                 className={plain ? 'space-y-5' : 'rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'}
@@ -772,185 +1069,7 @@ export function UploadCreatePanel({
                   </div>
                 ) : (
                   <>
-                    <div className='mt-4 grid gap-4 sm:grid-cols-2'>
-                      <div className='space-y-2'>
-                        <Label htmlFor='reg-display-name'>
-                          {t('uploads.register.fields.displayName')}
-                        </Label>
-                        <Input
-                          id='reg-display-name'
-                          value={regForm.display_name}
-                          onChange={(event) =>
-                            setRegForm((prev) => ({
-                              ...prev,
-                              display_name: event.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                      <div className='space-y-2'>
-                        <Label htmlFor='reg-publisher'>
-                          {t('uploads.register.fields.publisher')}
-                        </Label>
-                        <Input
-                          id='reg-publisher'
-                          value={regForm.publisher}
-                          onChange={(event) =>
-                            setRegForm((prev) => ({
-                              ...prev,
-                              publisher: event.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                      <div className='space-y-2'>
-                        <Label htmlFor='reg-task'>
-                          {t('uploads.register.fields.task')}
-                        </Label>
-                        <Input
-                          id='reg-task'
-                          value={regForm.task}
-                          placeholder='chat / sft'
-                          onChange={(event) =>
-                            setRegForm((prev) => ({ ...prev, task: event.target.value }))
-                          }
-                        />
-                      </div>
-                      <div className='space-y-2'>
-                        <Label htmlFor='reg-license'>
-                          {t('uploads.register.fields.license')}
-                        </Label>
-                        <Input
-                          id='reg-license'
-                          value={regForm.license}
-                          placeholder='Apache-2.0'
-                          onChange={(event) =>
-                            setRegForm((prev) => ({
-                              ...prev,
-                              license: event.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                      {registerTarget.kind === 'model' ? (
-                        <>
-                          <div className='space-y-2'>
-                            <Label htmlFor='reg-architecture'>
-                              {t('uploads.register.fields.architecture')} *
-                            </Label>
-                            <Input
-                              id='reg-architecture'
-                              value={regForm.architecture}
-                              placeholder='qwen2'
-                              onChange={(event) =>
-                                setRegForm((prev) => ({
-                                  ...prev,
-                                  architecture: event.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className='space-y-2'>
-                            <Label htmlFor='reg-quantization'>
-                              {t('uploads.register.fields.quantization')} *
-                            </Label>
-                            <Input
-                              id='reg-quantization'
-                              value={regForm.quantization}
-                              placeholder='bf16'
-                              onChange={(event) =>
-                                setRegForm((prev) => ({
-                                  ...prev,
-                                  quantization: event.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className='space-y-2'>
-                            <Label htmlFor='reg-format'>
-                              {t('uploads.register.fields.format')} *
-                            </Label>
-                            <Input
-                              id='reg-format'
-                              value={regForm.format}
-                              placeholder='Parquet'
-                              onChange={(event) =>
-                                setRegForm((prev) => ({
-                                  ...prev,
-                                  format: event.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className='space-y-2'>
-                            <Label htmlFor='reg-size'>
-                              {t('uploads.register.fields.size')}
-                            </Label>
-                            <Input
-                              id='reg-size'
-                              value={regForm.size}
-                              placeholder='1.2Gi'
-                              onChange={(event) =>
-                                setRegForm((prev) => ({
-                                  ...prev,
-                                  size: event.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className='space-y-2'>
-                            <Label htmlFor='reg-records'>
-                              {t('uploads.register.fields.recordCount')}
-                            </Label>
-                            <Input
-                              id='reg-records'
-                              inputMode='numeric'
-                              value={regForm.record_count}
-                              placeholder='120000'
-                              onChange={(event) =>
-                                setRegForm((prev) => ({
-                                  ...prev,
-                                  record_count: event.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                        </>
-                      )}
-                      <div className='space-y-2 sm:col-span-2'>
-                        <Label htmlFor='reg-tags'>
-                          {t('uploads.register.fields.tags')}
-                        </Label>
-                        <Input
-                          id='reg-tags'
-                          value={regForm.tags}
-                          placeholder='qwen2, medical'
-                          onChange={(event) =>
-                            setRegForm((prev) => ({ ...prev, tags: event.target.value }))
-                          }
-                        />
-                      </div>
-                      <div className='space-y-2 sm:col-span-2'>
-                        <Label htmlFor='reg-description'>
-                          {t('uploads.register.fields.description')}
-                        </Label>
-                        <textarea
-                          id='reg-description'
-                          rows={3}
-                          value={regForm.description}
-                          onChange={(event) =>
-                            setRegForm((prev) => ({
-                              ...prev,
-                              description: event.target.value,
-                            }))
-                          }
-                          className='flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
-                        />
-                      </div>
-                    </div>
+                    {registerFields}
                     {regError ? (
                       <p className='mt-3 text-sm text-destructive'>{regError}</p>
                     ) : null}
@@ -971,7 +1090,7 @@ export function UploadCreatePanel({
               </div>
             ) : null}
 
-            {registerTarget && !status?.registration_enabled ? (
+            {!inlineMetadata && registerTarget && !status?.registration_enabled ? (
               <div className='rounded-2xl border bg-muted/30 p-5 text-sm text-muted-foreground'>
                 {t('uploads.register.unavailable')}
               </div>

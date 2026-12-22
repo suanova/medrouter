@@ -1227,7 +1227,8 @@
       "disabled": "上传功能暂不可用，请联系管理员。",
       "nameRequired": "请填写目标名称。",
       "filesRequired": "请至少选择一个文件。",
-      "failed": "上传失败"
+      "failed": "上传失败",
+      "partialFailed": "部分文件上传失败，请重试失败项后再登记。"
     },
     "register": {
       "title": "登记到目录",
@@ -1255,9 +1256,13 @@
         "modelRequired": "模型需要填写架构和量化。",
         "datasetRequired": "数据集需要填写数据格式。",
         "recordCount": "记录数必须为正整数。",
-        "failed": "登记失败"
+        "failed": "登记失败",
+        "displayNameRequired": "请填写显示名称。"
       },
-      "viewDetail": "查看详情"
+      "viewDetail": "查看详情",
+      "basicTitle": "基本信息",
+      "basicHint": "这些信息会展示在模型或数据集详情页，请完整填写。",
+      "retry": "重新登记"
     },
     "mine": {
       "title": "我的上传",
@@ -1276,7 +1281,7 @@
     "dialog": {
       "createModel": "创建模型",
       "createDataset": "创建数据集",
-      "description": "填写目标名称并选择文件上传；公开上传完成后可填写展示信息登记到目录。",
+      "description": "填写基本信息并选择文件上传；公开创建完成后会直接登记到模型库/数据集库，私有内容仅保存在“我的上传”。",
       "close": "关闭"
     },
     "privateDone": "已上传到“我的上传”。"
