@@ -134,9 +134,9 @@ datasetFiles:
     # bounded (8 * 8 MiB of buffers per active upload).
     multipartSize: 8MiB
     multipartThreads: 8
-    # Per-file limit; 0 disables the cap. The server's read/write deadline for
-    # one upload is 2 hours.
-    maxBytes: 53687091200
+    # Per-file limit; 0 disables the cap (the default). The server's
+    # read/write deadline for one upload is 2 hours.
+    maxBytes: 0
   preview:
     enabled: true
     # Text previews read at most this many bytes from the head of a file; the

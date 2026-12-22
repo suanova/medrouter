@@ -219,7 +219,7 @@ CI 工作流 [`.github/workflows/kind-postgres.yaml`](.github/workflows/kind-pos
 | `S3_BUCKET` | `medrouter` | 模型/数据集上传写入的桶；凭据除读权限外还需 `PutObject`、分片上传与 `AbortMultipartUpload` |
 | `MC_UPLOAD_MULTIPART_SIZE` | `8MiB` | 上传分片大小（支持 `8MiB` 这类带单位写法）；上限 8 MiB，下限 5 MiB |
 | `MC_UPLOAD_MULTIPART_THREADS` | `8` | 单个上传并发上传的分片数；上限 8 |
-| `MC_UPLOAD_MAX_BYTES` | `53687091200` | 单文件上传上限（50 GiB）；`0` 不限 |
+| `MC_UPLOAD_MAX_BYTES` | `0` | 单文件上传上限；`0` 不限（默认） |
 | `DSH_ENABLED` | `false` | 启用「对话」页与 dsh 运行时转发 |
 | `DSH_BASE_URL` | 空 | dsh-api 地址（无路径），启用时必填 |
 | `DSH_HEADLESS_HOST` | 空 | headless Service 的 `host:port`；多副本时按用户 id 固定 Pod |
@@ -401,7 +401,7 @@ datasetFiles:
     imageMaxBytes: 10485760
     pdfMaxBytes: 33554432
   download:
-    maxBytes: 53687091200       # 单文件 50 GiB
+    maxBytes: 0                 # 单文件不设上限
     dailyQuotaBytes: 107374182400
 ```
 
@@ -418,6 +418,7 @@ datasetFiles:
 - 上传同样要求 `S3_ENABLED=true` 且凭据具备写权限。
 - 每次成功上传会写入 `uploads` 表，`/upload` 页面的“我的上传”按当前账号列出历史记录：私有文件可下载、删除（删除会同步移除 S3 对象）；私有文件不会出现在公共目录。
 - 公开上传可在页面填写展示元数据（模型需架构/量化，数据集需格式）后登记到目录：创建 `ModelVersion` / `Dataset` CR，`spec.storage.s3.uri` 指向 `s3://<S3_BUCKET>/models/<name>` 或 `.../datasets/<name>`；同名版本已存在返回 `409 ALREADY_REGISTERED`。这需要服务账号拥有对应 CR 的 `create` 权限，否则返回 `403 REGISTRATION_FORBIDDEN`。
+- 登记时若尚未存在对应 overview，会在 `modelLibrary.overviewNamespace`（默认 `cubestack-system`）创建 overview ConfigMap：`overview-model-<model>` 或 `overview-dataset-<dataset>`，标签 `medrouter.io/overview=true`，`data.overview.yaml` 写入 `model`/`dataset` 与 `description`（未填写描述时回落显示名称）。已有同模型/数据集的 overview 不会被覆盖。该流程需要 overview Role 拥有 ConfigMap 的 `create` 权限。
 
 ## API 概览
 

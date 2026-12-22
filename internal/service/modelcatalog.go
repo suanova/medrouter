@@ -74,6 +74,16 @@ func NewModelCatalog(cfg *config.Config, source kube.Source) *ModelCatalog {
 	}
 }
 
+// Invalidate drops the cached snapshot so the next read observes recent
+// cluster writes (for example a model registered right after upload).
+func (c *ModelCatalog) Invalidate() {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	c.mu.Lock()
+	c.current = nil
+	c.mu.Unlock()
+}
+
 // List returns the projected catalog, refreshing it when the TTL expires.
 func (c *ModelCatalog) List(ctx context.Context) *ModelList {
 	return c.snapshot(ctx).list

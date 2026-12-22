@@ -184,6 +184,7 @@ export interface UploadCreatePanelProps {
   initialName?: string
   showKindSelector?: boolean
   showMine?: boolean
+  plain?: boolean
   onClose?: () => void
   onUploaded?: (info: {
     kind: UploadKind
@@ -199,6 +200,7 @@ export function UploadCreatePanel({
   initialName,
   showKindSelector = true,
   showMine = false,
+  plain = false,
   onClose,
   onUploaded,
   onRegistered,
@@ -209,7 +211,7 @@ export function UploadCreatePanel({
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dirInputRef = useRef<HTMLInputElement>(null)
-  const registerRef = useRef<HTMLElement>(null)
+  const registerRef = useRef<HTMLDivElement>(null)
 
   const [kind, setKind] = useState<UploadKind>(initialKind ?? 'model')
   const [visibility, setVisibility] = useState<Visibility>(
@@ -506,12 +508,12 @@ export function UploadCreatePanel({
   }
 
   return (
-    <div className='space-y-6'>
-            <section className='rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'>
+    <div className={plain ? 'space-y-5' : 'space-y-6'}>
+            <div className={plain ? 'space-y-5' : 'rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'}>
               <div className={cn('grid gap-5', showKindSelector && 'sm:grid-cols-2')}>
                 {showKindSelector ? (
                   <div className='space-y-2'>
-                    <Label>{t('uploads.kind.label')}</Label>
+                    <Label className='block'>{t('uploads.kind.label')}</Label>
                     <div className='inline-flex rounded-lg border bg-muted/40 p-1'>
                       {(['model', 'dataset'] as UploadKind[]).map((value) => (
                         <button
@@ -534,8 +536,8 @@ export function UploadCreatePanel({
                 ) : null}
 
                 <div className='space-y-2'>
-                  <Label>{t('uploads.visibility.label')}</Label>
-                  <div className='inline-flex rounded-lg border bg-muted/40 p-1'>
+                  <Label className='block'>{t('uploads.visibility.label')}</Label>
+                  <div className='inline-flex w-fit rounded-lg border bg-muted/40 p-1'>
                     {(['private', 'public'] as Visibility[]).map((value) => (
                       <button
                         key={value}
@@ -647,11 +649,16 @@ export function UploadCreatePanel({
                   }}
                 />
                 <p className='text-xs text-muted-foreground'>
-                  {t('uploads.files.limits', {
-                    max: formatBytes(status?.max_bytes ?? 0),
-                    part: formatBytes(status?.multipart_size ?? 0),
-                    threads: status?.multipart_threads ?? 8,
-                  })}
+                  {(status?.max_bytes ?? 0) > 0
+                    ? t('uploads.files.limits', {
+                        max: formatBytes(status?.max_bytes ?? 0),
+                        part: formatBytes(status?.multipart_size ?? 0),
+                        threads: status?.multipart_threads ?? 8,
+                      })
+                    : t('uploads.files.limitsUnlimited', {
+                        part: formatBytes(status?.multipart_size ?? 0),
+                        threads: status?.multipart_threads ?? 8,
+                      })}
                 </p>
               </div>
 
@@ -732,12 +739,12 @@ export function UploadCreatePanel({
                   </Link>
                 </div>
               ) : null}
-            </section>
+            </div>
 
             {registerTarget && status?.registration_enabled ? (
-              <section
+              <div
                 ref={registerRef}
-                className='rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'
+                className={plain ? 'space-y-5' : 'rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'}
               >
                 <div className='flex flex-wrap items-start justify-between gap-3'>
                   <div>
@@ -770,16 +777,26 @@ export function UploadCreatePanel({
                       {regReceipt.catalog_name} · {regReceipt.version} ·{' '}
                       <span className='font-mono text-xs'>{regReceipt.cr_name}</span>
                     </p>
-                    <Link
-                      to={regReceipt.kind === 'model' ? '/models' : '/datasets'}
-                      search={{ mine: true }}
-                      onClick={onClose}
-                      className='mt-2 inline-flex text-sm font-medium underline underline-offset-4'
-                    >
-                      {regReceipt.kind === 'model'
-                        ? t('uploads.register.viewModels')
-                        : t('uploads.register.viewDatasets')}
-                    </Link>
+                    <div className='mt-2 flex flex-wrap gap-4'>
+                      <Link
+                        to={regReceipt.kind === 'model' ? '/models/$name' : '/datasets/$name'}
+                        params={{ name: regReceipt.catalog_name }}
+                        onClick={onClose}
+                        className='inline-flex text-sm font-medium underline underline-offset-4'
+                      >
+                        {t('uploads.register.viewDetail')}
+                      </Link>
+                      <Link
+                        to={regReceipt.kind === 'model' ? '/models' : '/datasets'}
+                        search={{ mine: true }}
+                        onClick={onClose}
+                        className='inline-flex text-sm font-medium underline underline-offset-4'
+                      >
+                        {regReceipt.kind === 'model'
+                          ? t('uploads.register.viewModels')
+                          : t('uploads.register.viewDatasets')}
+                      </Link>
+                    </div>
                   </div>
                 ) : (
                   <>
@@ -979,7 +996,7 @@ export function UploadCreatePanel({
                     </div>
                   </>
                 )}
-              </section>
+              </div>
             ) : null}
 
             {registerTarget && !status?.registration_enabled ? (

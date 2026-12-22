@@ -1218,7 +1218,8 @@
       "clear": "清空",
       "remove": "移除",
       "retryFailed": "重试失败项 ({{count}})",
-      "limits": "单文件上限 {{max}}；分片 {{part}}，并发 {{threads}} 路。"
+      "limits": "单文件上限 {{max}}；分片 {{part}}，并发 {{threads}} 路。",
+      "limitsUnlimited": "分片 {{part}}，并发 {{threads}} 路。"
     },
     "submit": "开始上传",
     "uploading": "上传中…",
@@ -1255,7 +1256,8 @@
         "datasetRequired": "数据集需要填写数据格式。",
         "recordCount": "记录数必须为正整数。",
         "failed": "登记失败"
-      }
+      },
+      "viewDetail": "查看详情"
     },
     "mine": {
       "title": "我的上传",

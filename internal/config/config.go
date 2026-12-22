@@ -422,7 +422,7 @@ func Load() (*Config, error) {
 		S3Bucket:               getenv("S3_BUCKET", "medrouter"),
 		UploadMultipartSize:    sizeEnv("MC_UPLOAD_MULTIPART_SIZE", defaultUploadMultipartSize),
 		UploadMultipartThreads: intEnv("MC_UPLOAD_MULTIPART_THREADS", maxUploadMultipartThreads),
-		UploadMaxBytes:         sizeEnv("MC_UPLOAD_MAX_BYTES", 50<<30),
+		UploadMaxBytes:         sizeEnv("MC_UPLOAD_MAX_BYTES", 0),
 
 		StudioEnabled:            boolEnv("STUDIO_ENABLED", false),
 		StudioDryRun:             boolEnv("STUDIO_DRY_RUN", true),

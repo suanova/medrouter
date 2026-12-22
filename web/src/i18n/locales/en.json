@@ -1226,7 +1226,8 @@
       "clear": "Clear",
       "remove": "Remove",
       "retryFailed": "Retry failed ({{count}})",
-      "limits": "Up to {{max}} per file; {{part}} parts, {{threads}} in parallel."
+      "limits": "Up to {{max}} per file; {{part}} parts, {{threads}} in parallel.",
+      "limitsUnlimited": "{{part}} parts, {{threads}} in parallel."
     },
     "submit": "Start upload",
     "uploading": "Uploading…",
@@ -1263,7 +1264,8 @@
         "datasetRequired": "Format is required for a dataset.",
         "recordCount": "Record count must be a positive integer.",
         "failed": "Registration failed"
-      }
+      },
+      "viewDetail": "View details"
     },
     "mine": {
       "title": "My Uploads",

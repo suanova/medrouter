@@ -57,6 +57,16 @@ func NewDatasetCatalog(cfg *config.Config, source kube.Source) *DatasetCatalog {
 	}
 }
 
+// Invalidate drops the cached snapshot so the next read observes recent
+// cluster writes.
+func (c *DatasetCatalog) Invalidate() {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	c.mu.Lock()
+	c.current = nil
+	c.mu.Unlock()
+}
+
 // List returns the projected catalog, refreshing it when the TTL expires.
 func (c *DatasetCatalog) List(ctx context.Context) *DatasetList {
 	return c.snapshot(ctx).list

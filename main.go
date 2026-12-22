@@ -143,7 +143,8 @@ func main() {
 	if client := newRegistrationCluster(cfg); client != nil {
 		catalogRegistrar = client
 	}
-	uploadRegistrar := service.NewUploadRegistrar(cfg, catalogRegistrar)
+	uploadRegistrar := service.NewUploadRegistrar(cfg, catalogRegistrar).
+		WithInvalidators(catalog.Invalidate, datasetCatalog.Invalidate)
 	uploadController := controller.NewUploadController(uploadService, uploadRegistrar)
 
 	engine := router.New(router.Deps{

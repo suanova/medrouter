@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/suanova/medrouter/internal/config"
@@ -26,6 +27,12 @@ type fakeRegistrar struct {
 	datasetLabels      map[string]string
 	datasetAnnotations map[string]string
 	datasetSpec        map[string]any
+	overviews          []kube.OverviewConfigMap
+	overviewErr        error
+	overviewCreateErr  error
+	overviewName       string
+	overviewLabels     map[string]string
+	overviewData       map[string]string
 }
 
 func (f *fakeRegistrar) CreateModelVersion(_ context.Context, name string, labels, annotations map[string]string, spec map[string]any) error {
@@ -44,6 +51,15 @@ func (f *fakeRegistrar) CreateDataset(_ context.Context, name string, labels, an
 
 func (f *fakeRegistrar) DatasetExists(context.Context, string) (bool, error) {
 	return f.datasetExists, f.existsErr
+}
+
+func (f *fakeRegistrar) ListOverviewConfigMaps(context.Context) ([]kube.OverviewConfigMap, error) {
+	return f.overviews, f.overviewErr
+}
+
+func (f *fakeRegistrar) CreateOverviewConfigMap(_ context.Context, name string, labels map[string]string, data map[string]string) error {
+	f.overviewName, f.overviewLabels, f.overviewData = name, labels, data
+	return f.overviewCreateErr
 }
 
 func registerConfig() *config.Config {
@@ -102,6 +118,15 @@ func TestRegisterPublicModelCreatesModelVersion(t *testing.T) {
 	if fake.modelLabels["medrouter.io/uploaded"] != "true" {
 		t.Fatalf("labels = %#v", fake.modelLabels)
 	}
+	if fake.overviewName != "overview-model-qwen3-8b" || fake.overviewLabels["medrouter.io/overview"] != "true" {
+		t.Fatalf("overview = %q %#v", fake.overviewName, fake.overviewLabels)
+	}
+	if body := fake.overviewData[kube.OverviewOverviewKey]; !strings.Contains(body, "model: Qwen3-8B") || !strings.Contains(body, "description: Uploaded model") {
+		t.Fatalf("overview body = %q", body)
+	}
+	if !receipt.OverviewConfigured {
+		t.Fatalf("overview configured = false")
+	}
 }
 
 func TestRegisterPublicDatasetCreatesDataset(t *testing.T) {
@@ -132,6 +157,12 @@ func TestRegisterPublicDatasetCreatesDataset(t *testing.T) {
 	s3Block, _ := storage["s3"].(map[string]any)
 	if s3Block["uri"] != "s3://medrouter/datasets/pubmedqa/1.0" {
 		t.Fatalf("uri = %#v", s3Block)
+	}
+	if fake.overviewName != "overview-dataset-pubmedqa" {
+		t.Fatalf("overview name = %q", fake.overviewName)
+	}
+	if body := fake.overviewData[kube.OverviewOverviewKey]; !strings.Contains(body, "dataset: pubmedqa") {
+		t.Fatalf("overview body = %q", body)
 	}
 }
 

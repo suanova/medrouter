@@ -6,10 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
@@ -40,12 +43,15 @@ type CatalogRegistrar interface {
 	ModelVersionExists(ctx context.Context, name string) (bool, error)
 	CreateDataset(ctx context.Context, name string, labels, annotations map[string]string, spec map[string]any) error
 	DatasetExists(ctx context.Context, name string) (bool, error)
+	ListOverviewConfigMaps(ctx context.Context) ([]kube.OverviewConfigMap, error)
+	CreateOverviewConfigMap(ctx context.Context, name string, labels map[string]string, data map[string]string) error
 }
 
 // UploadRegistrar publishes public uploads into the CubeStack catalogs.
 type UploadRegistrar struct {
-	cluster CatalogRegistrar
-	bucket  string
+	cluster      CatalogRegistrar
+	bucket       string
+	invalidators []func()
 }
 
 func NewUploadRegistrar(cfg *config.Config, cluster CatalogRegistrar) *UploadRegistrar {
@@ -60,6 +66,15 @@ func NewUploadRegistrar(cfg *config.Config, cluster CatalogRegistrar) *UploadReg
 }
 
 func (r *UploadRegistrar) Enabled() bool { return r != nil && r.cluster != nil }
+
+// WithInvalidators registers callbacks that drop catalog caches after a
+// successful registration, so the new entry is visible on the next request.
+func (r *UploadRegistrar) WithInvalidators(fns ...func()) *UploadRegistrar {
+	if r != nil {
+		r.invalidators = append(r.invalidators, fns...)
+	}
+	return r
+}
 
 // RegisterRequest describes the catalog metadata entered after uploading.
 // Only Name and Kind group the files; the rest are catalog display fields.
@@ -87,12 +102,13 @@ type RegisterRequest struct {
 
 // RegisterReceipt is returned once the CR is created.
 type RegisterReceipt struct {
-	Kind        string `json:"kind"`
-	CatalogName string `json:"catalog_name"`
-	Version     string `json:"version"`
-	CRName      string `json:"cr_name"`
-	Destination string `json:"destination"`
-	Message     string `json:"message,omitempty"`
+	Kind               string `json:"kind"`
+	CatalogName        string `json:"catalog_name"`
+	Version            string `json:"version"`
+	CRName             string `json:"cr_name"`
+	Destination        string `json:"destination"`
+	OverviewConfigured bool   `json:"overview_configured"`
+	Message            string `json:"message,omitempty"`
 }
 
 // Register validates metadata and creates the public catalog CR. Creation is
@@ -217,14 +233,108 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		}
 	}
 
+	overviewConfigured := r.ensureOverview(ctx, kind, catalogName, req.DisplayName, req.Description)
+	for _, fn := range r.invalidators {
+		if fn != nil {
+			fn()
+		}
+	}
+
 	return &RegisterReceipt{
-		Kind:        kind,
-		CatalogName: catalogName,
-		Version:     version,
-		CRName:      crName,
-		Destination: fmt.Sprintf("%s/%s", kindDir, name),
-		Message:     "Registered in the catalog",
+		Kind:               kind,
+		CatalogName:        catalogName,
+		Version:            version,
+		CRName:             crName,
+		Destination:        fmt.Sprintf("%s/%s", kindDir, name),
+		OverviewConfigured: overviewConfigured,
+		Message:            "Registered in the catalog",
 	}, nil
+}
+
+// ensureOverview writes the matching overview ConfigMap on first registration.
+// An existing overview anchored to the same model/dataset is left untouched so
+// curated prose is never overwritten by a later upload.
+func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, displayName, description string) bool {
+	if !r.Enabled() {
+		return false
+	}
+	existing, err := r.cluster.ListOverviewConfigMaps(ctx)
+	if err != nil {
+		log.Printf("WARN upload: list overview configmaps failed: %v", err)
+		return false
+	}
+	for _, cm := range existing {
+		body, ok := cm.OverviewBody()
+		if !ok {
+			continue
+		}
+		if kind == UploadKindModel {
+			var probe struct {
+				Model string `yaml:"model"`
+			}
+			if yaml.Unmarshal([]byte(body), &probe) == nil && probe.Model == anchor {
+				return true
+			}
+		} else {
+			var probe struct {
+				Dataset string `yaml:"dataset"`
+			}
+			if yaml.Unmarshal([]byte(body), &probe) == nil && probe.Dataset == anchor {
+				return true
+			}
+		}
+	}
+
+	text := strings.TrimSpace(description)
+	if text == "" {
+		text = strings.TrimSpace(displayName)
+	}
+	if text == "" {
+		text = anchor
+	}
+	var body []byte
+	if kind == UploadKindModel {
+		body, err = yaml.Marshal(ModelOverview{Model: anchor, Description: text})
+	} else {
+		body, err = yaml.Marshal(DatasetOverview{Dataset: anchor, Description: text})
+	}
+	if err != nil {
+		log.Printf("WARN upload: marshal overview failed: %v", err)
+		return false
+	}
+	name := overviewConfigMapName(kind, anchor)
+	if name == "" {
+		return false
+	}
+	labels := map[string]string{
+		"app.kubernetes.io/managed-by": "medrouter",
+		"medrouter.io/overview":        "true",
+	}
+	if err := r.cluster.CreateOverviewConfigMap(ctx, name, labels, map[string]string{
+		kube.OverviewOverviewKey: string(body),
+	}); err != nil {
+		log.Printf("WARN upload: create overview configmap failed: %v", err)
+		return false
+	}
+	return true
+}
+
+func overviewConfigMapName(kind, catalogName string) string {
+	base := dnsSlug(catalogName)
+	if base == "" {
+		return ""
+	}
+	prefix := "overview-model-"
+	if kind == UploadKindDataset {
+		prefix = "overview-dataset-"
+	}
+	name := prefix + base
+	if len(name) <= 200 {
+		return name
+	}
+	sum := sha1.Sum([]byte(name))
+	suffix := hex.EncodeToString(sum[:4])
+	return strings.TrimRight(name[:200-len(suffix)-1], "-") + "-" + suffix
 }
 
 func setAnnotation(dst map[string]string, key, value string, max int) {
