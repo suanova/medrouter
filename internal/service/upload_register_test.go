@@ -267,3 +267,36 @@ func TestRegisterConflictAndClusterErrors(t *testing.T) {
 		t.Fatalf("disabled err = %#v", apiErr)
 	}
 }
+
+func TestRegisterWritesOverviewReadmeAndDerivesDescription(t *testing.T) {
+	fake := &fakeRegistrar{}
+	svc := NewUploadRegistrar(registerConfig(), fake)
+	readme := "# Demo Model\n\n用于医学问答辅助的示例模型。\n\n## 局限性\n- 仅供研究"
+	receipt, apiErr := svc.Register(context.Background(), RegisterRequest{
+		Kind:         "model",
+		Visibility:   "public",
+		Name:         "demo/v1",
+		UserID:       7,
+		DisplayName:  "Demo",
+		Architecture: "qwen2",
+		Quantization: "bf16",
+		Overview:     readme,
+	})
+	if apiErr != nil {
+		t.Fatalf("Register: %v", apiErr)
+	}
+	if !receipt.OverviewConfigured {
+		t.Fatal("overview should be configured")
+	}
+	if fake.modelAnnotations[annotationDescription] != "用于医学问答辅助的示例模型。" {
+		t.Fatalf("derived description = %q", fake.modelAnnotations[annotationDescription])
+	}
+	body := fake.overviewData[kube.OverviewOverviewKey]
+	ov, err := ParseModelOverview(body, "demo")
+	if err != nil {
+		t.Fatalf("parse overview: %v\n%s", err, body)
+	}
+	if ov.Readme != readme || ov.Description != "用于医学问答辅助的示例模型。" {
+		t.Fatalf("overview = %#v", ov)
+	}
+}

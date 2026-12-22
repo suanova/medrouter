@@ -271,6 +271,7 @@ type registerUploadBody struct {
 	Format       string `json:"format"`
 	Size         string `json:"size"`
 	RecordCount  *int64 `json:"record_count"`
+	Overview     string `json:"overview"`
 }
 
 // Register creates the ModelVersion / Dataset CR pointing at the uploaded
@@ -338,6 +339,7 @@ func (h *UploadController) Register(c *gin.Context) {
 		Format:       body.Format,
 		Size:         body.Size,
 		RecordCount:  body.RecordCount,
+		Overview:     body.Overview,
 	})
 	if apiErr != nil {
 		common.Fail(c, apiErr)

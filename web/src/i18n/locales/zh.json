@@ -299,7 +299,8 @@
         "colMetric": "指标",
         "colValue": "数值",
         "colSplit": "划分",
-        "colSource": "来源"
+        "colSource": "来源",
+        "readmeTitle": "详细介绍"
       }
     },
     "fields": {
@@ -530,7 +531,8 @@
         "colMetric": "指标",
         "colValue": "数值",
         "colSplit": "切分",
-        "colSource": "来源"
+        "colSource": "来源",
+        "readmeTitle": "详细介绍"
       }
     },
     "fields": {
@@ -1257,12 +1259,24 @@
         "datasetRequired": "数据集需要填写数据格式。",
         "recordCount": "记录数必须为正整数。",
         "failed": "登记失败",
-        "displayNameRequired": "请填写显示名称。"
+        "displayNameRequired": "请填写显示名称。",
+        "readmeTooLarge": "Overview 内容不能超过 64 KB。"
       },
       "viewDetail": "查看详情",
       "basicTitle": "基本信息",
       "basicHint": "这些信息会展示在模型或数据集详情页，请完整填写。",
-      "retry": "重新登记"
+      "retry": "重新登记",
+      "overview": {
+        "label": "详细介绍 / Overview",
+        "hint": "可填写用途、使用示例、局限性、禁忌范围、评测结果、监管信息与免责声明，或直接导入 README 文件。",
+        "placeholder": "填写模型或数据集的详细介绍，或点击“导入 README”自动填入…",
+        "importReadme": "导入 README",
+        "exampleShow": "查看示例",
+        "exampleHide": "收起示例",
+        "exampleTitle": "Overview 示例模板",
+        "useExample": "填入示例",
+        "template": "## 简介\n说明这个模型或数据集解决什么问题、核心能力与适用人群。\n\n## 预期用途\n- 主要使用场景：\n- 目标用户：\n\n## 使用示例\n- 输入：\n  预期输出：\n\n## 局限与禁忌\n- 已知局限：\n- 不适用场景：\n\n## 评测基准\n- 数据集 / 指标 / 数值 / 来源：\n\n## 合规与免责声明\n- 资质状态：\n- 免责声明："
+      }
     },
     "mine": {
       "title": "我的上传",

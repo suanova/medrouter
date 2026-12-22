@@ -149,6 +149,7 @@ export interface ModelOverviewExample {
 export interface ModelOverview {
   model: string
   description?: string
+  readme?: string
   intended_use?: string
   examples?: ModelOverviewExample[]
   limitations?: string[]

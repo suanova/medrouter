@@ -73,6 +73,7 @@ export interface DatasetOverviewBenchmark {
 export interface DatasetOverview {
   dataset: string
   description?: string
+  readme?: string
   intended_use?: string
   limitations?: string[]
   contraindications?: string[]

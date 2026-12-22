@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import {
   CheckCircle2,
   Download,
+  FileText,
   FolderUp,
   Loader2,
   RotateCw,
@@ -92,6 +93,7 @@ interface RegisterFormState {
   format: string
   size: string
   record_count: string
+  overview: string
 }
 
 const emptyRegisterForm: RegisterFormState = {
@@ -106,6 +108,7 @@ const emptyRegisterForm: RegisterFormState = {
   format: 'Parquet',
   size: '',
   record_count: '',
+  overview: '',
 }
 
 function formatBytes(bytes: number): string {
@@ -214,6 +217,7 @@ export function UploadCreatePanel({
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dirInputRef = useRef<HTMLInputElement>(null)
+  const readmeInputRef = useRef<HTMLInputElement>(null)
   const registerRef = useRef<HTMLDivElement>(null)
 
   const [kind, setKind] = useState<UploadKind>(initialKind ?? 'model')
@@ -234,6 +238,7 @@ export function UploadCreatePanel({
   const [regError, setRegError] = useState('')
   const [regSubmitting, setRegSubmitting] = useState(false)
   const [regReceipt, setRegReceipt] = useState<RegisterReceipt | null>(null)
+  const [showExample, setShowExample] = useState(false)
   const [inlinePending, setInlinePending] = useState<{
     kind: UploadKind
     name: string
@@ -264,6 +269,7 @@ export function UploadCreatePanel({
     })
     setRegError('')
     setRegReceipt(null)
+    setShowExample(false)
   }, [registerTarget])
 
   const statusQuery = useQuery({
@@ -440,7 +446,25 @@ export function UploadCreatePanel({
     if (rawCount && (!Number.isFinite(Number(rawCount)) || Number(rawCount) <= 0)) {
       return t('uploads.register.errors.recordCount')
     }
+    if (new TextEncoder().encode(regForm.overview).length > 64 * 1024) {
+      return t('uploads.register.errors.readmeTooLarge')
+    }
     return ''
+  }
+
+  const importReadme = async (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 64 * 1024) {
+      setRegError(t('uploads.register.errors.readmeTooLarge'))
+      return
+    }
+    try {
+      const text = await file.text()
+      setRegForm((prev) => ({ ...prev, overview: text }))
+      setRegError('')
+    } catch {
+      setRegError(t('uploads.register.errors.failed'))
+    }
   }
 
   const submitRegister = async (
@@ -471,6 +495,7 @@ export function UploadCreatePanel({
       record_count: regForm.record_count.trim()
         ? Number(regForm.record_count.trim())
         : null,
+      overview: regForm.overview.trim(),
     }
     const invalid = validateRegisterFields(target.kind)
     if (invalid) {
@@ -709,6 +734,86 @@ export function UploadCreatePanel({
       }
       className='flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
     />
+  </div>
+  <div className='space-y-2 sm:col-span-2'>
+    <div className='flex flex-wrap items-center justify-between gap-2'>
+      <Label htmlFor='reg-overview'>
+        {t('uploads.register.overview.label')}
+      </Label>
+      <div className='flex flex-wrap items-center gap-1'>
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          disabled={uploading || regSubmitting}
+          onClick={() => readmeInputRef.current?.click()}
+        >
+          <FileText aria-hidden='true' className='h-4 w-4' />
+          {t('uploads.register.overview.importReadme')}
+        </Button>
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          disabled={uploading || regSubmitting}
+          onClick={() => setShowExample((value) => !value)}
+        >
+          {showExample
+            ? t('uploads.register.overview.exampleHide')
+            : t('uploads.register.overview.exampleShow')}
+        </Button>
+      </div>
+    </div>
+    <p className='text-xs text-muted-foreground'>
+      {t('uploads.register.overview.hint')}
+    </p>
+    <input
+      ref={readmeInputRef}
+      type='file'
+      accept='.md,.markdown,.txt,text/markdown,text/plain'
+      className='hidden'
+      onChange={(event) => {
+        void importReadme(event.target.files?.[0])
+        event.target.value = ''
+      }}
+    />
+    <textarea
+      id='reg-overview'
+      rows={6}
+      value={regForm.overview}
+      disabled={uploading || regSubmitting}
+      placeholder={t('uploads.register.overview.placeholder')}
+      onChange={(event) =>
+        setRegForm((prev) => ({ ...prev, overview: event.target.value }))
+      }
+      className='flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+    />
+    {showExample ? (
+      <div className='rounded-lg border bg-muted/30 p-3 text-xs'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <span className='font-medium'>
+            {t('uploads.register.overview.exampleTitle')}
+          </span>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            disabled={uploading || regSubmitting}
+            onClick={() =>
+              setRegForm((prev) => ({
+                ...prev,
+                overview: t('uploads.register.overview.template'),
+              }))
+            }
+          >
+            {t('uploads.register.overview.useExample')}
+          </Button>
+        </div>
+        <pre className='mt-2 whitespace-pre-wrap font-mono text-xs text-muted-foreground'>
+          {t('uploads.register.overview.template')}
+        </pre>
+      </div>
+    ) : null}
   </div>
 </div>  )
 

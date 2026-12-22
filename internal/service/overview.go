@@ -33,6 +33,7 @@ type ModelOverview struct {
 	Model string `yaml:"model" json:"model"`
 
 	Description       string              `yaml:"description,omitempty" json:"description,omitempty"`
+	Readme            string              `yaml:"readme,omitempty" json:"readme,omitempty"`
 	IntendedUse       string              `yaml:"intendedUse,omitempty" json:"intended_use,omitempty"`
 	Examples          []OverviewExample   `yaml:"examples,omitempty" json:"examples,omitempty"`
 	Limitations       []string            `yaml:"limitations,omitempty" json:"limitations,omitempty"`
@@ -77,6 +78,7 @@ type DatasetOverview struct {
 	Dataset string `yaml:"dataset" json:"dataset"`
 
 	Description       string              `yaml:"description,omitempty" json:"description,omitempty"`
+	Readme            string              `yaml:"readme,omitempty" json:"readme,omitempty"`
 	IntendedUse       string              `yaml:"intendedUse,omitempty" json:"intended_use,omitempty"`
 	Limitations       []string            `yaml:"limitations,omitempty" json:"limitations,omitempty"`
 	Contraindications []string            `yaml:"contraindications,omitempty" json:"contraindications,omitempty"`

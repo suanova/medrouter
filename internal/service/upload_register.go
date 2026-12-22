@@ -99,6 +99,10 @@ type RegisterRequest struct {
 	Format      string
 	Size        string
 	RecordCount *int64
+
+	// Overview is optional long-form content (usually a README) written to the
+	// overview ConfigMap alongside the summary fields.
+	Overview string
 }
 
 // RegisterReceipt is returned once the CR is created.
@@ -161,6 +165,15 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "name cannot be converted into a Kubernetes resource name")
 	}
 
+	overview := strings.TrimSpace(req.Overview)
+	if len(overview) > 64*1024 {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "overview is too long")
+	}
+	description := strings.TrimSpace(req.Description)
+	if description == "" && overview != "" {
+		description = overviewSummary(overview)
+	}
+
 	annotations := map[string]string{
 		annotationVisibility: visibility,
 		annotationSource:     "upload",
@@ -170,7 +183,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	}
 	setAnnotation(annotations, annotationDisplayName, req.DisplayName, 200)
 	setAnnotation(annotations, annotationPublisher, req.Publisher, 120)
-	setAnnotation(annotations, annotationDescription, req.Description, maxDescription)
+	setAnnotation(annotations, annotationDescription, description, maxDescription)
 	setAnnotation(annotations, annotationTask, req.Task, 80)
 	setAnnotation(annotations, annotationLicense, req.License, 80)
 	if tags := normalizeUploadTags(req.Tags); tags != "" {
@@ -250,7 +263,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		}
 	}
 
-	overviewConfigured := r.ensureOverview(ctx, kind, resourceName, req.DisplayName, req.Description)
+	overviewConfigured := r.ensureOverview(ctx, kind, resourceName, req.DisplayName, description, overview)
 	for _, fn := range r.invalidators {
 		if fn != nil {
 			fn()
@@ -269,10 +282,30 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	}, nil
 }
 
+// overviewSummary derives a short catalog description from a README when the
+// uploader left the summary field empty. Headings and fenced code are skipped.
+func overviewSummary(readme string) string {
+	for _, raw := range strings.Split(readme, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "```") {
+			continue
+		}
+		line = strings.TrimLeft(line, "-*#> ")
+		if line == "" {
+			continue
+		}
+		if runes := []rune(line); len(runes) > 280 {
+			line = string(runes[:280])
+		}
+		return line
+	}
+	return ""
+}
+
 // ensureOverview writes the matching overview ConfigMap on first registration.
 // An existing overview anchored to the same model/dataset is left untouched so
 // curated prose is never overwritten by a later upload.
-func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, displayName, description string) bool {
+func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, displayName, description, readme string) bool {
 	if !r.Enabled() {
 		return false
 	}
@@ -312,9 +345,9 @@ func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, disp
 	}
 	var body []byte
 	if kind == UploadKindModel {
-		body, err = yaml.Marshal(ModelOverview{Model: anchor, Description: text})
+		body, err = yaml.Marshal(ModelOverview{Model: anchor, Description: text, Readme: readme})
 	} else {
-		body, err = yaml.Marshal(DatasetOverview{Dataset: anchor, Description: text})
+		body, err = yaml.Marshal(DatasetOverview{Dataset: anchor, Description: text, Readme: readme})
 	}
 	if err != nil {
 		log.Printf("WARN upload: marshal overview failed: %v", err)

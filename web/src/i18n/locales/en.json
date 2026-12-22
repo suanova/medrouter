@@ -299,7 +299,8 @@
         "colMetric": "Metric",
         "colValue": "Value",
         "colSplit": "Split",
-        "colSource": "Source"
+        "colSource": "Source",
+        "readmeTitle": "Overview"
       }
     },
     "fields": {
@@ -536,7 +537,8 @@
         "colMetric": "Metric",
         "colValue": "Value",
         "colSplit": "Split",
-        "colSource": "Source"
+        "colSource": "Source",
+        "readmeTitle": "Overview"
       }
     },
     "fields": {
@@ -1265,12 +1267,24 @@
         "datasetRequired": "Format is required for a dataset.",
         "recordCount": "Record count must be a positive integer.",
         "failed": "Registration failed",
-        "displayNameRequired": "Enter a display name."
+        "displayNameRequired": "Enter a display name.",
+        "readmeTooLarge": "Overview content must be 64 KB or less."
       },
       "viewDetail": "View details",
       "basicTitle": "Basic information",
       "basicHint": "These details are shown on the model or dataset detail page.",
-      "retry": "Retry registration"
+      "retry": "Retry registration",
+      "overview": {
+        "label": "Overview",
+        "hint": "Describe intended use, examples, limitations, contraindications, benchmarks, regulatory notes and disclaimer, or import a README file.",
+        "placeholder": "Write the long-form overview, or click “Import README” to fill it in…",
+        "importReadme": "Import README",
+        "exampleShow": "View example",
+        "exampleHide": "Hide example",
+        "exampleTitle": "Overview example template",
+        "useExample": "Use example",
+        "template": "## Summary\nWhat problem does this model or dataset solve, and who is it for?\n\n## Intended use\n- Primary use cases:\n- Target users:\n\n## Examples\n- Input:\n  Expected output:\n\n## Limitations and contraindications\n- Known limitations:\n- Not suitable for:\n\n## Benchmarks\n- Dataset / metric / value / source:\n\n## Compliance and disclaimer\n- Regulatory status:\n- Disclaimer:"
+      }
     },
     "mine": {
       "title": "My Uploads",
