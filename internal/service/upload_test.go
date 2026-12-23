@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,7 +123,20 @@ func TestUploadStoresFileWithConfiguredMultipartSettings(t *testing.T) {
 	}
 }
 
+func withUploadTestDB(t *testing.T) {
+	t.Helper()
+	cfg := &config.Config{SQLitePath: filepath.Join(t.TempDir(), "uploads.db"), DBMaxOpenConns: 1}
+	if err := model.InitDB(cfg); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = model.Close()
+		model.DB = nil
+	})
+}
+
 func TestUploadDatasetPublicLayout(t *testing.T) {
+	withUploadTestDB(t)
 	store := &fakeUploadStore{}
 	svc := NewUploadService(uploadTestConfig(), store)
 	receipt, apiErr := svc.Upload(context.Background(), UploadRequest{
@@ -178,6 +192,7 @@ func TestUploadValidation(t *testing.T) {
 }
 
 func TestUploadDisabledAndStoreErrors(t *testing.T) {
+	withUploadTestDB(t)
 	if NewUploadService(uploadTestConfig(), nil).Enabled() {
 		t.Fatal("nil store must disable uploads")
 	}
@@ -256,5 +271,30 @@ func TestPresignAndDeleteOwnedUpload(t *testing.T) {
 	public.Visibility = "public"
 	if apiErr := svc.DeleteObject(context.Background(), public); apiErr == nil || apiErr.Status != http.StatusForbidden {
 		t.Fatalf("public delete err = %#v", apiErr)
+	}
+}
+
+func TestUploadRejectsReservedPrivateNamespaceInPublicNames(t *testing.T) {
+	store := &fakeUploadStore{}
+	svc := NewUploadService(uploadTestConfig(), store)
+	for _, name := range []string{"private/42/secret", "Private", "private-42-secret/v1"} {
+		_, apiErr := svc.Upload(context.Background(), UploadRequest{
+			Kind: "model", Visibility: "public", UserID: 9, Name: name, Path: "f.bin", Size: 1, Body: strings.NewReader("x"),
+		})
+		if apiErr == nil || apiErr.Code != UploadInvalid {
+			t.Fatalf("public name %q err = %#v", name, apiErr)
+		}
+	}
+	if store.uploaded {
+		t.Fatal("reserved public names must not reach the store")
+	}
+}
+
+func TestUploadCRNameDistinguishesLongVersions(t *testing.T) {
+	long := strings.Repeat("a", 180)
+	v1 := uploadCRName(UploadKindModel, long, "v1")
+	v2 := uploadCRName(UploadKindModel, long, "v2")
+	if v1 == v2 || len(v1) > 200 || len(v2) > 200 {
+		t.Fatalf("names = %q / %q", v1, v2)
 	}
 }

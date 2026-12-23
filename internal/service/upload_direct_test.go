@@ -66,7 +66,7 @@ func (f *fakeDirectStore) AbortMultipartUpload(_ context.Context, bucket, key, _
 
 func (f *fakeDirectStore) Head(_ context.Context, bucket, key string) (s3.Object, error) {
 	if f.headObject.Key == "" {
-		f.headObject = s3.Object{Key: key, Size: 0}
+		return s3.Object{}, &s3.Error{Reason: s3.ReasonNotFound, Op: "head"}
 	}
 	return f.headObject, nil
 }

@@ -82,7 +82,7 @@ export function DatasetLibraryPage() {
 
   const toggleMine = () => {
     if (!user) {
-      void navigate({ to: '/sign-in' })
+      void navigate({ to: '/sign-in', search: { redirect: '/datasets?mine=true' } })
       return
     }
     updateSearch({ mine: search.mine ? undefined : true })
@@ -128,7 +128,7 @@ export function DatasetLibraryPage() {
                     className='ml-btn ml-btn-primary'
                     onClick={() => {
                       if (!user) {
-                        void navigate({ to: '/sign-in' })
+                        void navigate({ to: '/sign-in', search: { redirect: '/datasets?mine=true' } })
                         return
                       }
                       setCreateOpen(true)

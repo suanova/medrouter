@@ -87,8 +87,17 @@ func InitDB(cfg *config.Config) error {
 	// bare DROP INDEX without IF EXISTS, so on a database that never carried
 	// this index the drop fails with SQLSTATE 42704 and is logged at Warn.
 	_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_source").Error
-	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}, &UploadDestination{}, &DiscussionThread{}, &DiscussionReply{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
+	}
+	// One upload history row per owner/destination/file. Older databases may
+	// contain duplicate rows from concurrent uploads; keep the newest before
+	// creating the unique index used by the atomic upsert.
+	if err := db.Exec("DELETE FROM uploads WHERE id NOT IN (SELECT MAX(id) FROM uploads GROUP BY owner_id, kind, visibility, name, path)").Error; err != nil {
+		log.Printf("WARN uploads: duplicate cleanup failed: %v", err)
+	}
+	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_uploads_identity ON uploads (owner_id, kind, visibility, name, path)").Error; err != nil {
+		log.Printf("WARN uploads: unique upload index was not created: %v", err)
 	}
 	// Rows written before SMS support existed have no channel. AutoMigrate's
 	// column default covers most databases, but a default is only applied on

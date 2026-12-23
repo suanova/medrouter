@@ -55,6 +55,14 @@ func uploadControllerForTest(store service.UploadStore) *UploadController {
 
 func TestUploadControllerUploadsRawFileWithUserID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	cfg := &config.Config{SQLitePath: filepath.Join(t.TempDir(), "uploads.db"), DBMaxOpenConns: 1}
+	if err := model.InitDB(cfg); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = model.Close()
+		model.DB = nil
+	})
 	store := &fakeUploadStore{}
 	controller := uploadControllerForTest(store)
 	recorder := httptest.NewRecorder()

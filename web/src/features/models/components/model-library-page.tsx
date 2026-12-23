@@ -139,7 +139,7 @@ export function ModelLibraryPage() {
 
   const toggleMine = () => {
     if (!user) {
-      void navigate({ to: '/sign-in' })
+      void navigate({ to: '/sign-in', search: { redirect: '/models?mine=true' } })
       return
     }
     updateSearch({ mine: search.mine ? undefined : true })
@@ -197,7 +197,7 @@ export function ModelLibraryPage() {
                     className='ml-btn ml-btn-primary'
                     onClick={() => {
                       if (!user) {
-                        void navigate({ to: '/sign-in' })
+                        void navigate({ to: '/sign-in', search: { redirect: '/models?mine=true' } })
                         return
                       }
                       setCreateOpen(true)

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Upload records one stored model or dataset file. Rows are scoped to the
@@ -23,36 +24,76 @@ type Upload struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
-// RecordUpload inserts or updates one file record. Uploading the same file
-// again refreshes its size and timestamp instead of creating a duplicate row.
+// UploadDestination records the owner of a public upload prefix. The unique
+// (kind, visibility, name) key makes claiming a new public destination atomic
+// so two accounts cannot acquire the same prefix concurrently.
+type UploadDestination struct {
+	ID         uint64    `gorm:"primaryKey" json:"-"`
+	OwnerID    int64     `gorm:"not null;index" json:"-"`
+	Kind       string    `gorm:"size:16;not null;uniqueIndex:idx_upload_destination" json:"-"`
+	Visibility string    `gorm:"size:16;not null;uniqueIndex:idx_upload_destination" json:"-"`
+	Name       string    `gorm:"size:512;not null;uniqueIndex:idx_upload_destination" json:"-"`
+	CreatedAt  time.Time `json:"-"`
+	UpdatedAt  time.Time `json:"-"`
+}
+
+// ClaimUploadDestination atomically claims a destination name for ownerID.
+// It returns the current owner and whether this call created the claim.
+func ClaimUploadDestination(ownerID int64, kind, visibility, name string) (int64, bool, error) {
+	if DB == nil {
+		return 0, false, errors.New("database is not initialized")
+	}
+	now := time.Now().UTC()
+	row := UploadDestination{
+		OwnerID: ownerID, Kind: kind, Visibility: visibility, Name: name,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	res := DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "kind"}, {Name: "visibility"}, {Name: "name"}},
+		DoNothing: true,
+	}).Create(&row)
+	if res.Error != nil {
+		return 0, false, res.Error
+	}
+	if res.RowsAffected > 0 {
+		return ownerID, true, nil
+	}
+	var existing UploadDestination
+	if err := DB.Where("kind = ? AND visibility = ? AND name = ?", kind, visibility, name).First(&existing).Error; err != nil {
+		return 0, false, err
+	}
+	return existing.OwnerID, false, nil
+}
+
+// DeleteUploadDestination removes a claim created by ownerID, used when a
+// newly claimed destination turns out to reference an existing object.
+func DeleteUploadDestination(ownerID int64, kind, visibility, name string) error {
+	if DB == nil {
+		return errors.New("database is not initialized")
+	}
+	return DB.Where("owner_id = ? AND kind = ? AND visibility = ? AND name = ?", ownerID, kind, visibility, name).
+		Delete(&UploadDestination{}).Error
+}
+
+// RecordUpload inserts or updates one file record atomically. Uploading the
+// same file again refreshes its size and timestamp instead of creating a
+// duplicate row or failing on a concurrent insert.
 func RecordUpload(record *Upload) error {
 	if DB == nil {
 		return errors.New("database is not initialized")
 	}
-	var existing Upload
-	err := DB.Where("owner_id = ? AND kind = ? AND visibility = ? AND name = ? AND path = ?",
-		record.OwnerID, record.Kind, record.Visibility, record.Name, record.Path).First(&existing).Error
-	if err == nil {
-		existing.Size = record.Size
-		existing.ETag = record.ETag
-		if err := DB.Model(&existing).Updates(map[string]any{
-			"size":       record.Size,
-			"etag":       record.ETag,
-			"updated_at": time.Now().UTC(),
-		}).Error; err != nil {
-			return err
-		}
-		record.ID = existing.ID
-		record.CreatedAt = existing.CreatedAt
-		return nil
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
-	}
+	now := time.Now().UTC()
 	if record.CreatedAt.IsZero() {
-		record.CreatedAt = time.Now().UTC()
+		record.CreatedAt = now
 	}
-	return DB.Create(record).Error
+	return DB.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "owner_id"}, {Name: "kind"}, {Name: "visibility"}, {Name: "name"}, {Name: "path"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"size":       record.Size,
+			"e_tag":      record.ETag,
+			"updated_at": now,
+		}),
+	}).Create(record).Error
 }
 
 // ListUploadsByOwner lists one user's uploads, newest first. Empty kind or

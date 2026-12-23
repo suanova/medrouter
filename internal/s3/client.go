@@ -35,6 +35,7 @@ const (
 	ReasonNotFound    = "NOT_FOUND"
 	ReasonUnavailable = "S3_UNAVAILABLE"
 	ReasonTimeout     = "TIMEOUT"
+	ReasonTooLarge    = "FILE_TOO_LARGE"
 )
 
 // Error is a classified S3 failure. Error() is safe to log: it never contains
@@ -124,6 +125,7 @@ type Client struct {
 const (
 	MinUploadPartSize = 5 << 20
 	MaxUploadPartSize = 8 << 20
+	maxMultipartParts = 10000
 	MaxUploadThreads  = 8
 )
 
@@ -471,9 +473,38 @@ func (c *Client) Upload(ctx context.Context, body io.Reader, opts UploadOptions)
 		cancel()
 	}
 
+readLoop:
 	for {
-		buf := <-buffers
-		n, readErr := io.ReadFull(body, buf)
+		var buf []byte
+		select {
+		case buf = <-buffers:
+		case <-uploadCtx.Done():
+			fail(classify(uploadCtx, "upload", uploadCtx.Err()))
+			break readLoop
+		}
+		type readResult struct {
+			n   int
+			err error
+		}
+		readDone := make(chan readResult, 1)
+		go func(target []byte) {
+			n, err := io.ReadFull(body, target)
+			readDone <- readResult{n: n, err: err}
+		}(buf)
+		var n int
+		var readErr error
+		select {
+		case result := <-readDone:
+			n, readErr = result.n, result.err
+		case <-uploadCtx.Done():
+			// Unblock a reader waiting on the request stream so cancellation
+			// (client disconnect or a failed part) does not hang the handler.
+			if closer, ok := body.(io.Closer); ok {
+				_ = closer.Close()
+			}
+			fail(classify(uploadCtx, "upload", uploadCtx.Err()))
+			break readLoop
+		}
 		if n == 0 {
 			buffers <- buf
 			if readErr != nil && !errors.Is(readErr, io.EOF) {
@@ -482,16 +513,23 @@ func (c *Client) Upload(ctx context.Context, body io.Reader, opts UploadOptions)
 			break
 		}
 		partNum++
+		if partNum > maxMultipartParts {
+			buffers <- buf
+			fail(&Error{Reason: ReasonTooLarge, Op: "upload"})
+			break
+		}
 		pn := partNum
 		data := buf[:n]
 		totalSize += int64(n)
 		select {
 		case sem <- struct{}{}:
 		case <-uploadCtx.Done():
+			buffers <- buf[:cap(buf)]
+			break readLoop
 		}
 		if uploadCtx.Err() != nil {
 			buffers <- buf[:cap(buf)]
-			break
+			break readLoop
 		}
 		wg.Add(1)
 		go func() {

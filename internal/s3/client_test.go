@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -339,6 +340,7 @@ func TestUploadMultipartAssemblesPartsInOrder(t *testing.T) {
 		uploadsAborted int
 		completed      bool
 		parts          = map[string][]byte{}
+		partsMu        sync.Mutex
 		uploadID       = "upload-1"
 	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -350,7 +352,9 @@ func TestUploadMultipartAssemblesPartsInOrder(t *testing.T) {
 			_, _ = fmt.Fprintf(w, `<InitiateMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Bucket>medrouter</Bucket><Key>%s</Key><UploadId>%s</UploadId></InitiateMultipartUploadResult>`, strings.TrimPrefix(r.URL.Path, "/medrouter/"), uploadID)
 		case r.Method == http.MethodPut && query.Get("uploadId") == uploadID:
 			body, _ := io.ReadAll(r.Body)
+			partsMu.Lock()
 			parts[query.Get("partNumber")] = body
+			partsMu.Unlock()
 			w.Header().Set("ETag", fmt.Sprintf(`"etag-%s"`, query.Get("partNumber")))
 			w.WriteHeader(http.StatusOK)
 		case r.Method == http.MethodPost && query.Get("uploadId") == uploadID:

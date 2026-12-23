@@ -1,8 +1,6 @@
 package service
 
 import (
-	"strings"
-
 	"github.com/suanova/medrouter/internal/kube"
 )
 
@@ -43,45 +41,58 @@ func filterDatasetsForViewer(datasets []kube.Dataset, viewerID int64) []kube.Dat
 	return out
 }
 
-func filterModelList(list *ModelList, viewerID int64, mine bool) *ModelList {
-	out := *list
-	out.Models = make([]ModelSummary, 0, len(list.Models))
-	versionTotal := 0
-	for _, m := range list.Models {
-		if mine {
-			if viewerID <= 0 || m.OwnerID != viewerID {
-				continue
-			}
-		} else if strings.EqualFold(m.Visibility, VisibilityPrivate) {
-			continue
+func filterModelVersionsOwnedBy(mvs []kube.ModelVersion, viewerID int64) []kube.ModelVersion {
+	out := make([]kube.ModelVersion, 0, len(mvs))
+	if viewerID <= 0 {
+		return out
+	}
+	for _, mv := range mvs {
+		if catalogOwnerID(mv.Metadata.Annotations) == viewerID {
+			out = append(out, mv)
 		}
-		out.Models = append(out.Models, m)
-		versionTotal += m.VersionCount
 	}
-	out.Total = len(out.Models)
-	out.VersionTotal = versionTotal
-	if mine {
-		out.ProfileTotal = 0
-	}
-	return &out
+	return out
 }
 
-func filterDatasetList(list *DatasetList, viewerID int64, mine bool) *DatasetList {
-	out := *list
-	out.Datasets = make([]DatasetSummary, 0, len(list.Datasets))
-	versionTotal := 0
-	for _, d := range list.Datasets {
-		if mine {
-			if viewerID <= 0 || d.OwnerID != viewerID {
-				continue
-			}
-		} else if strings.EqualFold(d.Visibility, VisibilityPrivate) {
-			continue
-		}
-		out.Datasets = append(out.Datasets, d)
-		versionTotal += d.VersionCount
+func filterDatasetsOwnedBy(datasets []kube.Dataset, viewerID int64) []kube.Dataset {
+	out := make([]kube.Dataset, 0, len(datasets))
+	if viewerID <= 0 {
+		return out
 	}
-	out.Total = len(out.Datasets)
-	out.VersionTotal = versionTotal
-	return &out
+	for _, d := range datasets {
+		if catalogOwnerID(d.Metadata.Annotations) == viewerID {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// filterModelList rebuilds the list from the versions visible to the viewer
+// BEFORE grouping. Filtering the finalized summaries is wrong for a group
+// whose versions have different owners or visibilities: the latest version
+// must be chosen from the versions this viewer may actually see.
+func filterModelList(list *ModelList, mvs []kube.ModelVersion, profiles []kube.RuntimeProfile, viewerID int64, mine bool) *ModelList {
+	visible := filterModelVersionsForViewer(mvs, viewerID)
+	if mine {
+		visible = filterModelVersionsOwnedBy(visible, viewerID)
+	}
+	built := BuildCatalogList(visible, profiles, nil, list.GeneratedAt)
+	built.CatalogStatus = list.CatalogStatus
+	built.Warning = list.Warning
+	if mine {
+		built.ProfileTotal = 0
+	} else {
+		built.ProfileTotal = list.ProfileTotal
+	}
+	return built
+}
+
+func filterDatasetList(list *DatasetList, datasets []kube.Dataset, viewerID int64, mine bool) *DatasetList {
+	visible := filterDatasetsForViewer(datasets, viewerID)
+	if mine {
+		visible = filterDatasetsOwnedBy(visible, viewerID)
+	}
+	built := BuildDatasetList(visible, list.GeneratedAt)
+	built.DatasetCatalogStatus = list.DatasetCatalogStatus
+	return built
 }

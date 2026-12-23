@@ -111,12 +111,12 @@ func (s *UploadService) prepareDirectTarget(kind, visibility string, userID int6
 	if visibility == VisibilityPrivate && userID <= 0 {
 		return nil, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in")
 	}
-	normalizedName, err := normalizeRelative(name, false)
+	normalizedName, err := NormalizeUploadName(name)
 	if err != nil {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, "invalid name: "+err.Error())
 	}
-	if strings.HasSuffix(strings.TrimSpace(name), "/") || len(normalizedName) > 512 {
-		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, "invalid name")
+	if err := validatePublicStorageName(normalizedName, visibility); err != nil {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, err.Error())
 	}
 	filePath, err := NormalizeFilePath(rawPath)
 	if err != nil {
@@ -131,6 +131,10 @@ func (s *UploadService) prepareDirectTarget(kind, visibility string, userID int6
 	if s.maxBytes > 0 && size > s.maxBytes {
 		return nil, common.NewAPIErrorStatus(http.StatusRequestEntityTooLarge, UploadTooLarge,
 			fmt.Sprintf("A single file can be at most %d MiB", s.maxBytes>>20))
+	}
+	if limit := s.partSize * uploadMaxParts; limit > 0 && size > limit {
+		return nil, common.NewAPIErrorStatus(http.StatusRequestEntityTooLarge, UploadTooLarge,
+			fmt.Sprintf("A single file can be at most %d GiB with the configured multipart part size", limit>>30))
 	}
 	key, err := UploadKey(kind, visibility, userID, normalizedName, filePath)
 	if err != nil {
@@ -157,6 +161,9 @@ func (s *UploadService) DirectInit(ctx context.Context, userID int64, req Direct
 	}
 	target, apiErr := s.prepareDirectTarget(req.Kind, req.Visibility, userID, req.Name, req.Path, req.Size, req.ContentType)
 	if apiErr != nil {
+		return nil, apiErr
+	}
+	if apiErr := s.authorizePublicWrite(ctx, target.kind, target.visibility, target.name, target.path, userID); apiErr != nil {
 		return nil, apiErr
 	}
 	now := time.Now().UTC()

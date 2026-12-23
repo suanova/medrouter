@@ -68,7 +68,8 @@ func (h *ModelController) Files(c *gin.Context) {
 			limit = parsed
 		}
 	}
-	files, found := h.files.List(c.Request.Context(), c.Param("name"), c.Query("ref"), c.Query("prefix"), c.Query("cursor"), limit)
+	ctx := service.WithViewerID(c.Request.Context(), viewerUserID(c))
+	files, found := h.files.List(ctx, c.Param("name"), c.Query("ref"), c.Query("prefix"), c.Query("cursor"), limit)
 	if !found {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "MODEL_VERSION_NOT_FOUND", "Model version not found"))
 		return

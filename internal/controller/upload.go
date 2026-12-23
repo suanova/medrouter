@@ -95,8 +95,6 @@ func (h *UploadController) Upload(c *gin.Context) {
 		common.Fail(c, apiErr)
 		return
 	}
-	// Best-effort history for "我的上传". The object is already stored, so a
-	// database hiccup must not turn a successful upload into a failure.
 	if recErr := model.RecordUpload(&model.Upload{
 		OwnerID:    user.ID,
 		Kind:       receipt.Kind,
@@ -107,6 +105,8 @@ func (h *UploadController) Upload(c *gin.Context) {
 		ETag:       receipt.ETag,
 	}); recErr != nil {
 		log.Printf("WARN upload: record history failed: %v", recErr)
+		common.Fail(c, uploadHistoryError())
+		return
 	}
 	common.Success(c, receipt)
 }
@@ -197,8 +197,17 @@ func (h *UploadController) DirectComplete(c *gin.Context) {
 		ETag:       receipt.ETag,
 	}); recErr != nil {
 		log.Printf("WARN upload: record history failed: %v", recErr)
+		common.Fail(c, uploadHistoryError())
+		return
 	}
 	common.Success(c, receipt)
+}
+
+// uploadHistoryError reports that the S3 object is stored but its "我的上传"
+// history row could not be written. Retrying the upload is safe and converges.
+func uploadHistoryError() *common.APIError {
+	return common.NewAPIErrorStatus(http.StatusInternalServerError, "UPLOAD_HISTORY_FAILED",
+		"The file was stored, but it could not be added to your upload history. Upload it again to retry.")
 }
 
 // DirectAbort cancels an unfinished direct upload session.
@@ -423,10 +432,15 @@ func (h *UploadController) Register(c *gin.Context) {
 			common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "UPLOAD_HISTORY_FAILED", "Could not verify uploaded files"))
 			return
 		}
-		targetName := strings.Trim(strings.TrimSpace(body.Name), "/")
+		targetName, normErr := service.NormalizeUploadName(body.Name)
+		if normErr != nil {
+			common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, service.RegisterInvalid, "invalid name: "+normErr.Error()))
+			return
+		}
 		uploaded := false
 		for _, row := range rows {
-			if strings.Trim(row.Name, "/") == targetName {
+			rowName, err := service.NormalizeUploadName(row.Name)
+			if err == nil && rowName == targetName {
 				uploaded = true
 				break
 			}

@@ -146,6 +146,13 @@ func NewFineTuneService(models *ModelCatalog, datasets *DatasetCatalog) *FineTun
 // unknown model is reported in the payload rather than as an HTTP error, so
 // the dialog can explain the state.
 func (s *FineTuneService) Targets(ctx context.Context, model string) *FineTuneTargets {
+	return s.TargetsFor(ctx, model, 0)
+}
+
+// TargetsFor lists fine-tune datasets visible to viewerID. Private datasets
+// owned by another account are excluded from both the eligible list and the
+// excluded reasons so their existence is not disclosed.
+func (s *FineTuneService) TargetsFor(ctx context.Context, model string, viewerID int64) *FineTuneTargets {
 	out := &FineTuneTargets{Model: model, Datasets: []FineTuneDataset{}, Excluded: []ExcludedDataset{}}
 
 	modelSnap := s.models.snapshot(ctx)
@@ -155,7 +162,7 @@ func (s *FineTuneService) Targets(ctx context.Context, model string) *FineTuneTa
 		return out
 	}
 
-	versions := versionsForModel(modelSnap.mvs, model)
+	versions := versionsForModel(filterModelVersionsForViewer(modelSnap.mvs, viewerID), model)
 	if len(versions) == 0 {
 		out.Reason = FineTuneModelMissing
 		return out
@@ -182,7 +189,7 @@ func (s *FineTuneService) Targets(ctx context.Context, model string) *FineTuneTa
 	}
 	identity := modelIdentities(versions, model)
 
-	for _, dataset := range datasetSnap.datasets {
+	for _, dataset := range filterDatasetsForViewer(datasetSnap.datasets, viewerID) {
 		name := strings.TrimSpace(dataset.Spec.Dataset)
 		if name == "" {
 			continue

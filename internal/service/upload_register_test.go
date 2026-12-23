@@ -118,7 +118,7 @@ func TestRegisterPublicModelCreatesModelVersion(t *testing.T) {
 	if fake.modelLabels["medrouter.io/uploaded"] != "true" {
 		t.Fatalf("labels = %#v", fake.modelLabels)
 	}
-	if fake.overviewName != "overview-model-qwen3-8b" || fake.overviewLabels["medrouter.io/overview"] != "true" {
+	if fake.overviewName != "overview-model-qwen3-8b-4708c704" || fake.overviewLabels["medrouter.io/overview"] != "true" {
 		t.Fatalf("overview = %q %#v", fake.overviewName, fake.overviewLabels)
 	}
 	if body := fake.overviewData[kube.OverviewOverviewKey]; !strings.Contains(body, "model: Qwen3-8B") || !strings.Contains(body, "description: Uploaded model") {
@@ -158,7 +158,7 @@ func TestRegisterPublicDatasetCreatesDataset(t *testing.T) {
 	if s3Block["uri"] != "s3://medrouter/datasets/pubmedqa/1.0" {
 		t.Fatalf("uri = %#v", s3Block)
 	}
-	if fake.overviewName != "overview-dataset-pubmedqa" {
+	if fake.overviewName != "overview-dataset-pubmedqa-1311b1e3" {
 		t.Fatalf("overview name = %q", fake.overviewName)
 	}
 	if body := fake.overviewData[kube.OverviewOverviewKey]; !strings.Contains(body, "dataset: pubmedqa") {
@@ -197,7 +197,7 @@ func TestRegisterPrivateModelCreatesOwnerScopedEntry(t *testing.T) {
 	if fake.modelAnnotations[annotationVisibility] != "private" || fake.modelAnnotations[annotationOwnerID] != "42" {
 		t.Fatalf("annotations = %#v", fake.modelAnnotations)
 	}
-	if fake.overviewName != "overview-model-private-42-qwen3-8b" {
+	if fake.overviewName != "overview-model-private-42-qwen3-8b-d0ed2604" {
 		t.Fatalf("overview name = %q", fake.overviewName)
 	}
 	if body := fake.overviewData[kube.OverviewOverviewKey]; !strings.Contains(body, "model: private-42-qwen3-8b") {
@@ -237,7 +237,7 @@ func TestRegisterRejectsInvalidMetadata(t *testing.T) {
 }
 
 func TestRegisterConflictAndClusterErrors(t *testing.T) {
-	exists := &fakeRegistrar{modelExists: true}
+	exists := &fakeRegistrar{createErr: &kube.StatusError{Status: http.StatusConflict, Reason: "AlreadyExists"}}
 	svc := NewUploadRegistrar(registerConfig(), exists)
 	_, apiErr := svc.Register(context.Background(), RegisterRequest{Kind: "model", Visibility: "public", Name: "m/v1", Architecture: "qwen2", Quantization: "bf16"})
 	if apiErr == nil || apiErr.Code != RegisterExists || apiErr.Status != http.StatusConflict {
@@ -251,7 +251,7 @@ func TestRegisterConflictAndClusterErrors(t *testing.T) {
 		t.Fatalf("forbidden err = %#v", apiErr)
 	}
 
-	broken := &fakeRegistrar{existsErr: errors.New("boom")}
+	broken := &fakeRegistrar{createErr: errors.New("boom")}
 	svc = NewUploadRegistrar(registerConfig(), broken)
 	_, apiErr = svc.Register(context.Background(), RegisterRequest{Kind: "dataset", Visibility: "public", Name: "d/v1", Format: "Parquet"})
 	if apiErr == nil || apiErr.Status != http.StatusBadGateway {

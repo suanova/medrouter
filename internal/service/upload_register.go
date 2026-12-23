@@ -50,23 +50,65 @@ type CatalogRegistrar interface {
 
 // UploadRegistrar publishes public uploads into the CubeStack catalogs.
 type UploadRegistrar struct {
-	cluster      CatalogRegistrar
-	bucket       string
-	invalidators []func()
+	cluster        CatalogRegistrar
+	modelCluster   CatalogRegistrar
+	datasetCluster CatalogRegistrar
+	bucket         string
+	invalidators   []func()
 }
 
 func NewUploadRegistrar(cfg *config.Config, cluster CatalogRegistrar) *UploadRegistrar {
-	if cluster == nil || cfg == nil {
+	return NewUploadRegistrarWithClusters(cfg, cluster, cluster)
+}
+
+// NewUploadRegistrarWithClusters lets model and dataset registrations use the
+// API endpoint configured for their respective library. Either may be nil.
+func NewUploadRegistrarWithClusters(cfg *config.Config, modelCluster, datasetCluster CatalogRegistrar) *UploadRegistrar {
+	if cfg == nil || (modelCluster == nil && datasetCluster == nil) {
 		return &UploadRegistrar{}
 	}
 	bucket := strings.TrimSpace(cfg.S3Bucket)
 	if bucket == "" {
 		bucket = "medrouter"
 	}
-	return &UploadRegistrar{cluster: cluster, bucket: bucket}
+	return &UploadRegistrar{
+		cluster:        modelCluster,
+		modelCluster:   modelCluster,
+		datasetCluster: datasetCluster,
+		bucket:         bucket,
+	}
 }
 
-func (r *UploadRegistrar) Enabled() bool { return r != nil && r.cluster != nil }
+// WithDatasetCluster overrides the client used for dataset registration.
+func (r *UploadRegistrar) WithDatasetCluster(cluster CatalogRegistrar) *UploadRegistrar {
+	if r != nil && cluster != nil {
+		r.datasetCluster = cluster
+		if r.cluster == nil {
+			r.cluster = cluster
+		}
+	}
+	return r
+}
+
+func (r *UploadRegistrar) clusterFor(kind string) CatalogRegistrar {
+	if r == nil {
+		return nil
+	}
+	if kind == UploadKindDataset {
+		if r.datasetCluster != nil {
+			return r.datasetCluster
+		}
+		return r.cluster
+	}
+	if r.modelCluster != nil {
+		return r.modelCluster
+	}
+	return r.cluster
+}
+
+func (r *UploadRegistrar) Enabled() bool {
+	return r != nil && (r.modelCluster != nil || r.datasetCluster != nil || r.cluster != nil)
+}
 
 // WithInvalidators registers callbacks that drop catalog caches after a
 // successful registration, so the new entry is visible on the next request.
@@ -145,12 +187,12 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	if visibility == VisibilityPrivate && req.UserID <= 0 {
 		return nil, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Private registrations require a signed-in user")
 	}
-	name, err := normalizeRelative(req.Name, false)
+	name, err := NormalizeUploadName(req.Name)
 	if err != nil {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "invalid name: "+err.Error())
 	}
-	if strings.HasSuffix(strings.TrimSpace(req.Name), "/") || len(name) > 512 {
-		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "invalid name")
+	if err := validatePublicStorageName(name, visibility); err != nil {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, err.Error())
 	}
 
 	catalogName, version := splitUploadName(name)
@@ -159,6 +201,13 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 	resourceName := catalogName
 	if visibility == VisibilityPrivate {
 		resourceName = fmt.Sprintf("private-%d-%s", req.UserID, catalogName)
+	} else if privateResourcePrefix.MatchString(catalogName) {
+		// Public names may not impersonate a private owner-scoped resource name.
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "name uses a reserved private namespace")
+	}
+	if r.clusterFor(kind) == nil {
+		return nil, common.NewAPIErrorStatus(http.StatusServiceUnavailable, RegisterDisabled,
+			"Catalog registration is unavailable: no Kubernetes API is configured")
 	}
 	crName := uploadCRName(kind, resourceName, version)
 	if crName == "" {
@@ -208,13 +257,6 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		if quantization == "" || len(quantization) > 64 {
 			return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "quantization is required for a model")
 		}
-		exists, err := r.cluster.ModelVersionExists(ctx, crName)
-		if err != nil {
-			return nil, registerAPIError(err)
-		}
-		if exists {
-			return nil, common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This model version is already registered")
-		}
 		spec := map[string]any{
 			"model":        resourceName,
 			"version":      version,
@@ -225,20 +267,13 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 				"s3":       map[string]any{"uri": s3URI},
 			},
 		}
-		if err := r.cluster.CreateModelVersion(ctx, crName, labels, annotations, spec); err != nil {
+		if err := r.clusterFor(kind).CreateModelVersion(ctx, crName, labels, annotations, spec); err != nil {
 			return nil, registerAPIError(err)
 		}
 	case UploadKindDataset:
 		format := strings.TrimSpace(req.Format)
 		if format == "" || len(format) > 40 {
 			return nil, common.NewAPIErrorStatus(http.StatusBadRequest, RegisterInvalid, "format is required for a dataset")
-		}
-		exists, err := r.cluster.DatasetExists(ctx, crName)
-		if err != nil {
-			return nil, registerAPIError(err)
-		}
-		if exists {
-			return nil, common.NewAPIErrorStatus(http.StatusConflict, RegisterExists, "This dataset version is already registered")
 		}
 		spec := map[string]any{
 			"dataset": resourceName,
@@ -258,7 +293,7 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 		if req.RecordCount != nil && *req.RecordCount > 0 {
 			spec["recordCount"] = *req.RecordCount
 		}
-		if err := r.cluster.CreateDataset(ctx, crName, labels, annotations, spec); err != nil {
+		if err := r.clusterFor(kind).CreateDataset(ctx, crName, labels, annotations, spec); err != nil {
 			return nil, registerAPIError(err)
 		}
 	}
@@ -285,9 +320,17 @@ func (r *UploadRegistrar) Register(ctx context.Context, req RegisterRequest) (*R
 // overviewSummary derives a short catalog description from a README when the
 // uploader left the summary field empty. Headings and fenced code are skipped.
 func overviewSummary(readme string) string {
+	inFence := false
 	for _, raw := range strings.Split(readme, "\n") {
 		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "```") {
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		line = strings.TrimLeft(line, "-*#> ")
@@ -306,10 +349,11 @@ func overviewSummary(readme string) string {
 // An existing overview anchored to the same model/dataset is left untouched so
 // curated prose is never overwritten by a later upload.
 func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, displayName, description, readme string) bool {
-	if !r.Enabled() {
+	cluster := r.clusterFor(kind)
+	if cluster == nil {
 		return false
 	}
-	existing, err := r.cluster.ListOverviewConfigMaps(ctx)
+	existing, err := cluster.ListOverviewConfigMaps(ctx)
 	if err != nil {
 		log.Printf("WARN upload: list overview configmaps failed: %v", err)
 		return false
@@ -361,9 +405,14 @@ func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, disp
 		"app.kubernetes.io/managed-by": "medrouter",
 		"medrouter.io/overview":        "true",
 	}
-	if err := r.cluster.CreateOverviewConfigMap(ctx, name, labels, map[string]string{
+	if err := cluster.CreateOverviewConfigMap(ctx, name, labels, map[string]string{
 		kube.OverviewOverviewKey: string(body),
 	}); err != nil {
+		var status *kube.StatusError
+		if errors.As(err, &status) && status.Status == http.StatusConflict {
+			log.Printf("WARN upload: overview configmap name %s is already used by an unrelated configmap", name)
+			return false
+		}
 		log.Printf("WARN upload: create overview configmap failed: %v", err)
 		return false
 	}
@@ -371,7 +420,7 @@ func (r *UploadRegistrar) ensureOverview(ctx context.Context, kind, anchor, disp
 }
 
 func overviewConfigMapName(kind, catalogName string) string {
-	base := dnsSlug(catalogName)
+	base := dnsSlugFull(catalogName)
 	if base == "" {
 		return ""
 	}
@@ -379,13 +428,15 @@ func overviewConfigMapName(kind, catalogName string) string {
 	if kind == UploadKindDataset {
 		prefix = "overview-dataset-"
 	}
-	name := prefix + base
-	if len(name) <= 200 {
-		return name
-	}
-	sum := sha1.Sum([]byte(name))
+	// Always suffix with a hash of the original name: "foo.bar" and "foo-bar"
+	// slug identically and must not share one overview ConfigMap.
+	sum := sha1.Sum([]byte(catalogName))
 	suffix := hex.EncodeToString(sum[:4])
-	return strings.TrimRight(name[:200-len(suffix)-1], "-") + "-" + suffix
+	maxBase := 200 - len(prefix) - len(suffix) - 1
+	if len(base) > maxBase {
+		base = strings.TrimRight(base[:maxBase], "-")
+	}
+	return prefix + base + "-" + suffix
 }
 
 func setAnnotation(dst map[string]string, key, value string, max int) {
@@ -443,7 +494,8 @@ func splitUploadName(name string) (string, string) {
 var dnsInvalidChars = regexp.MustCompile(`[^a-z0-9-]+`)
 
 func uploadCRName(kind, catalogName, version string) string {
-	base := dnsSlug(catalogName + "-" + version)
+	raw := catalogName + "-" + version
+	base := dnsSlugFull(raw)
 	if base == "" {
 		return ""
 	}
@@ -451,27 +503,38 @@ func uploadCRName(kind, catalogName, version string) string {
 	if kind == UploadKindDataset {
 		prefix = "dataset-"
 	}
-	name := prefix + base
-	if len(name) <= 200 {
-		return name
+	if len(prefix)+len(base) <= 200 {
+		return prefix + base
 	}
-	sum := sha1.Sum([]byte(name))
+	// Hash the full catalog name and version before truncating, otherwise two
+	// long names that share a prefix collapse onto the same CR name.
+	sum := sha1.Sum([]byte(raw))
 	suffix := hex.EncodeToString(sum[:4])
-	return strings.TrimRight(name[:200-len(suffix)-1], "-") + "-" + suffix
+	maxBase := 200 - len(prefix) - len(suffix) - 1
+	if len(base) > maxBase {
+		base = strings.TrimRight(base[:maxBase], "-")
+	}
+	return prefix + base + "-" + suffix
 }
 
-func dnsSlug(raw string) string {
+func dnsSlugFull(raw string) string {
 	lower := strings.ToLower(strings.TrimSpace(raw))
 	slug := dnsInvalidChars.ReplaceAllString(lower, "-")
 	for strings.Contains(slug, "--") {
 		slug = strings.ReplaceAll(slug, "--", "-")
 	}
-	slug = strings.Trim(slug, "-")
+	return strings.Trim(slug, "-")
+}
+
+func dnsSlug(raw string) string {
+	slug := dnsSlugFull(raw)
 	if len(slug) > 180 {
 		slug = strings.TrimRight(slug[:180], "-")
 	}
 	return slug
 }
+
+var privateResourcePrefix = regexp.MustCompile(`(?i)^private-[0-9]+-`)
 
 func registerAPIError(err error) *common.APIError {
 	var status *kube.StatusError

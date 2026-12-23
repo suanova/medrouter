@@ -1288,7 +1288,8 @@
         "exampleHide": "Hide example",
         "exampleTitle": "Overview example template",
         "useExample": "Use example",
-        "template": "## Summary\nWhat problem does this model or dataset solve, and who is it for?\n\n## Intended use\n- Primary use cases:\n- Target users:\n\n## Examples\n- Input:\n  Expected output:\n\n## Limitations and contraindications\n- Known limitations:\n- Not suitable for:\n\n## Benchmarks\n- Dataset / metric / value / source:\n\n## Compliance and disclaimer\n- Regulatory status:\n- Disclaimer:"
+        "template": "## Summary\nWhat problem does this model or dataset solve, and who is it for?\n\n## Intended use\n- Primary use cases:\n- Target users:\n\n## Examples\n- Input:\n  Expected output:\n\n## Limitations and contraindications\n- Known limitations:\n- Not suitable for:\n\n## Benchmarks\n- Dataset / metric / value / source:\n\n## Compliance and disclaimer\n- Regulatory status:\n- Disclaimer:",
+        "importing": "README is still being imported. Please wait."
       }
     },
     "mine": {
@@ -1303,7 +1304,10 @@
       "delete": "Delete",
       "confirmDelete": "Delete this private file? This cannot be undone.",
       "deleted": "Deleted",
-      "open": "Open My Uploads"
+      "open": "Open My Uploads",
+      "summaryOne": "{{count}} file · {{size}} · {{time}}",
+      "summaryOther": "{{count}} files · {{size}} · {{time}}",
+      "loadFailed": "Could not load upload history."
     },
     "dialog": {
       "createModel": "Create model",

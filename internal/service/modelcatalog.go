@@ -97,7 +97,7 @@ func (c *ModelCatalog) ListFor(ctx context.Context, viewerID int64, mine bool) *
 	if !snap.available {
 		return snap.list
 	}
-	return filterModelList(snap.list, viewerID, mine)
+	return filterModelList(snap.list, snap.mvs, snap.profiles, viewerID, mine)
 }
 
 // Detail returns the expanded public model and whether ref exists.
@@ -156,6 +156,13 @@ func (c *ModelCatalog) CanAccessVersion(ctx context.Context, name, versionRef st
 // versionRef may be a ModelVersion metadata.name, a spec.version, or empty for
 // the latest version of the group.
 func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionRef string) (VersionStorage, bool, StorageStatus) {
+	return c.ResolveVersionStorageFor(ctx, name, versionRef, 0)
+}
+
+// ResolveVersionStorageFor resolves a version from the same viewer-filtered
+// version set used by the catalog list/detail. This guarantees the file browser
+// can never fall back to a private version that happens to be newest.
+func (c *ModelCatalog) ResolveVersionStorageFor(ctx context.Context, name, versionRef string, viewerID int64) (VersionStorage, bool, StorageStatus) {
 	snap := c.snapshot(ctx)
 	status := StorageStatus{
 		Available: snap.list.Available,
@@ -167,7 +174,7 @@ func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionR
 		return VersionStorage{}, false, status
 	}
 
-	group, ok := findGroup(groupModelVersions(snap.mvs), name)
+	group, ok := findGroup(groupModelVersions(filterModelVersionsForViewer(snap.mvs, viewerID)), name)
 	if !ok {
 		return VersionStorage{}, false, status
 	}
@@ -200,7 +207,28 @@ func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionR
 		Version:  chosen.Spec.Version,
 		Strategy: chosen.Spec.Storage.Strategy,
 		S3URI:    uri,
+		Private:  catalogVisibility(chosen.Metadata.Annotations) == VisibilityPrivate,
 	}, true, status
+}
+
+// PublicDestinationOwner reports whether a public upload destination already
+// exists as a catalog version and whether it belongs to userID.
+func (c *ModelCatalog) PublicDestinationOwner(ctx context.Context, name string, userID int64) (bool, bool) {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return false, false
+	}
+	catalogName, version := splitUploadName(name)
+	for _, mv := range snap.mvs {
+		if catalogVisibility(mv.Metadata.Annotations) != VisibilityPublic {
+			continue
+		}
+		if strings.EqualFold(mv.Spec.Model, catalogName) && mv.Spec.Version == version {
+			owner := catalogOwnerID(mv.Metadata.Annotations)
+			return true, owner > 0 && owner == userID
+		}
+	}
+	return false, false
 }
 
 // ModelArtifact is the identifying information the studio needs to deploy or

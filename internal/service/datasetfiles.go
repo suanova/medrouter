@@ -128,6 +128,9 @@ type PreviewContent struct {
 	ETag        string
 	// Attachment marks a proxy-mode download rather than a preview.
 	Attachment bool
+	// Private marks owner-only content that must never be stored by shared
+	// caches or browser caches.
+	Private bool
 }
 
 // ObjectStore is the S3 subset the file browser depends on. Keeping it an
@@ -146,6 +149,7 @@ type VersionStorage struct {
 	Version  string
 	Strategy string
 	S3URI    string
+	Private  bool
 }
 
 // StorageStatus reports whether the catalog could resolve a version. It is the
@@ -160,6 +164,31 @@ type StorageStatus struct {
 // StorageResolver maps a dataset or model version to its storage block.
 type StorageResolver interface {
 	ResolveVersionStorage(ctx context.Context, name, versionRef string) (VersionStorage, bool, StorageStatus)
+}
+
+// ViewerStorageResolver is the viewer-aware extension implemented by the real
+// catalogs. The file browser prefers it so private versions stay hidden.
+type ViewerStorageResolver interface {
+	ResolveVersionStorageFor(ctx context.Context, name, versionRef string, viewerID int64) (VersionStorage, bool, StorageStatus)
+}
+
+type viewerIDContextKey struct{}
+
+// WithViewerID attaches the signed-in reader to a request context.
+func WithViewerID(ctx context.Context, viewerID int64) context.Context {
+	return context.WithValue(ctx, viewerIDContextKey{}, viewerID)
+}
+
+func viewerIDFromContext(ctx context.Context) int64 {
+	id, _ := ctx.Value(viewerIDContextKey{}).(int64)
+	return id
+}
+
+func (s *FilesService) resolveStorage(ctx context.Context, name, versionRef string) (VersionStorage, bool, StorageStatus) {
+	if resolver, ok := s.resolver.(ViewerStorageResolver); ok {
+		return resolver.ResolveVersionStorageFor(ctx, name, versionRef, viewerIDFromContext(ctx))
+	}
+	return s.resolver.ResolveVersionStorage(ctx, name, versionRef)
 }
 
 // storageUnavailable reports why a version cannot be browsed. An S3 URI is
@@ -337,7 +366,7 @@ func (s *FilesService) AcquireSlot(ctx context.Context) (func(), error) {
 func (s *FilesService) List(ctx context.Context, name, versionRef, rawPrefix, cursor string, limit int) (*FileListing, bool) {
 	now := s.now().UTC()
 
-	version, ok, status := s.resolver.ResolveVersionStorage(ctx, name, versionRef)
+	version, ok, status := s.resolveStorage(ctx, name, versionRef)
 	if !status.Available {
 		return &FileListing{
 			FilesStatus: FilesStatus{
@@ -409,7 +438,7 @@ type objectLocation struct {
 // version itself does not exist. message carries the catalog's own explanation
 // when the failure came from resolving the version.
 func (s *FilesService) resolveFile(ctx context.Context, name, versionRef, rawPath string) (loc objectLocation, reason, message string, retryable bool, found bool) {
-	version, ok, status := s.resolver.ResolveVersionStorage(ctx, name, versionRef)
+	version, ok, status := s.resolveStorage(ctx, name, versionRef)
 	if !status.Available {
 		return objectLocation{Version: version}, status.Reason, status.Message, status.Retryable, true
 	}
@@ -657,6 +686,7 @@ func (s *FilesService) Content(ctx context.Context, actor, name, versionRef, raw
 			Size:        0,
 			ContentType: contentType,
 			Attachment:  asDownload,
+			Private:     loc.Version.Private,
 		}, "", true
 	}
 	if offset < 0 || offset >= object.Size {
@@ -682,6 +712,7 @@ func (s *FilesService) Content(ctx context.Context, actor, name, versionRef, raw
 		ContentType: contentType,
 		ETag:        object.ETag,
 		Attachment:  asDownload,
+		Private:     loc.Version.Private,
 	}, "", true
 }
 

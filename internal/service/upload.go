@@ -48,6 +48,16 @@ type uploadDeleteStore interface {
 	DeleteObject(ctx context.Context, bucket, key string) error
 }
 
+type uploadHeadStore interface {
+	Head(ctx context.Context, bucket, key string) (s3.Object, error)
+}
+
+// PublicDestinationGuard reports whether a public destination name already
+// exists in the catalog and whether it belongs to userID. It lets uploads
+// refuse to overwrite versions registered by another account or curated
+// outside MedRouter.
+type PublicDestinationGuard func(ctx context.Context, kind, name string, userID int64) (exists bool, owned bool)
+
 // UploadStatus is the payload of GET /api/uploads/status.
 type UploadStatus struct {
 	Enabled          bool   `json:"enabled"`
@@ -87,12 +97,13 @@ type UploadReceipt struct {
 // UploadService streams uploads into S3 with bounded multipart parallelism.
 // A nil store reports UPLOAD_DISABLED.
 type UploadService struct {
-	store      UploadStore
-	bucket     string
-	partSize   int64
-	threads    int
-	maxBytes   int64
-	presignTTL time.Duration
+	store       UploadStore
+	bucket      string
+	partSize    int64
+	threads     int
+	maxBytes    int64
+	presignTTL  time.Duration
+	publicGuard PublicDestinationGuard
 }
 
 // NewUploadService builds the upload service from configuration. It shares the
@@ -136,6 +147,15 @@ func NewUploadService(cfg *config.Config, store UploadStore) *UploadService {
 	}
 }
 
+// WithPublicDestinationGuard installs the catalog ownership check used before
+// writing to a public destination.
+func (s *UploadService) WithPublicDestinationGuard(guard PublicDestinationGuard) *UploadService {
+	if s != nil {
+		s.publicGuard = guard
+	}
+	return s
+}
+
 // Enabled reports whether uploads can be stored.
 func (s *UploadService) Enabled() bool { return s != nil && s.store != nil }
 
@@ -163,6 +183,36 @@ func (s *UploadService) MaxBytes() int64 {
 	return s.maxBytes
 }
 
+// NormalizeUploadName validates and normalizes the destination name shared by
+// uploads, direct uploads and registration.
+func NormalizeUploadName(raw string) (string, error) {
+	if strings.HasSuffix(strings.TrimSpace(raw), "/") {
+		return "", errors.New("invalid name")
+	}
+	name, err := normalizeRelative(raw, false)
+	if err != nil {
+		return "", err
+	}
+	if len(name) > 512 {
+		return "", errors.New("name is too long")
+	}
+	return name, nil
+}
+
+func validatePublicStorageName(name, visibility string) error {
+	if visibility != VisibilityPublic {
+		return nil
+	}
+	first := name
+	if idx := strings.Index(name, "/"); idx >= 0 {
+		first = name[:idx]
+	}
+	if strings.EqualFold(first, "private") || privateResourcePrefix.MatchString(first) {
+		return errors.New("public uploads cannot use the reserved private namespace")
+	}
+	return nil
+}
+
 // UploadKey builds the S3 key for one file. Private uploads are namespaced by
 // the caller's numeric user id so one account can never overwrite another's.
 func UploadKey(kind, visibility string, userID int64, name, filePath string) (string, error) {
@@ -177,6 +227,9 @@ func UploadKey(kind, visibility string, userID int64, name, filePath string) (st
 		return fmt.Sprintf("%s/private/%d/%s/%s", dir, userID, name, filePath), nil
 	}
 	if strings.EqualFold(strings.TrimSpace(visibility), VisibilityPublic) {
+		if err := validatePublicStorageName(name, VisibilityPublic); err != nil {
+			return "", err
+		}
 		return fmt.Sprintf("%s/%s/%s", dir, name, filePath), nil
 	}
 	return "", errors.New("visibility must be private or public")
@@ -211,12 +264,12 @@ func (s *UploadService) Upload(ctx context.Context, req UploadRequest) (*UploadR
 	if visibility == VisibilityPrivate && req.UserID <= 0 {
 		return nil, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in")
 	}
-	name, err := normalizeRelative(req.Name, false)
+	name, err := NormalizeUploadName(req.Name)
 	if err != nil {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, "invalid name: "+err.Error())
 	}
-	if strings.HasSuffix(strings.TrimSpace(req.Name), "/") || len(name) > 512 {
-		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, "invalid name")
+	if err := validatePublicStorageName(name, visibility); err != nil {
+		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, err.Error())
 	}
 	filePath, err := NormalizeFilePath(req.Path)
 	if err != nil {
@@ -232,12 +285,19 @@ func (s *UploadService) Upload(ctx context.Context, req UploadRequest) (*UploadR
 		return nil, common.NewAPIErrorStatus(http.StatusRequestEntityTooLarge, UploadTooLarge,
 			fmt.Sprintf("A single file can be at most %d MiB", s.maxBytes>>20))
 	}
+	if limit := s.partSize * uploadMaxParts; req.Size > 0 && limit > 0 && req.Size > limit {
+		return nil, common.NewAPIErrorStatus(http.StatusRequestEntityTooLarge, UploadTooLarge,
+			fmt.Sprintf("A single file can be at most %d GiB with the configured multipart part size", limit>>30))
+	}
 	if req.Body == nil {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, "file body is required")
 	}
 	key, err := UploadKey(kind, visibility, req.UserID, name, filePath)
 	if err != nil {
 		return nil, common.NewAPIErrorStatus(http.StatusBadRequest, UploadInvalid, err.Error())
+	}
+	if apiErr := s.authorizePublicWrite(ctx, kind, visibility, name, filePath, req.UserID); apiErr != nil {
+		return nil, apiErr
 	}
 	contentType := sanitizeUploadContentType(req.ContentType, filePath)
 	result, err := s.store.Upload(ctx, req.Body, s3.UploadOptions{
@@ -333,6 +393,46 @@ func (s *UploadService) DeleteObject(ctx context.Context, rec model.Upload) *com
 	return nil
 }
 
+// authorizePublicWrite claims a public destination atomically and rejects
+// overwrites of catalog entries or existing objects owned by another account.
+// Private destinations are already isolated by the caller's user-id prefix.
+func (s *UploadService) authorizePublicWrite(ctx context.Context, kind, visibility, name, filePath string, userID int64) *common.APIError {
+	if visibility != VisibilityPublic {
+		return nil
+	}
+	if s.publicGuard != nil {
+		exists, owned := s.publicGuard(ctx, kind, name, userID)
+		if exists && !owned {
+			return common.NewAPIErrorStatus(http.StatusForbidden, "UPLOAD_FORBIDDEN", "This public destination belongs to another account")
+		}
+	}
+	owner, created, err := model.ClaimUploadDestination(userID, kind, visibility, name)
+	if err != nil {
+		return common.NewAPIErrorStatus(http.StatusInternalServerError, "UPLOAD_FAILED", "Could not start the upload")
+	}
+	if owner != userID {
+		return common.NewAPIErrorStatus(http.StatusForbidden, "UPLOAD_FORBIDDEN", "This public destination belongs to another account")
+	}
+	if created {
+		if head, ok := s.store.(uploadHeadStore); ok {
+			key, keyErr := UploadKey(kind, visibility, userID, name, filePath)
+			if keyErr == nil {
+				if _, headErr := head.Head(ctx, s.bucket, key); headErr == nil {
+					_ = model.DeleteUploadDestination(userID, kind, visibility, name)
+					return common.NewAPIErrorStatus(http.StatusForbidden, "UPLOAD_FORBIDDEN", "This public file already exists")
+				} else {
+					var s3Err *s3.Error
+					if !errors.As(headErr, &s3Err) || s3Err.Reason != s3.ReasonNotFound {
+						_ = model.DeleteUploadDestination(userID, kind, visibility, name)
+						return uploadAPIError(headErr)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func uploadAPIError(err error) *common.APIError {
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
@@ -341,6 +441,8 @@ func uploadAPIError(err error) *common.APIError {
 	var s3Err *s3.Error
 	if errors.As(err, &s3Err) {
 		switch s3Err.Reason {
+		case s3.ReasonTooLarge:
+			return common.NewAPIErrorStatus(http.StatusRequestEntityTooLarge, UploadTooLarge, "The file exceeds the maximum number of upload parts")
 		case s3.ReasonAuth:
 			return common.NewAPIErrorStatus(http.StatusBadGateway, s3Err.Reason, "The object store rejected the upload credentials")
 		case s3.ReasonTimeout:

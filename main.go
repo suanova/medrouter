@@ -77,7 +77,13 @@ func main() {
 		service.WithLimiter(fileLimiter), service.WithQuota(fileQuota))
 	datasetFiles := service.NewFilesService(cfg, datasetCatalog, objectStore,
 		service.WithLimiter(fileLimiter), service.WithQuota(fileQuota))
-	uploadService := service.NewUploadService(cfg, uploadStore)
+	uploadService := service.NewUploadService(cfg, uploadStore).
+		WithPublicDestinationGuard(func(ctx context.Context, kind, name string, userID int64) (bool, bool) {
+			if kind == service.UploadKindDataset {
+				return datasetCatalog.PublicDestinationOwner(ctx, name, userID)
+			}
+			return catalog.PublicDestinationOwner(ctx, name, userID)
+		})
 
 	userController := controller.NewUserController(cfg, users, sessions)
 	verificationController := controller.NewVerificationController(verification)
@@ -85,6 +91,7 @@ func main() {
 	statusController := controller.NewStatusController(cfg, oauth)
 	modelController := controller.NewModelController(catalog, modelFiles)
 	datasetController := controller.NewDatasetController(datasetCatalog, datasetFiles)
+	discussionController := controller.NewDiscussionController(service.NewDiscussionService(), catalog)
 	// A typed nil must not be stored in the interface: the service uses a nil
 	// cluster to mean "dry-run or unavailable".
 	var workspaceCluster service.WorkspaceCluster
@@ -136,14 +143,24 @@ func main() {
 		DailyModelCalls: cfg.AssistantDailyModelCalls,
 	})
 	assistantController := controller.NewAssistantController(assistantService)
-	// Catalog registration uses a write-capable client independent of Studio:
+	// Catalog registration uses write-capable clients independent of Studio:
 	// uploading a public model or dataset should work even when workbenches
-	// are disabled.
-	var catalogRegistrar service.CatalogRegistrar
-	if client := newRegistrationCluster(cfg); client != nil {
-		catalogRegistrar = client
+	// are disabled. Each library uses its own configured API endpoint, falling
+	// back to the shared endpoint when only one URL is set.
+	modelRegClient := newRegistrationClient(cfg, cfg.ModelLibraryAPIURL)
+	datasetRegURL := datasetAPIURL(cfg)
+	datasetRegClient := modelRegClient
+	if datasetRegURL != cfg.ModelLibraryAPIURL {
+		datasetRegClient = newRegistrationClient(cfg, datasetRegURL)
 	}
-	uploadRegistrar := service.NewUploadRegistrar(cfg, catalogRegistrar).
+	var modelRegistrar, datasetRegistrar service.CatalogRegistrar
+	if modelRegClient != nil {
+		modelRegistrar = modelRegClient
+	}
+	if datasetRegClient != nil {
+		datasetRegistrar = datasetRegClient
+	}
+	uploadRegistrar := service.NewUploadRegistrarWithClusters(cfg, modelRegistrar, datasetRegistrar).
 		WithInvalidators(catalog.Invalidate, datasetCatalog.Invalidate)
 	uploadController := controller.NewUploadController(uploadService, uploadRegistrar)
 
@@ -156,6 +173,7 @@ func main() {
 		Models:       modelController,
 		Datasets:     datasetController,
 		Studio:       studioController,
+		Discussions:  discussionController,
 		Chat:         chatController,
 		Assistant:    assistantController,
 		Uploads:      uploadController,
@@ -330,11 +348,10 @@ func newWorkspaceCluster(cfg *config.Config) *kube.Client {
 	return client
 }
 
-// newRegistrationCluster builds the write-capable client used to register
-// uploaded models and datasets into the CubeStack catalogs. It is nil when no
-// Kubernetes API is reachable, in which case registration reports
-// REGISTRATION_UNAVAILABLE while uploads keep working.
-func newRegistrationCluster(cfg *config.Config) *kube.Client {
+// newRegistrationClient builds one write-capable client for catalog
+// registration. An empty url uses the in-cluster Kubernetes API; it returns
+// nil when no API is reachable so uploads keep working without registration.
+func newRegistrationClient(cfg *config.Config, url string) *kube.Client {
 	timeout := cfg.ModelLibraryTimeout
 	if cfg.DatasetLibraryTimeout > timeout {
 		timeout = cfg.DatasetLibraryTimeout
@@ -342,19 +359,20 @@ func newRegistrationCluster(cfg *config.Config) *kube.Client {
 	if timeout < 10*time.Second {
 		timeout = 10 * time.Second
 	}
-	if url := datasetAPIURL(cfg); url != "" {
-		client, err := kube.NewAPIClient(url, timeout)
-		if err != nil {
-			log.Printf("WARN upload registration: %v", err)
-			return nil
-		}
-		return client
+	var (
+		client *kube.Client
+		err    error
+	)
+	if url != "" {
+		client, err = kube.NewAPIClient(url, timeout)
+	} else {
+		client, err = kube.NewInClusterClient(timeout)
 	}
-	client, err := kube.NewInClusterClient(timeout)
 	if err != nil {
 		log.Printf("WARN upload registration: %v", err)
 		return nil
 	}
+	client.SetOverviewNamespace(cfg.ModelLibraryOverviewNamespace)
 	return client
 }
 

@@ -13,7 +13,13 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -204,10 +210,29 @@ function SegmentedControl<T extends string>({
     0,
     options.findIndex((option) => option.value === value)
   )
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return
+    let next = -1
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      next = (activeIndex + 1) % options.length
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      next = (activeIndex - 1 + options.length) % options.length
+    } else if (event.key === 'Home') {
+      next = 0
+    } else if (event.key === 'End') {
+      next = options.length - 1
+    }
+    if (next < 0) return
+    event.preventDefault()
+    onChange(options[next].value)
+    buttonRefs.current[next]?.focus()
+  }
   return (
     <div
       role='radiogroup'
       aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
       className='relative inline-grid w-fit rounded-full border border-border/60 bg-muted/60 p-1 shadow-inner'
       style={{
         gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
@@ -221,12 +246,16 @@ function SegmentedControl<T extends string>({
           transform: `translateX(${activeIndex * 100}%)`,
         }}
       />
-      {options.map((option) => (
+      {options.map((option, index) => (
         <button
           key={option.value}
+          ref={(node) => {
+            buttonRefs.current[index] = node
+          }}
           type='button'
           role='radio'
           aria-checked={value === option.value}
+          tabIndex={value === option.value ? 0 : -1}
           disabled={disabled}
           onClick={() => onChange(option.value)}
           className={cn(
@@ -281,6 +310,15 @@ export function UploadCreatePanel({
   const dirInputRef = useRef<HTMLInputElement>(null)
   const readmeInputRef = useRef<HTMLInputElement>(null)
   const registerRef = useRef<HTMLDivElement>(null)
+  const regRequestSeq = useRef(0)
+
+  const setDirectoryInput = (node: HTMLInputElement | null) => {
+    dirInputRef.current = node
+    if (!node) return
+    node.setAttribute('webkitdirectory', '')
+    node.setAttribute('directory', '')
+    ;(node as HTMLInputElement & { webkitdirectory?: boolean }).webkitdirectory = true
+  }
 
   const [kind, setKind] = useState<UploadKind>(initialKind ?? 'model')
   const [visibility, setVisibility] = useState<Visibility>(
@@ -301,21 +339,12 @@ export function UploadCreatePanel({
   const [regSubmitting, setRegSubmitting] = useState(false)
   const [regReceipt, setRegReceipt] = useState<RegisterReceipt | null>(null)
   const [showExample, setShowExample] = useState(false)
+  const [readmeImporting, setReadmeImporting] = useState(false)
   const [inlinePending, setInlinePending] = useState<{
     kind: UploadKind
     name: string
     visibility: Visibility
   } | null>(null)
-
-  useEffect(() => {
-    const input = dirInputRef.current as
-      | (HTMLInputElement & { webkitdirectory?: boolean })
-      | null
-    if (!input) return
-    input.setAttribute('webkitdirectory', '')
-    input.setAttribute('directory', '')
-    input.webkitdirectory = true
-  }, [])
 
   useEffect(() => {
     if (initialKind) setKind(initialKind)
@@ -328,6 +357,7 @@ export function UploadCreatePanel({
   }, [initialName])
 
   useEffect(() => {
+    regRequestSeq.current++
     if (!registerTarget) return
     setRegForm({
       ...emptyRegisterForm,
@@ -338,6 +368,19 @@ export function UploadCreatePanel({
     setRegReceipt(null)
     setShowExample(false)
   }, [registerTarget])
+
+  const destinationKey = `${kind}|${visibility}|${name.trim().replace(/^\/+|\/+$/g, '')}`
+  useEffect(() => {
+    setItems((current) =>
+      current.some((item) => item.state === 'done')
+        ? current.map((item) =>
+            item.state === 'done'
+              ? { ...item, state: 'pending', progress: 0, error: undefined }
+              : item
+          )
+        : current
+    )
+  }, [destinationKey])
 
   const statusQuery = useQuery({
     queryKey: ['uploads', 'status'],
@@ -395,6 +438,10 @@ export function UploadCreatePanel({
 
   const startUpload = async () => {
     setFormError('')
+    if (readmeImporting) {
+      setFormError(t('uploads.register.overview.importing'))
+      return
+    }
     const trimmedName = name.trim().replace(/^\/+|\/+$/g, '')
     if (!enabled) {
       setFormError(t('uploads.errors.disabled'))
@@ -538,7 +585,12 @@ export function UploadCreatePanel({
       return t('uploads.register.errors.datasetRequired')
     }
     const rawCount = regForm.record_count.trim()
-    if (rawCount && (!Number.isFinite(Number(rawCount)) || Number(rawCount) <= 0)) {
+    if (
+      rawCount &&
+      (!Number.isFinite(Number(rawCount)) ||
+        !Number.isInteger(Number(rawCount)) ||
+        Number(rawCount) <= 0)
+    ) {
       return t('uploads.register.errors.recordCount')
     }
     if (new TextEncoder().encode(regForm.overview).length > 64 * 1024) {
@@ -553,12 +605,15 @@ export function UploadCreatePanel({
       setRegError(t('uploads.register.errors.readmeTooLarge'))
       return
     }
+    setReadmeImporting(true)
     try {
       const text = await file.text()
       setRegForm((prev) => ({ ...prev, overview: text }))
       setRegError('')
     } catch {
       setRegError(t('uploads.register.errors.failed'))
+    } finally {
+      setReadmeImporting(false)
     }
   }
 
@@ -571,6 +626,10 @@ export function UploadCreatePanel({
   ) => {
     const target = targetOverride ?? registerTarget
     if (!target) return
+    if (readmeImporting) {
+      setRegError(t('uploads.register.overview.importing'))
+      return
+    }
     setRegError('')
     const trimmedName = target.name.trim().replace(/^\/+|\/+$/g, '')
     const payload = {
@@ -597,25 +656,31 @@ export function UploadCreatePanel({
       setRegError(invalid)
       return
     }
+    const requestId = ++regRequestSeq.current
     setRegSubmitting(true)
     try {
       const response = await api.post<ApiEnvelope<RegisterReceipt>>(
         '/uploads/register',
         payload
       )
+      if (requestId !== regRequestSeq.current) return
       if (!response.data.success || !response.data.data) {
         throw new Error(response.data.message || t('uploads.register.errors.failed'))
       }
-      setRegReceipt(response.data.data)
+      const receipt = response.data.data
+      setRegReceipt(receipt)
       toast.success(t('uploads.register.success'))
+      const resource = receipt.kind === 'model' ? 'models' : 'datasets'
+      void queryClient.invalidateQueries({ queryKey: [resource, 'list'] })
       void queryClient.invalidateQueries({
-        queryKey: [target.kind === 'model' ? 'models' : 'datasets', 'list'],
+        queryKey: [resource, 'detail', receipt.catalog_name],
       })
-      onRegistered?.(response.data.data)
+      onRegistered?.(receipt)
     } catch (error) {
+      if (requestId !== regRequestSeq.current) return
       setRegError(apiErrorMessage(error) || t('uploads.register.errors.failed'))
     } finally {
-      setRegSubmitting(false)
+      if (requestId === regRequestSeq.current) setRegSubmitting(false)
     }
   }
 
@@ -651,7 +716,10 @@ export function UploadCreatePanel({
   const failedCount = items.filter((item) => item.state === 'error').length
 
   const registerFields = (
-<div className='mt-4 grid gap-4 sm:grid-cols-2'>
+<fieldset
+  disabled={uploading || regSubmitting || readmeImporting}
+  className='mt-4 grid gap-4 border-0 p-0 sm:grid-cols-2'
+>
   <div className='space-y-2'>
     <Label htmlFor='reg-display-name'>
       {t('uploads.register.fields.displayName')} *
@@ -910,7 +978,8 @@ export function UploadCreatePanel({
       </div>
     ) : null}
   </div>
-</div>  )
+</fieldset>
+  )
 
   if (statusQuery.isLoading) {
     return (
@@ -1067,11 +1136,10 @@ export function UploadCreatePanel({
                   }}
                 />
                 <input
-                  ref={dirInputRef}
+                  ref={setDirectoryInput}
                   type='file'
                   multiple
                   className='hidden'
-                  {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
                   onChange={(event) => {
                     addFiles(event.target.files, true)
                     event.target.value = ''
@@ -1136,7 +1204,11 @@ export function UploadCreatePanel({
               <div className='mt-5 flex items-center justify-end gap-3'>
                 <Button
                   type='button'
-                  disabled={uploading || (inlineMetadata && (regSubmitting || Boolean(regReceipt)))}
+                  disabled={
+                    uploading ||
+                    readmeImporting ||
+                    (inlineMetadata && (regSubmitting || Boolean(regReceipt)))
+                  }
                   onClick={() => void startUpload()}
                 >
                   {uploading ? (
@@ -1270,7 +1342,7 @@ export function UploadCreatePanel({
                     <div className='mt-4 flex justify-end'>
                       <Button
                         type='button'
-                        disabled={regSubmitting}
+                        disabled={regSubmitting || uploading || readmeImporting}
                         onClick={() => void submitRegister()}
                       >
                         {regSubmitting ? (
@@ -1314,7 +1386,19 @@ export function UploadCreatePanel({
                 </Button>
               </div>
 
-              {mineQuery.isLoading ? (
+              {mineQuery.isError ? (
+                <div className='mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive'>
+                  <span>{t('uploads.mine.loadFailed')}</span>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    onClick={refreshMine}
+                  >
+                    {t('uploads.mine.refresh')}
+                  </Button>
+                </div>
+              ) : mineQuery.isLoading ? (
                 <div className='mt-4 flex items-center gap-2 text-sm text-muted-foreground'>
                   <Loader2 aria-hidden='true' className='h-4 w-4 animate-spin' />
                   {t('uploads.mine.loading')}
@@ -1351,11 +1435,16 @@ export function UploadCreatePanel({
                             </span>
                           </div>
                           <p className='mt-1 text-xs text-muted-foreground'>
-                            {t('uploads.mine.summary', {
-                              count: group.file_count,
-                              size: formatBytes(group.total_size),
-                              time: new Date(group.updated_at).toLocaleString(locale),
-                            })}
+                            {t(
+                              group.file_count === 1
+                                ? 'uploads.mine.summaryOne'
+                                : 'uploads.mine.summaryOther',
+                              {
+                                count: group.file_count,
+                                size: formatBytes(group.total_size),
+                                time: new Date(group.updated_at).toLocaleString(locale),
+                              }
+                            )}
                           </p>
                         </div>
                         {status?.registration_enabled ? (
