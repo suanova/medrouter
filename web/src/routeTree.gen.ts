@@ -25,7 +25,6 @@ import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
-import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
 import { Route as DatasetsIndexRouteImport } from './routes/datasets.index'
 import { Route as DatasetsNameRouteImport } from './routes/datasets.$name'
 import { Route as ModelsIndexRouteImport } from './routes/models.index'
@@ -109,11 +108,6 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedUploadRoute = AuthenticatedUploadRouteImport.update({
-  id: '/upload',
-  path: '/upload',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const DatasetsIndexRoute = DatasetsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -150,7 +144,6 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuthenticatedAuditRoute
   '/chat': typeof AuthenticatedChatRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
-  '/upload': typeof AuthenticatedUploadRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -169,7 +162,6 @@ export interface FileRoutesByTo {
   '/audit': typeof AuthenticatedAuditRoute
   '/chat': typeof AuthenticatedChatRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
-  '/upload': typeof AuthenticatedUploadRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets': typeof DatasetsIndexRoute
@@ -193,7 +185,6 @@ export interface FileRoutesById {
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/chat': typeof AuthenticatedChatRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
-  '/_authenticated/upload': typeof AuthenticatedUploadRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -216,7 +207,6 @@ export interface FileRouteTypes {
     | '/audit'
     | '/chat'
     | '/dashboard'
-    | '/upload'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets/'
@@ -235,7 +225,6 @@ export interface FileRouteTypes {
     | '/audit'
     | '/chat'
     | '/dashboard'
-    | '/upload'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets'
@@ -258,7 +247,6 @@ export interface FileRouteTypes {
     | '/_authenticated/audit'
     | '/_authenticated/chat'
     | '/_authenticated/dashboard'
-    | '/_authenticated/upload'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets/'
@@ -393,13 +381,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/upload': {
-      id: '/_authenticated/upload'
-      path: '/upload'
-      fullPath: '/upload'
-      preLoaderRoute: typeof AuthenticatedUploadRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/datasets/': {
       id: '/datasets/'
       path: '/'
@@ -449,14 +430,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedChatRoute: typeof AuthenticatedChatRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
-  AuthenticatedUploadRoute: typeof AuthenticatedUploadRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedChatRoute: AuthenticatedChatRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
-  AuthenticatedUploadRoute: AuthenticatedUploadRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
