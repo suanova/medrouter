@@ -12,9 +12,10 @@ interface DetailHeaderProps {
   detail: ModelDetail
   copied: boolean
   onCopy: () => void
+  mine?: boolean
 }
 
-export function DetailHeader({ detail, copied, onCopy }: DetailHeaderProps) {
+export function DetailHeader({ detail, copied, onCopy, mine }: DetailHeaderProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const mark =
@@ -35,7 +36,9 @@ export function DetailHeader({ detail, copied, onCopy }: DetailHeaderProps) {
   return (
     <>
       <nav className='ml-crumbs' aria-label={t('models.detail.crumbs')}>
-        <Link to='/models'>{t('models.detail.allModels')}</Link>
+        <Link to='/models' search={mine ? { mine: true } : undefined}>
+          {t(mine ? 'models.detail.allModelsMine' : 'models.detail.allModels')}
+        </Link>
         <span className='ml-sep'>/</span>
         <span>{detail.publisher || t('models.cards.unknownPublisher')}</span>
         <span className='ml-sep'>/</span>
@@ -60,9 +63,13 @@ export function DetailHeader({ detail, copied, onCopy }: DetailHeaderProps) {
         </div>
 
         <div className='ml-detail-actions'>
-          <Link to='/models' className='ml-btn ml-btn-secondary'>
+          <Link
+            to='/models'
+            search={mine ? { mine: true } : undefined}
+            className='ml-btn ml-btn-secondary'
+          >
             <ArrowLeft aria-hidden='true' />
-            {t('models.detail.back')}
+            {t(mine ? 'models.detail.backMine' : 'models.detail.back')}
           </Link>
           <StarButton kind='model' name={detail.model} />
           <button type='button' className='ml-btn ml-btn-primary' onClick={onCopy}>

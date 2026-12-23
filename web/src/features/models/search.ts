@@ -38,6 +38,10 @@ export const modelSearchSchema = z.object({
 
 export type ModelSearch = z.infer<typeof modelSearchSchema>
 
+export const modelDetailSearchSchema = z.object({
+  mine: z.boolean().optional().catch(undefined),
+})
+
 export function resolveSort(value: string | undefined): ModelSort {
   return MODEL_SORTS.includes(value as ModelSort)
     ? (value as ModelSort)

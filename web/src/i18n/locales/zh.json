@@ -301,7 +301,9 @@
         "colSplit": "划分",
         "colSource": "来源",
         "readmeTitle": "详细介绍"
-      }
+      },
+      "backMine": "返回我的模型库",
+      "allModelsMine": "我的模型库"
     },
     "fields": {
       "task": "任务类型",
@@ -533,7 +535,9 @@
         "colSplit": "切分",
         "colSource": "来源",
         "readmeTitle": "详细介绍"
-      }
+      },
+      "backMine": "返回我的数据集库",
+      "allDatasetsMine": "我的数据集库"
     },
     "fields": {
       "datasetName": "数据集",

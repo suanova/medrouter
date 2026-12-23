@@ -293,6 +293,7 @@ export function DatasetLibraryPage() {
                       key={dataset.dataset}
                       dataset={dataset}
                       index={index}
+                      mine={search.mine}
                     />
                   ))}
                 </div>

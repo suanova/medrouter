@@ -12,12 +12,14 @@ interface DatasetDetailHeaderProps {
   detail: DatasetDetail
   copied: boolean
   onCopy: () => void
+  mine?: boolean
 }
 
 export function DatasetDetailHeader({
   detail,
   copied,
   onCopy,
+  mine,
 }: DatasetDetailHeaderProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
@@ -39,7 +41,9 @@ export function DatasetDetailHeader({
   return (
     <>
       <nav className='ml-crumbs' aria-label={t('datasets.detail.crumbs')}>
-        <Link to='/datasets'>{t('datasets.detail.allDatasets')}</Link>
+        <Link to='/datasets' search={mine ? { mine: true } : undefined}>
+          {t(mine ? 'datasets.detail.allDatasetsMine' : 'datasets.detail.allDatasets')}
+        </Link>
         <span className='ml-sep'>/</span>
         <span>{detail.publisher || t('datasets.cards.unknownPublisher')}</span>
         <span className='ml-sep'>/</span>
@@ -67,9 +71,13 @@ export function DatasetDetailHeader({
         </div>
 
         <div className='ml-detail-actions'>
-          <Link to='/datasets' className='ml-btn ml-btn-secondary'>
+          <Link
+            to='/datasets'
+            search={mine ? { mine: true } : undefined}
+            className='ml-btn ml-btn-secondary'
+          >
             <ArrowLeft aria-hidden='true' />
-            {t('datasets.detail.back')}
+            {t(mine ? 'datasets.detail.backMine' : 'datasets.detail.back')}
           </Link>
           <StarButton kind='dataset' name={detail.dataset} />
           <button type='button' className='ml-btn ml-btn-primary' onClick={onCopy}>

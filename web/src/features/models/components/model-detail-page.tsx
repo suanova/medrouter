@@ -24,6 +24,8 @@ const routeApi = getRouteApi('/models/$name')
 export function ModelDetailPage() {
   const { t } = useTranslation()
   const { name } = routeApi.useParams()
+  const search = routeApi.useSearch()
+  const fromMine = Boolean(search.mine)
   const { data, isPending, isError, error, refetch } = useQuery(
     modelDetailQueryOptions(name)
   )
@@ -75,9 +77,15 @@ export function ModelDetailPage() {
               <h1 className='ml-state-title'>{t('models.states.notFound.title')}</h1>
               <p className='ml-state-text'>{t('models.states.notFound.text')}</p>
               <div className='ml-state-actions'>
-                <Link to='/models' className='ml-btn ml-btn-secondary'>
+                <Link
+                  to='/models'
+                  search={fromMine ? { mine: true } : undefined}
+                  className='ml-btn ml-btn-secondary'
+                >
                   <ArrowLeft aria-hidden='true' />
-                  {t('models.states.notFound.back')}
+                  {fromMine
+                    ? t('models.detail.backMine')
+                    : t('models.states.notFound.back')}
                 </Link>
               </div>
             </div>
@@ -105,7 +113,7 @@ export function ModelDetailPage() {
 
           {data?.available ? (
             <>
-              <DetailHeader detail={data} copied={copied} onCopy={copyName} />
+              <DetailHeader detail={data} copied={copied} onCopy={copyName} mine={fromMine} />
 
               <DetailTabs
                 active={activeTab}

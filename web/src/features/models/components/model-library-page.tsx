@@ -296,7 +296,7 @@ export function ModelLibraryPage() {
                   {visible.length > 0 ? (
                     <div className='ml-model-grid'>
                       {visible.map((model) => (
-                        <ModelCard key={model.model} model={model} />
+                        <ModelCard key={model.model} model={model} mine={search.mine} />
                       ))}
                     </div>
                   ) : (

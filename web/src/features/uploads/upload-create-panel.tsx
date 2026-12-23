@@ -1166,6 +1166,7 @@ export function UploadCreatePanel({
                     <Link
                       to={regReceipt.kind === 'model' ? '/models/$name' : '/datasets/$name'}
                       params={{ name: regReceipt.ref || regReceipt.catalog_name }}
+                      search={{ mine: true }}
                       onClick={onClose}
                       className='inline-flex text-sm font-medium underline underline-offset-4'
                     >
@@ -1225,6 +1226,7 @@ export function UploadCreatePanel({
                       <Link
                         to={regReceipt.kind === 'model' ? '/models/$name' : '/datasets/$name'}
                         params={{ name: regReceipt.ref || regReceipt.catalog_name }}
+                        search={{ mine: true }}
                         onClick={onClose}
                         className='inline-flex text-sm font-medium underline underline-offset-4'
                       >

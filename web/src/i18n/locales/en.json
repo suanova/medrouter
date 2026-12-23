@@ -301,7 +301,9 @@
         "colSplit": "Split",
         "colSource": "Source",
         "readmeTitle": "Overview"
-      }
+      },
+      "backMine": "Back to my models",
+      "allModelsMine": "My model library"
     },
     "fields": {
       "task": "Task",
@@ -539,7 +541,9 @@
         "colSplit": "Split",
         "colSource": "Source",
         "readmeTitle": "Overview"
-      }
+      },
+      "backMine": "Back to my datasets",
+      "allDatasetsMine": "My dataset library"
     },
     "fields": {
       "datasetName": "Dataset",

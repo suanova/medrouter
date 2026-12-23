@@ -10,9 +10,10 @@ import type { DatasetSummary } from '../types'
 interface DatasetListRowProps {
   dataset: DatasetSummary
   index: number
+  mine?: boolean
 }
 
-export function DatasetListRow({ dataset, index }: DatasetListRowProps) {
+export function DatasetListRow({ dataset, index, mine }: DatasetListRowProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
 
@@ -20,6 +21,7 @@ export function DatasetListRow({ dataset, index }: DatasetListRowProps) {
     <Link
       to='/datasets/$name'
       params={{ name: dataset.dataset }}
+      search={mine ? { mine: true } : undefined}
       className='ds-row'
     >
       <span className='ds-index'>{String(index + 1).padStart(2, '0')}</span>

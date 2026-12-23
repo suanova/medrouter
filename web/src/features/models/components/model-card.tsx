@@ -11,13 +11,14 @@ import { InlineMarkdown } from './inline-markdown'
 
 interface ModelCardProps {
   model: ModelSummary
+  mine?: boolean
 }
 
 function isGated(boundary: string): boolean {
   return /申请|gated|restricted|research only|仅研究|需申请/i.test(boundary)
 }
 
-export function ModelCard({ model }: ModelCardProps) {
+export function ModelCard({ model, mine }: ModelCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const mark =
@@ -28,6 +29,7 @@ export function ModelCard({ model }: ModelCardProps) {
       <Link
         to='/models/$name'
         params={{ name: model.model }}
+        search={mine ? { mine: true } : undefined}
         className='ml-model-card'
       >
         <div className='ml-model-top'>

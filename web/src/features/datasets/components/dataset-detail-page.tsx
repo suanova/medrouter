@@ -23,6 +23,8 @@ const routeApi = getRouteApi('/datasets/$name')
 export function DatasetDetailPage() {
   const { t } = useTranslation()
   const { name } = routeApi.useParams()
+  const search = routeApi.useSearch()
+  const fromMine = Boolean(search.mine)
   const { data, isPending, isError, error, refetch } = useQuery(
     datasetDetailQueryOptions(name)
   )
@@ -74,9 +76,15 @@ export function DatasetDetailPage() {
               <h1 className='ml-state-title'>{t('datasets.states.notFound.title')}</h1>
               <p className='ml-state-text'>{t('datasets.states.notFound.text')}</p>
               <div className='ml-state-actions'>
-                <Link to='/datasets' className='ml-btn ml-btn-secondary'>
+                <Link
+                  to='/datasets'
+                  search={fromMine ? { mine: true } : undefined}
+                  className='ml-btn ml-btn-secondary'
+                >
                   <ArrowLeft aria-hidden='true' />
-                  {t('datasets.states.notFound.back')}
+                  {fromMine
+                    ? t('datasets.detail.backMine')
+                    : t('datasets.states.notFound.back')}
                 </Link>
               </div>
             </div>
@@ -106,7 +114,7 @@ export function DatasetDetailPage() {
 
           {data?.available ? (
             <>
-              <DatasetDetailHeader detail={data} copied={copied} onCopy={copyName} />
+              <DatasetDetailHeader detail={data} copied={copied} onCopy={copyName} mine={fromMine} />
 
               <DatasetDetailTabs
                 active={activeTab}
