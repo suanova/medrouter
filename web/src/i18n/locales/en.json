@@ -312,7 +312,6 @@
         "bodyPlaceholder": "Describe your question, suggestion, or experience…",
         "publish": "Post",
         "publishing": "Posting…",
-        "asUser": "Posting as {{name}}",
         "signInPrompt": "Sign in to start a discussion or reply.",
         "signIn": "Sign in",
         "signInReply": "Sign in to join the discussion.",
