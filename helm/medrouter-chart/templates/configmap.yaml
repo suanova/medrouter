@@ -8,6 +8,7 @@ metadata:
 data:
   APP_ENV: "production"
   SYSTEM_NAME: {{ .Values.config.SYSTEM_NAME | quote }}
+  AUDIT_LOG_ENABLED: {{ .Values.config.AUDIT_LOG_ENABLED | quote }}
   PORT: {{ .Values.config.PORT | quote }}
   BASE_PATH: {{ include "medrouter.basePath" . | quote }}
   API_PREFIX: {{ include "medrouter.apiPrefix" . | quote }}

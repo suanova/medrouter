@@ -28,6 +28,8 @@ type Deps struct {
 	Chat         *controller.ChatController
 	Assistant    *controller.AssistantController
 	Uploads      *controller.UploadController
+	Audit        *controller.AuditController
+	Auditor      *service.AuditService
 	Sessions     *service.SessionService
 	Static       fs.FS
 }
@@ -37,13 +39,17 @@ func New(d Deps) *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	basePath := d.Config.BasePath
+	apiPrefix := d.Config.APIPath()
+
 	engine := gin.New()
 	engine.Use(middleware.Recovery(), middleware.SecurityHeaders())
 	// An empty list disables proxy header trust, so ClientIP is RemoteAddr.
 	_ = engine.SetTrustedProxies(d.Config.TrustedProxies)
+	// Request-level audit runs before every route so auth failures are
+	// recorded too. Page views and clicks arrive via the browser beacon.
+	engine.Use(middleware.AuditRequests(d.Sessions, apiPrefix, d.Auditor))
 
-	basePath := d.Config.BasePath
-	apiPrefix := d.Config.APIPath()
 	api := engine.Group(apiPrefix)
 	api.Use(middleware.LimitBody(), middleware.RequireSameOrigin(d.Config.PublicOrigin))
 
@@ -72,6 +78,12 @@ func New(d Deps) *gin.Engine {
 	api.POST("/verification/send", d.Verification.Send)
 	api.GET("/oauth/:provider/start", d.OAuth.Start)
 	api.GET("/oauth/:provider/callback", d.OAuth.Callback)
+	if d.Audit != nil {
+		// Browser-reported page views and clicks. OptionalAuth attributes the
+		// event when a session cookie is present; signed-out browsing is kept
+		// with no user id.
+		api.POST("/audit/events", middleware.OptionalAuth(d.Sessions), d.Audit.RecordEvents)
+	}
 	// The in-app help widget. Public on purpose: it answers from a curated
 	// knowledge base about this site, which is exactly what a visitor weighing
 	// sign-up needs. The service meters a visitor by IP and a signed-in user by
@@ -94,6 +106,9 @@ func New(d Deps) *gin.Engine {
 	protected := api.Group("")
 	protected.Use(middleware.RequireAuth(d.Sessions))
 	protected.GET("/user/self", d.Users.Self)
+	if d.Audit != nil {
+		protected.GET("/admin/audit-logs", d.Audit.List)
+	}
 	protected.GET("/models/:name/files/download", d.Models.Download)
 	protected.GET("/datasets/:name/files/download", d.Datasets.Download)
 	// Preview transfers file content, so it is gated like a download; the
