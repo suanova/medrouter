@@ -503,6 +503,10 @@ config:
   # OAuth callbacks redirect here.
   PUBLIC_ORIGIN: ""
   SYSTEM_NAME: MedRouter
+  # Request-level audit log: page views and clicks reported by the browser,
+  # downloads and API calls recorded by the server. Readable by administrators
+  # through GET /api/admin/audit-logs.
+  AUDIT_LOG_ENABLED: "true"
 
   REGISTER_ENABLED: "true"
   # Registration email verification is off by default so a fresh install needs

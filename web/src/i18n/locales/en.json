@@ -1361,12 +1361,53 @@
     },
     "privateDone": "Uploaded to My Uploads."
   },
+  "audit": {
+    "title": "Audit logs",
+    "lead": "Page views, clicks, downloads and API calls, newest first.",
+    "forbidden": "Administrator access is required to view audit logs.",
+    "anonymous": "Anonymous",
+    "total": "{{count}} events",
+    "loading": "Loading…",
+    "empty": "No audit events match these filters.",
+    "loadFailed": "Could not load audit logs.",
+    "kinds": {
+      "page_view": "Page view",
+      "click": "Click",
+      "download": "Download",
+      "api": "API call"
+    },
+    "filters": {
+      "userId": "User ID",
+      "kind": "Type",
+      "allKinds": "All types",
+      "query": "Search",
+      "queryPlaceholder": "Path, target or username",
+      "from": "From",
+      "to": "To",
+      "apply": "Filter"
+    },
+    "columns": {
+      "time": "Time",
+      "user": "User",
+      "kind": "Type",
+      "request": "Path / target",
+      "status": "Status",
+      "duration": "Duration",
+      "ip": "IP"
+    },
+    "pagination": {
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {{page}} / {{total}}"
+    }
+  },
   "dashboard": {
     "subtitle": "Your catalog, workbenches and conversations in one place.",
     "actions": {
       "chat": "Open chat",
       "studio": "Go to Studio",
-      "models": "Browse models"
+      "models": "Browse models",
+      "audit": "Audit logs"
     },
     "stats": {
       "models": "Models",

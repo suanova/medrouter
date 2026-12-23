@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   Outlet,
   type ErrorComponentProps,
+  useRouterState,
 } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +12,7 @@ import { NotFoundPage } from '@/components/not-found-page'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/context/theme-provider'
 import { AssistantLauncher } from '@/features/assistant/assistant-launcher'
+import { initAuditTracking, recordPageView } from '@/features/audit/tracker'
 import { selfQueryOptions } from '@/lib/auth-query'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -30,12 +32,24 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthBootstrap />
+        <AuditTracker />
         <Outlet />
         <AssistantLauncher />
         <Toaster />
       </ThemeProvider>
     </QueryClientProvider>
   )
+}
+
+// AuditTracker reports page views and click events to the server so usage can
+// be reviewed per account. Tracking must never block rendering or navigation.
+function AuditTracker() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  useEffect(() => {
+    initAuditTracking()
+    recordPageView()
+  }, [pathname])
+  return null
 }
 
 // AuthBootstrap hydrates the Zustand auth store from the shared self query.

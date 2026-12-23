@@ -209,6 +209,10 @@ type Config struct {
 	// limit.
 	StudioInvokeMaxBytes int64
 
+	// AuditLogEnabled records request-level usage: page views and clicks
+	// reported by the browser, downloads and API calls observed server-side.
+	AuditLogEnabled bool
+
 	// Assistant is the in-app help widget: it explains how MedRouter works and
 	// where to click, and refuses everything else. Answers come from a curated
 	// knowledge base in internal/assistant; the model below only rewrites them,
@@ -440,6 +444,8 @@ func Load() (*Config, error) {
 		StudioGatewayRouter:      getenv("STUDIO_AI_GATEWAY_ROUTER", "cubestack-ai-gateway-private"),
 		StudioGPUType:            strings.TrimSpace(os.Getenv("STUDIO_GPU_TYPE")),
 		StudioInvokeMaxBytes:     bytesEnv("STUDIO_INVOKE_MAX_BYTES", 64<<20),
+
+		AuditLogEnabled: boolEnv("AUDIT_LOG_ENABLED", true),
 
 		AssistantEnabled:         boolEnv("ASSISTANT_ENABLED", assistantBaseURL != "" && assistantModel != ""),
 		AssistantBaseURL:         assistantBaseURL,

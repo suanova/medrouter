@@ -122,6 +122,14 @@ func main() {
 	studioController := controller.NewStudioController(service.NewFavoriteService(), workspaceService, finetuneService,
 		service.NewModelInvoker(cfg, workspaceService))
 
+	// Request-level audit log: downloads and API calls are recorded by the
+	// request middleware, page views and clicks by the browser beacon.
+	var auditService *service.AuditService
+	if cfg.AuditLogEnabled {
+		auditService = service.NewAuditService()
+	}
+	auditController := controller.NewAuditController(auditService)
+
 	// The chat controller talks to the in-cluster dsh runtime. A disabled or
 	// unreachable runtime is reported by /api/chat/status and never prevents
 	// MedRouter from starting.
@@ -177,6 +185,8 @@ func main() {
 		Chat:         chatController,
 		Assistant:    assistantController,
 		Uploads:      uploadController,
+		Audit:        auditController,
+		Auditor:      auditService,
 		Sessions:     sessions,
 		Static:       webDist,
 	})
@@ -186,6 +196,7 @@ func main() {
 	if cfg.StudioEnabled {
 		log.Printf("studio: enabled (dry-run=%t, namespace=%s)", cfg.StudioDryRun, cfg.StudioNamespace)
 	}
+	log.Printf("audit: enabled=%t", cfg.AuditLogEnabled)
 	if workspaceCluster != nil {
 		go workspaceService.RunReconciler(reconcilerCtx)
 	}
@@ -265,6 +276,7 @@ func main() {
 	if err := server.Shutdown(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "shutdown: %v\n", err)
 	}
+	auditService.Close()
 }
 
 // newObjectStore builds the S3-backed file browser store used by the dataset

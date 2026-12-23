@@ -8,6 +8,7 @@ import {
   Database,
   LogOut,
   MessageSquare,
+  ScrollText,
   Server,
   Star,
   Upload,
@@ -241,6 +242,15 @@ export function DashboardPage() {
               <Boxes aria-hidden='true' className='h-4 w-4' />
               {t('dashboard.actions.models')}
             </Link>
+            {user.role >= 100 ? (
+              <Link
+                to='/audit'
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                <ScrollText aria-hidden='true' className='h-4 w-4' />
+                {t('dashboard.actions.audit')}
+              </Link>
+            ) : null}
             <Button variant='ghost' size='sm' onClick={() => void onSignOut()}>
               <LogOut aria-hidden='true' className='h-4 w-4' />
               {t('Sign out')}

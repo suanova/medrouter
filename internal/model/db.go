@@ -94,7 +94,7 @@ func InitDB(cfg *config.Config) error {
 			log.Printf("WARN discussions: orphan reply cleanup failed: %v", err)
 		}
 	}
-	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}, &UploadDestination{}, &DiscussionThread{}, &DiscussionReply{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}, &UploadDestination{}, &DiscussionThread{}, &DiscussionReply{}, &AuditLog{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
 	// Threads created before dataset discussions existed have no target_kind.
