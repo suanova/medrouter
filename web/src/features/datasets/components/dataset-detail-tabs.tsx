@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-export type DatasetTab = 'overview' | 'versions' | 'files'
+export type DatasetTab = 'overview' | 'versions' | 'files' | 'discussions'
 
 interface DatasetDetailTabsProps {
   active: DatasetTab
@@ -18,6 +18,7 @@ export function DatasetDetailTabs({
     { id: 'overview', label: t('datasets.detail.tabs.overview') },
     { id: 'versions', label: t('datasets.detail.tabs.versions'), count: versionCount },
     { id: 'files', label: t('datasets.detail.tabs.files') },
+    { id: 'discussions', label: t('datasets.detail.tabs.discussions') },
   ]
 
   return (

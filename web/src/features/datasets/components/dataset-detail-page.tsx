@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import { SiteHeader } from '@/components/site-header'
 import { DetailLoading } from '@/features/models/components/loading-states'
+import { DiscussionsPanel } from '@/features/models/components/discussions-panel'
 import { UnavailableState } from '@/features/models/components/unavailable-state'
 
 import { DatasetNotFoundError } from '../api'
@@ -147,6 +148,10 @@ export function DatasetDetailPage() {
                 ) : null}
 
                 {activeTab === 'files' ? <DatasetFilesPanel detail={data} /> : null}
+
+                {activeTab === 'discussions' ? (
+                  <DiscussionsPanel kind='dataset' name={data.dataset} tabPrefix='ds' />
+                ) : null}
 
                 <aside className='ml-detail-side'>
                   <DatasetInfoCard detail={data} />

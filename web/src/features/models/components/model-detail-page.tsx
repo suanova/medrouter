@@ -11,6 +11,7 @@ import { ModelNotFoundError } from '../api'
 import { modelDetailQueryOptions } from '../queries'
 import { DetailHeader } from './detail-header'
 import { DetailTabs, type DetailTab } from './detail-tabs'
+import { DiscussionsPanel } from './discussions-panel'
 import { DetailLoading } from './loading-states'
 import { ModelInfoCard } from './model-info-card'
 import { ModelFilesPanel } from './model-files-panel'
@@ -170,6 +171,10 @@ export function ModelDetailPage() {
                 ) : null}
 
                 {activeTab === 'files' ? <ModelFilesPanel detail={data} /> : null}
+
+                {activeTab === 'discussions' ? (
+                  <DiscussionsPanel kind='model' name={data.model} tabPrefix='ml' />
+                ) : null}
 
                 <aside className='ml-detail-side'>
                   <ModelInfoCard detail={data} />

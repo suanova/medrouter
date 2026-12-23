@@ -87,8 +87,13 @@ func InitDB(cfg *config.Config) error {
 	// bare DROP INDEX without IF EXISTS, so on a database that never carried
 	// this index the drop fails with SQLSTATE 42704 and is logged at Warn.
 	_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_source").Error
-	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}, &UploadDestination{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}, &UploadDestination{}, &DiscussionThread{}, &DiscussionReply{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
+	}
+	// Threads created before dataset discussions existed have no target_kind.
+	if err := db.Model(&DiscussionThread{}).Where("target_kind = '' OR target_kind IS NULL").
+		Update("target_kind", DiscussionKindModel).Error; err != nil {
+		log.Printf("WARN discussions: target kind backfill failed: %v", err)
 	}
 	// One upload history row per owner/destination/file. Older databases may
 	// contain duplicate rows from concurrent uploads; keep the newest before

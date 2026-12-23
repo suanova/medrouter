@@ -91,6 +91,7 @@ func main() {
 	statusController := controller.NewStatusController(cfg, oauth)
 	modelController := controller.NewModelController(catalog, modelFiles)
 	datasetController := controller.NewDatasetController(datasetCatalog, datasetFiles)
+	discussionController := controller.NewDiscussionController(service.NewDiscussionService(), catalog, datasetCatalog)
 	// A typed nil must not be stored in the interface: the service uses a nil
 	// cluster to mean "dry-run or unavailable".
 	var workspaceCluster service.WorkspaceCluster
@@ -172,6 +173,7 @@ func main() {
 		Models:       modelController,
 		Datasets:     datasetController,
 		Studio:       studioController,
+		Discussions:  discussionController,
 		Chat:         chatController,
 		Assistant:    assistantController,
 		Uploads:      uploadController,
