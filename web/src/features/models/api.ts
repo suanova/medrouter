@@ -10,7 +10,15 @@ import type {
 } from '@/features/files/types'
 import { api, type ApiEnvelope } from '@/lib/api'
 
-import type { ModelDetail, ModelList } from './types'
+import type {
+  DiscussionKind,
+  DiscussionReply,
+  DiscussionReplyList,
+  DiscussionThread,
+  DiscussionThreadList,
+  ModelDetail,
+  ModelList,
+} from './types'
 
 export class ModelNotFoundError extends Error {
   constructor() {
@@ -79,4 +87,87 @@ export async function fetchModelPreview(
     { params }
   )
   return unwrap(response.data)
+}
+
+function discussionBase(kind: DiscussionKind, name: string): string {
+  const segment = kind === 'model' ? 'models' : 'datasets'
+  return `/${segment}/${encodeURIComponent(name)}/discussions`
+}
+
+export interface DiscussionPageParams {
+  limit?: number
+  offset?: number
+}
+
+export async function fetchDiscussions(
+  kind: DiscussionKind,
+  name: string,
+  params: DiscussionPageParams = {}
+): Promise<DiscussionThreadList> {
+  const response = await api.get<ApiEnvelope<DiscussionThreadList>>(
+    discussionBase(kind, name),
+    { params }
+  )
+  return unwrap(response.data)
+}
+
+export async function createDiscussion(
+  kind: DiscussionKind,
+  name: string,
+  input: { title: string; body: string }
+): Promise<DiscussionThread> {
+  const response = await api.post<ApiEnvelope<DiscussionThread>>(
+    discussionBase(kind, name),
+    input
+  )
+  return unwrap(response.data)
+}
+
+export async function fetchDiscussionReplies(
+  kind: DiscussionKind,
+  name: string,
+  threadId: number,
+  params: DiscussionPageParams = {}
+): Promise<DiscussionReplyList> {
+  const response = await api.get<ApiEnvelope<DiscussionReplyList>>(
+    `${discussionBase(kind, name)}/${threadId}/replies`,
+    { params }
+  )
+  return unwrap(response.data)
+}
+
+export async function createDiscussionReply(
+  kind: DiscussionKind,
+  name: string,
+  threadId: number,
+  body: string
+): Promise<DiscussionReply> {
+  const response = await api.post<ApiEnvelope<DiscussionReply>>(
+    `${discussionBase(kind, name)}/${threadId}/replies`,
+    { body }
+  )
+  return unwrap(response.data)
+}
+
+export async function deleteDiscussion(
+  kind: DiscussionKind,
+  name: string,
+  threadId: number
+): Promise<void> {
+  const response = await api.delete<ApiEnvelope<{ id: number }>>(
+    `${discussionBase(kind, name)}/${threadId}`
+  )
+  unwrap(response.data)
+}
+
+export async function deleteDiscussionReply(
+  kind: DiscussionKind,
+  name: string,
+  threadId: number,
+  replyId: number
+): Promise<void> {
+  const response = await api.delete<ApiEnvelope<{ id: number }>>(
+    `${discussionBase(kind, name)}/${threadId}/replies/${replyId}`
+  )
+  unwrap(response.data)
 }

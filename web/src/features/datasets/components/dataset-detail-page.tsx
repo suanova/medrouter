@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import { SiteHeader } from '@/components/site-header'
 import { DetailLoading } from '@/features/models/components/loading-states'
+import { DiscussionsPanel } from '@/features/models/components/discussions-panel'
 import { UnavailableState } from '@/features/models/components/unavailable-state'
 
 import { DatasetNotFoundError } from '../api'
@@ -28,11 +29,26 @@ export function DatasetDetailPage() {
   const { data, isPending, isError, error, refetch } = useQuery(
     datasetDetailQueryOptions(name)
   )
-  const [activeTab, setActiveTab] = useState<DatasetTab>('overview')
+  const navigate = routeApi.useNavigate()
+  const [activeTab, setActiveTab] = useState<DatasetTab>(
+    () => search.tab ?? 'overview'
+  )
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const changeTab = (tab: DatasetTab) => {
+    setActiveTab(tab)
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        tab: tab === 'overview' ? undefined : tab,
+        thread: undefined,
+      }),
+      replace: true,
+    })
+  }
 
   const copyName = () => {
     if (!data) return
@@ -118,7 +134,7 @@ export function DatasetDetailPage() {
 
               <DatasetDetailTabs
                 active={activeTab}
-                onChange={setActiveTab}
+                onChange={changeTab}
                 versionCount={data.versions.length}
               />
 
@@ -147,6 +163,15 @@ export function DatasetDetailPage() {
                 ) : null}
 
                 {activeTab === 'files' ? <DatasetFilesPanel detail={data} /> : null}
+
+                {activeTab === 'discussions' ? (
+                  <DiscussionsPanel
+                    kind='dataset'
+                    name={data.dataset}
+                    tabPrefix='ds'
+                    initialThreadId={search.thread}
+                  />
+                ) : null}
 
                 <aside className='ml-detail-side'>
                   <DatasetInfoCard detail={data} />

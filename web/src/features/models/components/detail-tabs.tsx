@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-export type DetailTab = 'overview' | 'runtimes' | 'versions' | 'files'
+export type DetailTab = 'overview' | 'runtimes' | 'versions' | 'files' | 'discussions'
 
 interface DetailTabsProps {
   active: DetailTab
@@ -21,6 +21,7 @@ export function DetailTabs({
     { id: 'runtimes', label: t('models.detail.tabs.runtimes'), count: runtimeCount },
     { id: 'versions', label: t('models.detail.tabs.versions'), count: versionCount },
     { id: 'files', label: t('models.detail.tabs.files') },
+    { id: 'discussions', label: t('models.detail.tabs.discussions') },
   ]
 
   return (

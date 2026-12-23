@@ -19,8 +19,12 @@ export const datasetSearchSchema = z.object({
 
 export type DatasetSearch = z.infer<typeof datasetSearchSchema>
 
+export const DATASET_DETAIL_TABS = ['overview', 'versions', 'files', 'discussions'] as const
+
 export const datasetDetailSearchSchema = z.object({
   mine: z.boolean().optional().catch(undefined),
+  tab: z.enum(DATASET_DETAIL_TABS).optional().catch(undefined),
+  thread: z.coerce.number().int().positive().optional().catch(undefined),
 })
 
 export function resolveDatasetSort(value: string | undefined): DatasetSort {

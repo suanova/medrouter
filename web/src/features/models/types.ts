@@ -170,3 +170,47 @@ export interface ModelDetail extends CatalogStatus, ModelSummary {
   used_by: UsedByRef[]
   overview?: ModelOverview | null
 }
+
+export interface DiscussionAuthor {
+  username: string
+  display_name: string
+}
+
+export type DiscussionKind = 'model' | 'dataset'
+
+export interface DiscussionThread {
+  id: number
+  target_kind: DiscussionKind
+  target_name: string
+  title: string
+  body: string
+  author: DiscussionAuthor
+  reply_count: number
+  created_at: string
+  can_delete: boolean
+}
+
+export interface DiscussionThreadList {
+  total: number
+  threads: DiscussionThread[]
+  limit: number
+  offset: number
+  has_more: boolean
+}
+
+export interface DiscussionReply {
+  id: number
+  thread_id: number
+  body: string
+  author: DiscussionAuthor
+  created_at: string
+  can_delete: boolean
+}
+
+export interface DiscussionReplyList {
+  total: number
+  replies: DiscussionReply[]
+  limit: number
+  offset: number
+  has_more: boolean
+}

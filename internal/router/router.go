@@ -24,6 +24,7 @@ type Deps struct {
 	Models       *controller.ModelController
 	Datasets     *controller.DatasetController
 	Studio       *controller.StudioController
+	Discussions  *controller.DiscussionController
 	Chat         *controller.ChatController
 	Assistant    *controller.AssistantController
 	Uploads      *controller.UploadController
@@ -58,6 +59,13 @@ func New(d Deps) *gin.Engine {
 	catalog.GET("/datasets/:name", d.Datasets.Get)
 	// Browsing is public; downloading a file requires a signed-in user.
 	catalog.GET("/datasets/:name/files", d.Datasets.Files)
+	if d.Discussions != nil {
+		// Model discussions are public to read; posting requires an account.
+		catalog.GET("/models/:name/discussions", d.Discussions.List)
+		catalog.GET("/models/:name/discussions/:id/replies", d.Discussions.ListReplies)
+		catalog.GET("/datasets/:name/discussions", d.Discussions.DatasetList)
+		catalog.GET("/datasets/:name/discussions/:id/replies", d.Discussions.DatasetListReplies)
+	}
 	api.POST("/user/register", d.Users.Register)
 	api.POST("/user/login", d.Users.Login)
 	api.POST("/user/auth/logout", d.Users.Logout)
@@ -94,6 +102,16 @@ func New(d Deps) *gin.Engine {
 	protected.GET("/models/:name/files/content", d.Models.Content)
 	protected.GET("/datasets/:name/files/preview", d.Datasets.Preview)
 	protected.GET("/datasets/:name/files/content", d.Datasets.Content)
+	if d.Discussions != nil {
+		protected.POST("/models/:name/discussions", d.Discussions.Create)
+		protected.POST("/models/:name/discussions/:id/replies", d.Discussions.Reply)
+		protected.DELETE("/models/:name/discussions/:id", d.Discussions.Delete)
+		protected.DELETE("/models/:name/discussions/:id/replies/:replyId", d.Discussions.DeleteReply)
+		protected.POST("/datasets/:name/discussions", d.Discussions.DatasetCreate)
+		protected.POST("/datasets/:name/discussions/:id/replies", d.Discussions.DatasetReply)
+		protected.DELETE("/datasets/:name/discussions/:id", d.Discussions.DatasetDelete)
+		protected.DELETE("/datasets/:name/discussions/:id/replies/:replyId", d.Discussions.DatasetDeleteReply)
+	}
 	// Studio state. Favorites drive one-click launch, so they are per user.
 	protected.GET("/studio/favorites", d.Studio.ListFavorites)
 	protected.POST("/studio/favorites", d.Studio.AddFavorite)
