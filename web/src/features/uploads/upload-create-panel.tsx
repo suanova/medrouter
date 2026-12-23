@@ -246,8 +246,13 @@ export function UploadCreatePanel({
   } | null>(null)
 
   useEffect(() => {
-    dirInputRef.current?.setAttribute('webkitdirectory', '')
-    dirInputRef.current?.setAttribute('directory', '')
+    const input = dirInputRef.current as
+      | (HTMLInputElement & { webkitdirectory?: boolean })
+      | null
+    if (!input) return
+    input.setAttribute('webkitdirectory', '')
+    input.setAttribute('directory', '')
+    input.webkitdirectory = true
   }, [])
 
   useEffect(() => {
@@ -293,17 +298,25 @@ export function UploadCreatePanel({
     void queryClient.invalidateQueries({ queryKey: ['uploads', 'mine'] })
   }
 
-  const addFiles = (list: FileList | null) => {
+  const addFiles = (list: FileList | null, stripFolderRoot = false) => {
     if (!list || list.length === 0) return
     setFormError('')
     const incoming: UploadItem[] = Array.from(list).map((file, index) => {
-      const relative =
+      const rawRelative =
         (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
         file.name
+      let relative = rawRelative.replace(/^\/+/, '')
+      if (stripFolderRoot) {
+        // Folder pickers expose "selected-folder/sub/file". Upload relative to
+        // the selected folder itself so model config.json stays at the root.
+        const slash = relative.indexOf('/')
+        if (slash >= 0) relative = relative.slice(slash + 1)
+      }
+      if (!relative) relative = file.name
       return {
         id: `${Date.now()}-${index}-${relative}`,
         file,
-        path: relative.replace(/^\/+/, ''),
+        path: relative,
         state: 'pending',
         progress: 0,
       }
@@ -968,8 +981,9 @@ export function UploadCreatePanel({
                   type='file'
                   multiple
                   className='hidden'
+                  {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
                   onChange={(event) => {
-                    addFiles(event.target.files)
+                    addFiles(event.target.files, true)
                     event.target.value = ''
                   }}
                 />
