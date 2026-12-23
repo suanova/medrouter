@@ -25,6 +25,21 @@ describe('InlineMarkdown', () => {
     expect(link.getAttribute('href')).toBe('https://example.com')
   })
 
+  it('renders underscore bold and italic without touching snake_case', () => {
+    const { container } = render(
+      <InlineMarkdown text='__Bold__ and _italic_ but snake_case_name stays' />
+    )
+    expect(container.querySelector('strong')?.textContent).toBe('Bold')
+    expect(container.querySelector('em')?.textContent).toBe('italic')
+    expect(container.textContent).toContain('snake_case_name')
+  })
+
+  it('keeps long bracket runs as plain text', () => {
+    const text = '['.repeat(4000)
+    const { container } = render(<InlineMarkdown text={text} />)
+    expect(container.textContent).toBe(text)
+  })
+
   it('leaves plain text untouched', () => {
     const { container } = render(<InlineMarkdown text='普通文本 1 + 1 = 2' />)
     expect(container.textContent).toBe('普通文本 1 + 1 = 2')
