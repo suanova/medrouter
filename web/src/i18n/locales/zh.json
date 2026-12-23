@@ -1234,7 +1234,8 @@
       "nameRequired": "请填写目标名称。",
       "filesRequired": "请至少选择一个文件。",
       "failed": "上传失败",
-      "partialFailed": "部分文件上传失败，请重试失败项后再登记。"
+      "partialFailed": "部分文件上传失败，请重试失败项后再登记。",
+      "interrupted": "上传中断，重新点击上传可继续（已完成的分片会保留）。"
     },
     "register": {
       "title": "登记到目录",

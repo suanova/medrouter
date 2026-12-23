@@ -51,6 +51,7 @@ type uploadDeleteStore interface {
 // UploadStatus is the payload of GET /api/uploads/status.
 type UploadStatus struct {
 	Enabled          bool   `json:"enabled"`
+	DirectUpload     bool   `json:"direct_upload"`
 	MaxBytes         int64  `json:"max_bytes"`
 	MultipartSize    int64  `json:"multipart_size"`
 	MultipartThreads int    `json:"multipart_threads"`
@@ -145,6 +146,7 @@ func (s *UploadService) Status() UploadStatus {
 	}
 	return UploadStatus{
 		Enabled:          true,
+		DirectUpload:     s.DirectEnabled(),
 		MaxBytes:         s.maxBytes,
 		MultipartSize:    s.partSize,
 		MultipartThreads: s.threads,

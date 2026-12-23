@@ -11,7 +11,7 @@ MedRouter 是一个面向 AI 模型的托管与分享平台（目标类似 Huggi
 - 完整账号界面（登录、注册、OAuth、仪表盘）与中英双语、亮/暗主题
 - 模型库列表 `/models` 与详情 `/models/$name`：直接读取 CubeStack `ModelVersion` / `InferenceRuntimeProfile`，展示模型卡、存储摘要、兼容运行时与全部版本；集群不可用时优雅降级
 - 数据集库列表 `/datasets` 与详情 `/datasets/$name`：读取 CubeStack `Dataset`，按语义名合并版本，展示格式、体积、记录数、版本与访问/去标识化/伦理等边界信息；与模型库独立降级
-- 模型 / 数据集上传（配置 S3 后启用）：登录用户在 `/upload` 选择模型或数据集、private 或 public，文件以 S3 multipart（默认 8 MiB 分片、8 并发）流式写入 `<S3_BUCKET>/models/...` 或 `.../datasets/...`；私有内容写入 `private/<userId>/`
+- 模型 / 数据集上传（配置 S3 后启用）：登录用户在 `/upload` 选择模型或数据集、private 或 public，浏览器通过预签名 URL 直传 S3（小文件单次 PUT，大文件按默认 8 MiB 分片、8 并发 Multipart，可断点续传），服务端不缓存文件内容；文件写入 `<S3_BUCKET>/models/...` 或 `.../datasets/...`，私有内容写入 `private/<userId>/`
 - 数据集 / 模型文件浏览（配置 S3 后启用）：在详情页「文件」tab 读取 `Dataset.spec.storage.s3.uri` 或 `ModelVersion.spec.storage.s3.uri`，按目录分页浏览；浏览公开，下载需登录并由后端签发短期预签名 URL
 - 工作室 `/studio`：模型与数据集目录的入口页，展示两个目录的最近更新与接入状态；普通用户每类（推理服务 / 开发环境 / 微调）最多一个工作区，换目标需先删除现有的；管理员不受此限制
 - 对话 `/chat`：接入集群里的 DeepSeek Harness（dsh）智能体，模型下拉包含用户自己部署且运行中的推理服务，以及平台通过 Secret 配置的外部 OpenAI 兼容模型；支持多轮会话、模型切换、预设、附件上传与产物下载；镜像内置演示文稿/医学写作/临床试验技能；对话历史存在浏览器，工作区、会话归属与产物按用户隔离
@@ -409,13 +409,18 @@ datasetFiles:
 
 ### 模型与数据集上传
 
-登录用户可在 `/upload` 页面（或直接调用 `POST /api/uploads`）上传模型与数据集文件。上传经 MedRouter 以 S3 multipart 流式写入，不整文件驻留内存：分片默认 8 MiB、并发 8 路（`MC_UPLOAD_MULTIPART_SIZE` / `MC_UPLOAD_MULTIPART_THREADS`，代码内分别封顶 8 MiB 与 8），每片 8 MiB 缓冲，单上传峰值内存约 64 MiB。
+登录用户可在 `/upload` 页面（或调用直传 API）上传模型与数据集文件。浏览器先向后端创建上传会话，再拿预签名 URL 直接 PUT 到 S3，文件字节不经过 MedRouter：
 
+- 文件小于等于分片大小（默认 8 MiB）时使用单次预签名 PUT；更大的文件使用预签名 Multipart，浏览器按 8 MiB 分片并发上传（并发默认 8，`MC_UPLOAD_MULTIPART_SIZE` / `MC_UPLOAD_MULTIPART_THREADS`，代码内分别封顶 8 MiB 与 8）。
+- 预签名 URL 默认 10 分钟有效（`S3_PRESIGN_TTL_SECONDS`），每次分片上传前按需签发；上传会话保留 24 小时。
+- 断点续传：同一文件、同一目标在会话过期前重新发起上传时，会复用原 Multipart 会话并跳过已完成分片；单文件（≤ 8 MiB）重新上传会从头开始。
+- 服务端仅保存上传会话元数据（归属、目标 key、S3 upload id、分片进度），不缓存文件内容；超过 24 小时的未完成会话会在后续初始化时自动 AbortMultipartUpload 清理。
 - 私有（`visibility=private`）：`s3://<S3_BUCKET>/models/private/<userId>/<name>/<path>`、`.../datasets/private/<userId>/<name>/<path>`；`<userId>` 取自登录态，不可伪造。
 - 公开（`visibility=public`）：`s3://<S3_BUCKET>/models/<name>/<path>`、`.../datasets/<name>/<path>`。
 - `name` 为目标名称/版本（如 `qwen3-8b/v1`），`path` 为前缀内的文件相对路径（如 `config.json`、`train/part-0.parquet`）；拒绝绝对路径、`..`、反斜杠与控制字符。
-- 失败的分片上传会调用 `AbortMultipartUpload` 清理，不在桶里留下残片。
-- 上传同样要求 `S3_ENABLED=true` 且凭据具备写权限。
+- 上传同样要求 `S3_ENABLED=true` 且凭据具备读、写、分片上传与 `AbortMultipartUpload` 权限。
+- 浏览器直传依赖桶的 CORS 配置。当前 US3/UFile 的 CORS 规则需在 UCloud 控制台 → 存储空间 → 跨域设置中配置（通过 S3 API `put-bucket-cors` 写入的规则不一定会被 UFile 预检采用）：来源至少包含站点来源（如 `http://localhost:5173`、`https://www.medrouter.com`），允许方法 `PUT`，允许请求头 `Content-Type`，暴露响应头 `ETag`。未配置时浏览器预检会返回 `Access-Control-Allow-Origin: null`，页面会提示上传中断。
+- 旧的流式接口 `POST /api/uploads` 保留作为兼容回退（`GET /api/uploads/status` 返回 `direct_upload=false` 时前端自动使用），同样写入“我的上传”记录。
 - 每次成功上传会写入 `uploads` 表，`/upload` 页面的“我的上传”按当前账号列出历史记录：私有文件可下载、删除（删除会同步移除 S3 对象）；私有文件不会出现在公共目录。
 - 公开上传可在页面填写展示元数据（模型需架构/量化，数据集需格式）后登记到目录：创建 `ModelVersion` / `Dataset` CR，`spec.storage.s3.uri` 指向 `s3://<S3_BUCKET>/models/<name>` 或 `.../datasets/<name>`；同名版本已存在返回 `409 ALREADY_REGISTERED`。这需要服务账号拥有对应 CR 的 `create` 权限，否则返回 `403 REGISTRATION_FORBIDDEN`。
 - 登记时若尚未存在对应 overview，会在 `modelLibrary.overviewNamespace`（默认 `cubestack-system`）创建 overview ConfigMap：`overview-model-<model>` 或 `overview-dataset-<dataset>`，标签 `medrouter.io/overview=true`，`data.overview.yaml` 写入 `model`/`dataset` 与 `description`（未填写描述时回落显示名称）。已有同模型/数据集的 overview 不会被覆盖。该流程需要 overview Role 拥有 ConfigMap 的 `create` 权限。
@@ -460,8 +465,12 @@ datasetFiles:
 | `DELETE` | `/api/chat/tasks/:id` | 请求中止当前轮次（需登录） |
 | `GET` | `/api/chat/tasks/:id/files/:key` | 同源代理下载本轮产物（需登录） |
 | `POST` | `/api/chat/uploads` | 上传单个附件（multipart，需登录；需配置共享卷） |
-| `GET` | `/api/uploads/status` | 上传开关、单文件上限、分片配置与目录登记能力（需登录） |
-| `POST` | `/api/uploads` | 上传单个模型/数据集文件（原始文件流，需登录；查询参数 `kind=model\|dataset`、`visibility=private\|public`、`name`、`path`），并记录到“我的上传” |
+| `GET` | `/api/uploads/status` | 上传开关、`direct_upload` 直传能力、单文件上限、分片配置与目录登记能力（需登录） |
+| `POST` | `/api/uploads/direct/init` | 创建/续传浏览器直传会话，返回单次 PUT 或 Multipart 会话信息（需登录） |
+| `POST` | `/api/uploads/direct/:id/parts` | 为指定分片列表签发预签名上传 URL（需登录，分片数量单次最多 64） |
+| `POST` | `/api/uploads/direct/:id/complete` | 校验已上传对象/全部分片并完成 Multipart，写入“我的上传”记录（需登录） |
+| `DELETE` | `/api/uploads/direct/:id` | 取消直传会话并清理未完成 Multipart（需登录） |
+| `POST` | `/api/uploads` | 兼容回退：上传单个模型/数据集文件（原始文件流，需登录；查询参数 `kind=model\|dataset`、`visibility=private\|public`、`name`、`path`），并记录到“我的上传” |
 | `GET` | `/api/uploads/mine` | 当前用户自己的上传记录（按类型/可见性/目标分组，可按 `kind`、`visibility` 过滤） |
 | `GET` | `/api/uploads/items/:id/download` | 为本人上传的文件签发下载 URL（校验归属） |
 | `DELETE` | `/api/uploads/items/:id` | 删除本人的私有上传文件（同时清理 S3 对象与记录；公开文件共享前缀不可在此删除） |

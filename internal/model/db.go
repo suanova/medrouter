@@ -87,7 +87,7 @@ func InitDB(cfg *config.Config) error {
 	// bare DROP INDEX without IF EXISTS, so on a database that never carried
 	// this index the drop fails with SQLSTATE 42704 and is logged at Warn.
 	_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_source").Error
-	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
 	// Rows written before SMS support existed have no channel. AutoMigrate's

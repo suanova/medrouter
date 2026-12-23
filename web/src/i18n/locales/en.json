@@ -1242,7 +1242,8 @@
       "nameRequired": "Enter a destination name.",
       "filesRequired": "Select at least one file.",
       "failed": "Upload failed",
-      "partialFailed": "Some files failed to upload. Retry the failed files before registering."
+      "partialFailed": "Some files failed to upload. Retry the failed files before registering.",
+      "interrupted": "Upload interrupted. Click upload again to resume from completed parts."
     },
     "register": {
       "title": "Register in catalog",

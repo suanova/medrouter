@@ -36,6 +36,7 @@ func (h *UploadController) Status(c *gin.Context) {
 	status := h.uploads.Status()
 	common.Success(c, gin.H{
 		"enabled":              status.Enabled,
+		"direct_upload":        status.DirectUpload,
 		"max_bytes":            status.MaxBytes,
 		"multipart_size":       status.MultipartSize,
 		"multipart_threads":    status.MultipartThreads,
@@ -108,6 +109,118 @@ func (h *UploadController) Upload(c *gin.Context) {
 		log.Printf("WARN upload: record history failed: %v", recErr)
 	}
 	common.Success(c, receipt)
+}
+
+// DirectInit creates or resumes a browser-direct presigned upload session.
+func (h *UploadController) DirectInit(c *gin.Context) {
+	user := middleware.CurrentUser(c)
+	if user == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
+		return
+	}
+	if h.uploads == nil || !h.uploads.Enabled() {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.UploadDisabled, "Uploads are disabled"))
+		return
+	}
+	var body service.DirectInitRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, service.UploadInvalid, "Invalid upload request"))
+		return
+	}
+	response, apiErr := h.uploads.DirectInit(c.Request.Context(), user.ID, body)
+	if apiErr != nil {
+		common.Fail(c, apiErr)
+		return
+	}
+	common.Success(c, response)
+}
+
+type directPartsBody struct {
+	PartNumbers []int32 `json:"part_numbers"`
+}
+
+// DirectParts signs presigned URLs for the requested multipart part numbers.
+func (h *UploadController) DirectParts(c *gin.Context) {
+	user := middleware.CurrentUser(c)
+	if user == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
+		return
+	}
+	if h.uploads == nil || !h.uploads.Enabled() {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.UploadDisabled, "Uploads are disabled"))
+		return
+	}
+	sessionID, ok := uploadRecordID(c)
+	if !ok {
+		return
+	}
+	var body directPartsBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, service.UploadInvalid, "Invalid part request"))
+		return
+	}
+	parts, apiErr := h.uploads.DirectParts(c.Request.Context(), user.ID, sessionID, body.PartNumbers)
+	if apiErr != nil {
+		common.Fail(c, apiErr)
+		return
+	}
+	common.Success(c, gin.H{"parts": parts})
+}
+
+// DirectComplete finalizes a browser-direct upload and records its history.
+func (h *UploadController) DirectComplete(c *gin.Context) {
+	user := middleware.CurrentUser(c)
+	if user == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
+		return
+	}
+	if h.uploads == nil || !h.uploads.Enabled() {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.UploadDisabled, "Uploads are disabled"))
+		return
+	}
+	sessionID, ok := uploadRecordID(c)
+	if !ok {
+		return
+	}
+	receipt, apiErr := h.uploads.DirectComplete(c.Request.Context(), user.ID, sessionID)
+	if apiErr != nil {
+		common.Fail(c, apiErr)
+		return
+	}
+	if recErr := model.RecordUpload(&model.Upload{
+		OwnerID:    user.ID,
+		Kind:       receipt.Kind,
+		Visibility: receipt.Visibility,
+		Name:       receipt.Name,
+		Path:       receipt.Path,
+		Size:       receipt.Size,
+		ETag:       receipt.ETag,
+	}); recErr != nil {
+		log.Printf("WARN upload: record history failed: %v", recErr)
+	}
+	common.Success(c, receipt)
+}
+
+// DirectAbort cancels an unfinished direct upload session.
+func (h *UploadController) DirectAbort(c *gin.Context) {
+	user := middleware.CurrentUser(c)
+	if user == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
+		return
+	}
+	if h.uploads == nil || !h.uploads.Enabled() {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.UploadDisabled, "Uploads are disabled"))
+		return
+	}
+	sessionID, ok := uploadRecordID(c)
+	if !ok {
+		return
+	}
+	if apiErr := h.uploads.DirectAbort(c.Request.Context(), user.ID, sessionID); apiErr != nil {
+		common.Fail(c, apiErr)
+		return
+	}
+	common.Success(c, gin.H{"aborted": true, "id": sessionID})
 }
 
 // uploadFileView is one row in "我的上传".

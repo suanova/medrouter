@@ -25,24 +25,21 @@ import { apiBase } from '@/lib/base-path'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
+import {
+  DIRECT_UPLOAD_INTERRUPTED,
+  uploadFileDirect,
+  type UploadReceipt,
+} from './upload-direct'
+
 interface UploadStatus {
   enabled: boolean
+  direct_upload?: boolean
   max_bytes: number
   multipart_size: number
   multipart_threads: number
   private_layout: string
   public_layout: string
   registration_enabled?: boolean
-}
-
-interface UploadReceipt {
-  kind: string
-  visibility: string
-  name: string
-  path: string
-  size: number
-  parts: number
-  etag?: string
 }
 
 interface MineFile {
@@ -439,18 +436,33 @@ export function UploadCreatePanel({
         )
       )
       try {
-        await uploadOne(
-          item.file,
-          item.path,
-          { kind, visibility, name: trimmedName },
-          (percent) => {
-            setItems((current) =>
-              current.map((entry) =>
-                entry.id === item.id ? { ...entry, progress: percent } : entry
-              )
+        const onProgress = (percent: number) => {
+          setItems((current) =>
+            current.map((entry) =>
+              entry.id === item.id ? { ...entry, progress: percent } : entry
             )
-          }
-        )
+          )
+        }
+        if (status?.direct_upload) {
+          await uploadFileDirect(
+            {
+              file: item.file,
+              path: item.path,
+              kind,
+              visibility,
+              name: trimmedName,
+              threads: status.multipart_threads,
+            },
+            onProgress
+          )
+        } else {
+          await uploadOne(
+            item.file,
+            item.path,
+            { kind, visibility, name: trimmedName },
+            onProgress
+          )
+        }
         succeeded++
         setItems((current) =>
           current.map((entry) =>
@@ -458,8 +470,13 @@ export function UploadCreatePanel({
           )
         )
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : t('uploads.errors.failed')
+        const interrupted =
+          error instanceof Error && error.message === DIRECT_UPLOAD_INTERRUPTED
+        const message = interrupted
+          ? t('uploads.errors.interrupted')
+          : apiErrorMessage(error) ||
+            (error instanceof Error ? error.message : '') ||
+            t('uploads.errors.failed')
         setItems((current) =>
           current.map((entry) =>
             entry.id === item.id
