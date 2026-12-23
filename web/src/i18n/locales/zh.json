@@ -339,7 +339,11 @@
         "published": "已发布讨论",
         "replySent": "已回复",
         "deleted": "已删除",
-        "unknownUser": "已注销用户"
+        "unknownUser": "已注销用户",
+        "loadMore": "加载更多",
+        "loadingMore": "加载中…",
+        "loadMoreReplies": "加载更多回复",
+        "repliesCountOne": "1 条回复"
       },
       "backMine": "返回我的模型库",
       "allModelsMine": "我的模型库"

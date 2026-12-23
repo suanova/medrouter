@@ -38,8 +38,18 @@ export const modelSearchSchema = z.object({
 
 export type ModelSearch = z.infer<typeof modelSearchSchema>
 
+export const MODEL_DETAIL_TABS = [
+  'overview',
+  'runtimes',
+  'versions',
+  'files',
+  'discussions',
+] as const
+
 export const modelDetailSearchSchema = z.object({
   mine: z.boolean().optional().catch(undefined),
+  tab: z.enum(MODEL_DETAIL_TABS).optional().catch(undefined),
+  thread: z.coerce.number().int().positive().optional().catch(undefined),
 })
 
 export function resolveSort(value: string | undefined): ModelSort {

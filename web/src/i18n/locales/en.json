@@ -339,7 +339,11 @@
         "published": "Discussion posted",
         "replySent": "Reply sent",
         "deleted": "Deleted",
-        "unknownUser": "Deleted user"
+        "unknownUser": "Deleted user",
+        "loadMore": "Load more",
+        "loadingMore": "Loading…",
+        "loadMoreReplies": "Load more replies",
+        "repliesCountOne": "1 reply"
       },
       "backMine": "Back to my models",
       "allModelsMine": "My model library"

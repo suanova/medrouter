@@ -11,6 +11,13 @@ import (
 	"github.com/suanova/medrouter/internal/service"
 )
 
+const (
+	discussionThreadDefaultLimit = 20
+	discussionThreadMaxLimit     = 100
+	discussionReplyDefaultLimit  = 50
+	discussionReplyMaxLimit      = 200
+)
+
 // DiscussionController serves the "交流反馈" tab on model and dataset detail
 // pages. Reads are public (subject to the target being visible to the caller);
 // writes require a signed-in user.
@@ -38,27 +45,34 @@ func (h *DiscussionController) isRoot(c *gin.Context) bool {
 	return user != nil && user.IsRoot()
 }
 
-// canViewTarget hides discussions for private targets the caller cannot see
-// and reports unknown targets as not found. When the matching catalog is
-// unavailable it returns false so the caller gets a clear not-found rather
-// than an empty discussion list for an unknown target.
-func (h *DiscussionController) canViewTarget(c *gin.Context, kind string) bool {
-	name := c.Param("name")
+// resolveTarget checks that the requested catalog target is visible to the
+// caller and returns its canonical name. Version aliases resolve to the same
+// canonical subject, so discussions are never split across alias URLs.
+// When the catalog is unavailable it reports not found instead of exposing an
+// empty discussion list for an unknown target.
+func (h *DiscussionController) resolveTarget(c *gin.Context, kind string) (string, bool) {
+	raw := c.Param("name")
 	switch kind {
 	case service.DiscussionKindModel:
 		if h.models == nil {
-			return true
+			return "", false
 		}
-		_, found := h.models.DetailFor(c.Request.Context(), name, viewerUserID(c))
-		return found
+		detail, found := h.models.DetailFor(c.Request.Context(), raw, viewerUserID(c))
+		if !found || detail == nil || detail.Model == "" {
+			return "", false
+		}
+		return detail.Model, true
 	case service.DiscussionKindDataset:
 		if h.datasets == nil {
-			return true
+			return "", false
 		}
-		_, found := h.datasets.DetailFor(c.Request.Context(), name, viewerUserID(c))
-		return found
+		detail, found := h.datasets.DetailFor(c.Request.Context(), raw, viewerUserID(c))
+		if !found || detail == nil || detail.Dataset == "" {
+			return "", false
+		}
+		return detail.Dataset, true
 	default:
-		return false
+		return "", false
 	}
 }
 
@@ -78,12 +92,33 @@ func parseDiscussionID(raw string) (int64, bool) {
 	return id, true
 }
 
+func parseDiscussionPage(c *gin.Context, defaultLimit, maxLimit int) (int, int) {
+	limit := defaultLimit
+	offset := 0
+	if raw := c.Query("limit"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+	if raw := c.Query("offset"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			offset = n
+		}
+	}
+	return limit, offset
+}
+
 func (h *DiscussionController) list(c *gin.Context, kind string) {
-	if !h.canViewTarget(c, kind) {
+	targetName, ok := h.resolveTarget(c, kind)
+	if !ok {
 		failTargetNotFound(c, kind)
 		return
 	}
-	list, apiErr := h.discussions.ListThreads(kind, c.Param("name"), viewerUserID(c), h.isRoot(c))
+	limit, offset := parseDiscussionPage(c, discussionThreadDefaultLimit, discussionThreadMaxLimit)
+	list, apiErr := h.discussions.ListThreads(kind, targetName, viewerUserID(c), h.isRoot(c), limit, offset)
 	if apiErr != nil {
 		common.Fail(c, apiErr)
 		return
@@ -101,7 +136,8 @@ func (h *DiscussionController) create(c *gin.Context, kind string) {
 	if !ok {
 		return
 	}
-	if !h.canViewTarget(c, kind) {
+	targetName, ok := h.resolveTarget(c, kind)
+	if !ok {
 		failTargetNotFound(c, kind)
 		return
 	}
@@ -110,7 +146,7 @@ func (h *DiscussionController) create(c *gin.Context, kind string) {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_REQUEST", "Invalid request body"))
 		return
 	}
-	thread, apiErr := h.discussions.CreateThread(*userID, h.isRoot(c), kind, c.Param("name"), req.Title, req.Body)
+	thread, apiErr := h.discussions.CreateThread(*userID, h.isRoot(c), kind, targetName, req.Title, req.Body)
 	if apiErr != nil {
 		common.Fail(c, apiErr)
 		return
@@ -119,7 +155,8 @@ func (h *DiscussionController) create(c *gin.Context, kind string) {
 }
 
 func (h *DiscussionController) listReplies(c *gin.Context, kind string) {
-	if !h.canViewTarget(c, kind) {
+	targetName, ok := h.resolveTarget(c, kind)
+	if !ok {
 		failTargetNotFound(c, kind)
 		return
 	}
@@ -128,7 +165,8 @@ func (h *DiscussionController) listReplies(c *gin.Context, kind string) {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_ID", "Invalid discussion id"))
 		return
 	}
-	list, apiErr := h.discussions.ListReplies(kind, c.Param("name"), threadID, viewerUserID(c), h.isRoot(c))
+	limit, offset := parseDiscussionPage(c, discussionReplyDefaultLimit, discussionReplyMaxLimit)
+	list, apiErr := h.discussions.ListReplies(kind, targetName, threadID, viewerUserID(c), h.isRoot(c), limit, offset)
 	if apiErr != nil {
 		common.Fail(c, apiErr)
 		return
@@ -145,7 +183,8 @@ func (h *DiscussionController) reply(c *gin.Context, kind string) {
 	if !ok {
 		return
 	}
-	if !h.canViewTarget(c, kind) {
+	targetName, ok := h.resolveTarget(c, kind)
+	if !ok {
 		failTargetNotFound(c, kind)
 		return
 	}
@@ -159,7 +198,7 @@ func (h *DiscussionController) reply(c *gin.Context, kind string) {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_REQUEST", "Invalid request body"))
 		return
 	}
-	reply, apiErr := h.discussions.CreateReply(*userID, h.isRoot(c), kind, c.Param("name"), threadID, req.Body)
+	reply, apiErr := h.discussions.CreateReply(*userID, h.isRoot(c), kind, targetName, threadID, req.Body)
 	if apiErr != nil {
 		common.Fail(c, apiErr)
 		return
@@ -172,12 +211,23 @@ func (h *DiscussionController) deleteThread(c *gin.Context, kind string) {
 	if !ok {
 		return
 	}
+	// Reject non-administrators before touching catalog or discussion state so
+	// moderation probes cannot distinguish existing records from missing ones.
+	if !h.isRoot(c) {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusForbidden, "FORBIDDEN", "Only administrators can delete discussions"))
+		return
+	}
+	targetName, ok := h.resolveTarget(c, kind)
+	if !ok {
+		failTargetNotFound(c, kind)
+		return
+	}
 	threadID, ok := parseDiscussionID(c.Param("id"))
 	if !ok {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_ID", "Invalid discussion id"))
 		return
 	}
-	if apiErr := h.discussions.DeleteThread(*userID, h.isRoot(c), kind, c.Param("name"), threadID); apiErr != nil {
+	if apiErr := h.discussions.DeleteThread(*userID, true, kind, targetName, threadID); apiErr != nil {
 		common.Fail(c, apiErr)
 		return
 	}
@@ -187,6 +237,15 @@ func (h *DiscussionController) deleteThread(c *gin.Context, kind string) {
 func (h *DiscussionController) deleteReply(c *gin.Context, kind string) {
 	userID, ok := h.requireUser(c)
 	if !ok {
+		return
+	}
+	if !h.isRoot(c) {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusForbidden, "FORBIDDEN", "Only administrators can delete replies"))
+		return
+	}
+	targetName, ok := h.resolveTarget(c, kind)
+	if !ok {
+		failTargetNotFound(c, kind)
 		return
 	}
 	threadID, ok := parseDiscussionID(c.Param("id"))
@@ -199,7 +258,7 @@ func (h *DiscussionController) deleteReply(c *gin.Context, kind string) {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_ID", "Invalid reply id"))
 		return
 	}
-	if apiErr := h.discussions.DeleteReply(*userID, h.isRoot(c), kind, c.Param("name"), threadID, replyID); apiErr != nil {
+	if apiErr := h.discussions.DeleteReply(*userID, true, kind, targetName, threadID, replyID); apiErr != nil {
 		common.Fail(c, apiErr)
 		return
 	}

@@ -94,12 +94,19 @@ function discussionBase(kind: DiscussionKind, name: string): string {
   return `/${segment}/${encodeURIComponent(name)}/discussions`
 }
 
+export interface DiscussionPageParams {
+  limit?: number
+  offset?: number
+}
+
 export async function fetchDiscussions(
   kind: DiscussionKind,
-  name: string
+  name: string,
+  params: DiscussionPageParams = {}
 ): Promise<DiscussionThreadList> {
   const response = await api.get<ApiEnvelope<DiscussionThreadList>>(
-    discussionBase(kind, name)
+    discussionBase(kind, name),
+    { params }
   )
   return unwrap(response.data)
 }
@@ -119,10 +126,12 @@ export async function createDiscussion(
 export async function fetchDiscussionReplies(
   kind: DiscussionKind,
   name: string,
-  threadId: number
+  threadId: number,
+  params: DiscussionPageParams = {}
 ): Promise<DiscussionReplyList> {
   const response = await api.get<ApiEnvelope<DiscussionReplyList>>(
-    `${discussionBase(kind, name)}/${threadId}/replies`
+    `${discussionBase(kind, name)}/${threadId}/replies`,
+    { params }
   )
   return unwrap(response.data)
 }

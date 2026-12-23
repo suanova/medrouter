@@ -30,11 +30,26 @@ export function ModelDetailPage() {
   const { data, isPending, isError, error, refetch } = useQuery(
     modelDetailQueryOptions(name)
   )
-  const [activeTab, setActiveTab] = useState<DetailTab>('overview')
+  const navigate = routeApi.useNavigate()
+  const [activeTab, setActiveTab] = useState<DetailTab>(
+    () => search.tab ?? 'overview'
+  )
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const changeTab = (tab: DetailTab) => {
+    setActiveTab(tab)
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        tab: tab === 'overview' ? undefined : tab,
+        thread: undefined,
+      }),
+      replace: true,
+    })
+  }
 
   const copyName = () => {
     if (!data) return
@@ -118,7 +133,7 @@ export function ModelDetailPage() {
 
               <DetailTabs
                 active={activeTab}
-                onChange={setActiveTab}
+                onChange={changeTab}
                 versionCount={data.versions.length}
                 runtimeCount={data.compatible_profiles.length}
               />
@@ -173,7 +188,12 @@ export function ModelDetailPage() {
                 {activeTab === 'files' ? <ModelFilesPanel detail={data} /> : null}
 
                 {activeTab === 'discussions' ? (
-                  <DiscussionsPanel kind='model' name={data.model} tabPrefix='ml' />
+                  <DiscussionsPanel
+                    kind='model'
+                    name={data.model}
+                    tabPrefix='ml'
+                    initialThreadId={search.thread}
+                  />
                 ) : null}
 
                 <aside className='ml-detail-side'>

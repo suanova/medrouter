@@ -193,6 +193,9 @@ export interface DiscussionThread {
 export interface DiscussionThreadList {
   total: number
   threads: DiscussionThread[]
+  limit: number
+  offset: number
+  has_more: boolean
 }
 
 export interface DiscussionReply {
@@ -205,5 +208,9 @@ export interface DiscussionReply {
 }
 
 export interface DiscussionReplyList {
+  total: number
   replies: DiscussionReply[]
+  limit: number
+  offset: number
+  has_more: boolean
 }

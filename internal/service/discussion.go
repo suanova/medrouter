@@ -19,13 +19,17 @@ const (
 	DiscussionKindModel   = model.DiscussionKindModel
 	DiscussionKindDataset = model.DiscussionKindDataset
 
-	discussionTitleMax   = 120
-	discussionBodyMax    = 5000
-	discussionReplyMax   = 2000
-	discussionNameMax    = 128
-	discussionThreadMax  = 100
-	discussionRepliesMax = 200
+	discussionTitleMax           = 120
+	discussionBodyMax            = 5000
+	discussionReplyMax           = 2000
+	discussionNameMax            = 128
+	discussionThreadDefaultLimit = 20
+	discussionThreadMaxLimit     = 100
+	discussionReplyDefaultLimit  = 50
+	discussionReplyMaxLimit      = 200
 )
+
+var errDiscussionThreadMissing = errors.New("discussion thread missing")
 
 // DiscussionService stores the public discussion threads and replies attached
 // to a model detail page. Every signed-in user can post; anyone can read.
@@ -64,30 +68,39 @@ type DiscussionReplyDTO struct {
 type DiscussionThreadListDTO struct {
 	Total   int                   `json:"total"`
 	Threads []DiscussionThreadDTO `json:"threads"`
+	Limit   int                   `json:"limit"`
+	Offset  int                   `json:"offset"`
+	HasMore bool                  `json:"has_more"`
 }
 
 type DiscussionReplyListDTO struct {
+	Total   int                  `json:"total"`
 	Replies []DiscussionReplyDTO `json:"replies"`
+	Limit   int                  `json:"limit"`
+	Offset  int                  `json:"offset"`
+	HasMore bool                 `json:"has_more"`
 }
 
 // ListThreads returns the newest threads for one model.
-func (s *DiscussionService) ListThreads(kind, targetName string, viewerID int64, viewerIsRoot bool) (*DiscussionThreadListDTO, *common.APIError) {
+func (s *DiscussionService) ListThreads(kind, targetName string, viewerID int64, viewerIsRoot bool, limit, offset int) (*DiscussionThreadListDTO, *common.APIError) {
 	kind, targetName = normalizeDiscussionTarget(kind, targetName)
 	if apiErr := validateDiscussionTarget(kind, targetName); apiErr != nil {
 		return nil, apiErr
+	}
+	limit, offset = clampDiscussionPage(limit, offset, discussionThreadDefaultLimit, discussionThreadMaxLimit)
+
+	var total int64
+	if err := model.DB.Model(&model.DiscussionThread{}).Where("target_kind = ? AND model_name = ?", kind, targetName).Count(&total).Error; err != nil {
+		return nil, discussionInternal("count discussions")
 	}
 
 	var rows []model.DiscussionThread
 	if err := model.DB.Where("target_kind = ? AND model_name = ?", kind, targetName).
 		Order("created_at DESC, id DESC").
-		Limit(discussionThreadMax).
+		Limit(limit).
+		Offset(offset).
 		Find(&rows).Error; err != nil {
 		return nil, discussionInternal("load discussions")
-	}
-
-	var total int64
-	if err := model.DB.Model(&model.DiscussionThread{}).Where("target_kind = ? AND model_name = ?", kind, targetName).Count(&total).Error; err != nil {
-		return nil, discussionInternal("count discussions")
 	}
 
 	counts := make(map[int64]int, len(rows))
@@ -133,7 +146,13 @@ func (s *DiscussionService) ListThreads(kind, targetName string, viewerID int64,
 			CanDelete:  viewerIsRoot,
 		})
 	}
-	return &DiscussionThreadListDTO{Total: int(total), Threads: out}, nil
+	return &DiscussionThreadListDTO{
+		Total:   int(total),
+		Threads: out,
+		Limit:   limit,
+		Offset:  offset,
+		HasMore: offset+len(out) < int(total),
+	}, nil
 }
 
 // CreateThread creates a new thread for a model.
@@ -176,7 +195,7 @@ func (s *DiscussionService) CreateThread(userID int64, actorIsRoot bool, kind, t
 }
 
 // ListReplies returns the replies of one thread in chronological order.
-func (s *DiscussionService) ListReplies(kind, targetName string, threadID, viewerID int64, viewerIsRoot bool) (*DiscussionReplyListDTO, *common.APIError) {
+func (s *DiscussionService) ListReplies(kind, targetName string, threadID, viewerID int64, viewerIsRoot bool, limit, offset int) (*DiscussionReplyListDTO, *common.APIError) {
 	kind, targetName = normalizeDiscussionTarget(kind, targetName)
 	if apiErr := validateDiscussionTarget(kind, targetName); apiErr != nil {
 		return nil, apiErr
@@ -184,11 +203,18 @@ func (s *DiscussionService) ListReplies(kind, targetName string, threadID, viewe
 	if _, apiErr := findDiscussionThread(kind, targetName, threadID); apiErr != nil {
 		return nil, apiErr
 	}
+	limit, offset = clampDiscussionPage(limit, offset, discussionReplyDefaultLimit, discussionReplyMaxLimit)
+
+	var total int64
+	if err := model.DB.Model(&model.DiscussionReply{}).Where("thread_id = ?", threadID).Count(&total).Error; err != nil {
+		return nil, discussionInternal("count replies")
+	}
 
 	var rows []model.DiscussionReply
 	if err := model.DB.Where("thread_id = ?", threadID).
 		Order("created_at ASC, id ASC").
-		Limit(discussionRepliesMax).
+		Limit(limit).
+		Offset(offset).
 		Find(&rows).Error; err != nil {
 		return nil, discussionInternal("load replies")
 	}
@@ -210,7 +236,13 @@ func (s *DiscussionService) ListReplies(kind, targetName string, threadID, viewe
 			CanDelete: viewerIsRoot,
 		})
 	}
-	return &DiscussionReplyListDTO{Replies: out}, nil
+	return &DiscussionReplyListDTO{
+		Total:   int(total),
+		Replies: out,
+		Limit:   limit,
+		Offset:  offset,
+		HasMore: offset+len(out) < int(total),
+	}, nil
 }
 
 // CreateReply appends a reply to a thread that belongs to the given model.
@@ -219,16 +251,33 @@ func (s *DiscussionService) CreateReply(userID int64, actorIsRoot bool, kind, ta
 	if apiErr := validateDiscussionTarget(kind, targetName); apiErr != nil {
 		return nil, apiErr
 	}
-	if _, apiErr := findDiscussionThread(kind, targetName, threadID); apiErr != nil {
-		return nil, apiErr
-	}
 	body = strings.TrimSpace(body)
 	if apiErr := validateDiscussionText(body, discussionReplyMax, "INVALID_CONTENT", "Reply"); apiErr != nil {
 		return nil, apiErr
 	}
 
 	reply := model.DiscussionReply{ThreadID: threadID, AuthorID: userID, Body: body}
-	if err := model.DB.Create(&reply).Error; err != nil {
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		var thread model.DiscussionThread
+		findErr := tx.Where("id = ? AND target_kind = ? AND model_name = ?", threadID, kind, targetName).First(&thread).Error
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return errDiscussionThreadMissing
+		}
+		if findErr != nil {
+			return findErr
+		}
+		return tx.Create(&reply).Error
+	})
+	if errors.Is(err, errDiscussionThreadMissing) {
+		return nil, discussionNotFound()
+	}
+	if err != nil {
+		// A concurrent delete may remove the parent after the check above; the
+		// foreign key rejects that insert. Report it as a missing thread rather
+		// than a server failure.
+		if _, apiErr := findDiscussionThread(kind, targetName, threadID); apiErr != nil {
+			return nil, apiErr
+		}
 		return nil, discussionInternal("create reply")
 	}
 	authors := loadDiscussionAuthors([]int64{userID})
@@ -245,6 +294,9 @@ func (s *DiscussionService) CreateReply(userID int64, actorIsRoot bool, kind, ta
 // DeleteThread removes a thread and its replies. Only the author or an
 // administrator may delete it.
 func (s *DiscussionService) DeleteThread(actorID int64, actorIsRoot bool, kind, targetName string, threadID int64) *common.APIError {
+	if !actorIsRoot {
+		return discussionForbidden("Only administrators can delete discussions")
+	}
 	kind, targetName = normalizeDiscussionTarget(kind, targetName)
 	if apiErr := validateDiscussionTarget(kind, targetName); apiErr != nil {
 		return apiErr
@@ -252,9 +304,6 @@ func (s *DiscussionService) DeleteThread(actorID int64, actorIsRoot bool, kind, 
 	thread, apiErr := findDiscussionThread(kind, targetName, threadID)
 	if apiErr != nil {
 		return apiErr
-	}
-	if !actorIsRoot {
-		return common.NewAPIErrorStatus(http.StatusForbidden, "FORBIDDEN", "Only administrators can delete discussions")
 	}
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("thread_id = ?", thread.ID).Delete(&model.DiscussionReply{}).Error; err != nil {
@@ -270,6 +319,9 @@ func (s *DiscussionService) DeleteThread(actorID int64, actorIsRoot bool, kind, 
 // DeleteReply removes one reply. Only the reply author or an administrator
 // may delete it.
 func (s *DiscussionService) DeleteReply(actorID int64, actorIsRoot bool, kind, targetName string, threadID, replyID int64) *common.APIError {
+	if !actorIsRoot {
+		return discussionForbidden("Only administrators can delete replies")
+	}
 	kind, targetName = normalizeDiscussionTarget(kind, targetName)
 	if apiErr := validateDiscussionTarget(kind, targetName); apiErr != nil {
 		return apiErr
@@ -285,20 +337,38 @@ func (s *DiscussionService) DeleteReply(actorID int64, actorIsRoot bool, kind, t
 	if err != nil {
 		return discussionInternal("load reply")
 	}
-	if !actorIsRoot {
-		return common.NewAPIErrorStatus(http.StatusForbidden, "FORBIDDEN", "Only administrators can delete replies")
-	}
 	if err := model.DB.Delete(&model.DiscussionReply{}, reply.ID).Error; err != nil {
 		return discussionInternal("delete reply")
 	}
 	return nil
 }
 
+func clampDiscussionPage(limit, offset, defaultLimit, maxLimit int) (int, int) {
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return limit, offset
+}
+
+func discussionNotFound() *common.APIError {
+	return common.NewAPIErrorStatus(http.StatusNotFound, "DISCUSSION_NOT_FOUND", "Discussion not found")
+}
+
+func discussionForbidden(message string) *common.APIError {
+	return common.NewAPIErrorStatus(http.StatusForbidden, "FORBIDDEN", message)
+}
+
 func findDiscussionThread(kind, targetName string, threadID int64) (*model.DiscussionThread, *common.APIError) {
 	var thread model.DiscussionThread
 	err := model.DB.Where("id = ? AND target_kind = ? AND model_name = ?", threadID, kind, targetName).First(&thread).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, common.NewAPIErrorStatus(http.StatusNotFound, "DISCUSSION_NOT_FOUND", "Discussion not found")
+		return nil, discussionNotFound()
 	}
 	if err != nil {
 		return nil, discussionInternal("load discussion")

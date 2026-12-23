@@ -29,12 +29,13 @@ func (DiscussionThread) TableName() string { return "discussion_threads" }
 // DiscussionReply is one reply under a DiscussionThread. Replies are hard
 // deleted together with their thread.
 type DiscussionReply struct {
-	ID        int64     `gorm:"primaryKey" json:"id"`
-	ThreadID  int64     `gorm:"not null;index" json:"thread_id"`
-	AuthorID  int64     `gorm:"not null;index" json:"-"`
-	Body      string    `gorm:"type:text;not null" json:"body"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"-"`
+	ID        int64            `gorm:"primaryKey" json:"id"`
+	ThreadID  int64            `gorm:"not null;index" json:"thread_id"`
+	Thread    DiscussionThread `gorm:"foreignKey:ThreadID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	AuthorID  int64            `gorm:"not null;index" json:"-"`
+	Body      string           `gorm:"type:text;not null" json:"body"`
+	CreatedAt time.Time        `json:"created_at"`
+	UpdatedAt time.Time        `json:"-"`
 }
 
 func (DiscussionReply) TableName() string { return "discussion_replies" }

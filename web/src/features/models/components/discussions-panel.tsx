@@ -1,7 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Loader2, LogIn, MessageSquare, RotateCw, Send, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -22,16 +26,30 @@ import type { DiscussionAuthor, DiscussionKind, DiscussionThread } from '../type
 const TITLE_MAX = 120
 const BODY_MAX = 5000
 const REPLY_MAX = 2000
+const MAX_AUTO_REPLY_PAGES = 25
 
-// currentSitePath returns the router path (without BASE_PATH) so the sign-in
-// redirect brings the reader back to this model page.
-function currentSitePath(): string {
+// sitePathWithSearch returns the router path (without BASE_PATH) plus the
+// given query string so sign-in can bring the reader back to this page.
+function sitePathWithSearch(search: string): string {
   const pathname = window.location.pathname
   const sitePath =
     basePath && pathname.startsWith(basePath)
       ? pathname.slice(basePath.length) || '/'
       : pathname || '/'
-  return sitePath + window.location.search
+  return sitePath + search
+}
+
+// discussionReturnPath keeps the current query (for example ?mine=true) and
+// records the discussions tab and, when replying, the thread to reopen.
+function discussionReturnPath(threadId?: number): string {
+  const params = new URLSearchParams(window.location.search)
+  params.set('tab', 'discussions')
+  if (threadId !== undefined) {
+    params.set('thread', String(threadId))
+  } else {
+    params.delete('thread')
+  }
+  return sitePathWithSearch(`?${params.toString()}`)
 }
 
 function authorName(author: DiscussionAuthor, fallback: string): string {
@@ -68,30 +86,62 @@ interface ThreadCardProps {
   targetName: string
   thread: DiscussionThread
   locale: string
+  viewerKey: string
+  initiallyExpanded?: boolean
 }
 
-function ThreadCard({ kind, targetName, thread, locale }: ThreadCardProps) {
+function ThreadCard({
+  kind,
+  targetName,
+  thread,
+  locale,
+  viewerKey,
+  initiallyExpanded = false,
+}: ThreadCardProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(initiallyExpanded)
   const [replyText, setReplyText] = useState('')
+  const [replyJumpBudget, setReplyJumpBudget] = useState(0)
   const unknownUser = t('models.detail.discussions.unknownUser')
 
-  const repliesQuery = useQuery({
-    ...discussionRepliesQueryOptions(kind, targetName, thread.id),
+  const repliesQuery = useInfiniteQuery({
+    ...discussionRepliesQueryOptions(kind, targetName, thread.id, viewerKey),
     enabled: expanded,
   })
+
+  // After a reply is posted, advance through any remaining pages so the newly
+  // created reply (always on the last page) becomes visible.
+  useEffect(() => {
+    if (!expanded || replyJumpBudget <= 0 || repliesQuery.isFetching) return
+    if (repliesQuery.hasNextPage) {
+      setReplyJumpBudget((budget) => budget - 1)
+      void repliesQuery.fetchNextPage()
+      return
+    }
+    if (repliesQuery.isSuccess) {
+      setReplyJumpBudget(0)
+    }
+  }, [
+    expanded,
+    replyJumpBudget,
+    repliesQuery,
+    repliesQuery.hasNextPage,
+    repliesQuery.isFetching,
+    repliesQuery.isSuccess,
+  ])
 
   const refreshThreads = () =>
     queryClient.invalidateQueries({ queryKey: ['discussions', kind, targetName] })
 
   const replyMutation = useMutation({
     mutationFn: (body: string) => createDiscussionReply(kind, targetName, thread.id, body),
-    onSuccess: () => {
+    onSuccess: async () => {
       setReplyText('')
       toast.success(t('models.detail.discussions.replySent'))
-      void refreshThreads()
+      await refreshThreads()
+      setReplyJumpBudget(MAX_AUTO_REPLY_PAGES)
     },
     onError: (error) => {
       toast.error(apiErrorMessage(error) ?? t('models.detail.discussions.replyFailed'))
@@ -137,11 +187,13 @@ function ThreadCard({ kind, targetName, thread, locale }: ThreadCardProps) {
     replyMutation.mutate(body)
   }
 
-  const replies = repliesQuery.data?.replies ?? []
+  const replies = repliesQuery.data?.pages.flatMap((page) => page.replies) ?? []
   const toggleLabel = expanded
     ? t('models.detail.discussions.collapse')
     : thread.reply_count > 0
-      ? t('models.detail.discussions.repliesCount', { count: thread.reply_count })
+      ? thread.reply_count === 1
+        ? t('models.detail.discussions.repliesCountOne')
+        : t('models.detail.discussions.repliesCount', { count: thread.reply_count })
       : t('models.detail.discussions.reply')
 
   return (
@@ -237,6 +289,24 @@ function ThreadCard({ kind, targetName, thread, locale }: ThreadCardProps) {
             </div>
           ) : null}
 
+          {repliesQuery.hasNextPage ? (
+            <div className='ml-disc-more-wrap'>
+              <button
+                type='button'
+                className='ml-btn ml-btn-secondary ml-btn-sm'
+                onClick={() => void repliesQuery.fetchNextPage()}
+                disabled={repliesQuery.isFetchingNextPage}
+              >
+                {repliesQuery.isFetchingNextPage ? (
+                  <Loader2 className='ml-spin' aria-hidden='true' />
+                ) : null}
+                {repliesQuery.isFetchingNextPage
+                  ? t('models.detail.discussions.loadingMore')
+                  : t('models.detail.discussions.loadMoreReplies')}
+              </button>
+            </div>
+          ) : null}
+
           {user ? (
             <form className='ml-disc-reply-form' onSubmit={onSubmitReply}>
               <textarea
@@ -269,7 +339,7 @@ function ThreadCard({ kind, targetName, thread, locale }: ThreadCardProps) {
               {t('models.detail.discussions.signInReply')}{' '}
               <Link
                 to='/sign-in'
-                search={{ redirect: currentSitePath() }}
+                search={{ redirect: discussionReturnPath(thread.id) }}
                 className='ml-disc-link'
               >
                 {t('models.detail.discussions.signIn')}
@@ -287,18 +357,31 @@ interface DiscussionsPanelProps {
   name: string
   /** Tab id prefix used by the host detail page: ml for models, ds for datasets. */
   tabPrefix?: string
+  /** Thread to open after returning from sign-in. */
+  initialThreadId?: number
 }
 
-export function DiscussionsPanel({ kind, name, tabPrefix = 'ml' }: DiscussionsPanelProps) {
+export function DiscussionsPanel({
+  kind,
+  name,
+  tabPrefix = 'ml',
+  initialThreadId,
+}: DiscussionsPanelProps) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
   const initialized = useAuthStore((state) => state.initialized)
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
+  // can_delete is derived from the viewer, so scope every cache entry by the
+  // active identity (including role). A sign-out/expiry switches the key
+  // instead of rendering the previous viewer's rows.
+  const viewerKey = user ? `${user.id}:${user.role}` : 'anonymous'
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
 
-  const discussionsQuery = useQuery(discussionsQueryOptions(kind, name))
+  const discussionsQuery = useInfiniteQuery(
+    discussionsQueryOptions(kind, name, viewerKey)
+  )
 
   const createMutation = useMutation({
     mutationFn: () => createDiscussion(kind, name, { title: title.trim(), body: body.trim() }),
@@ -321,8 +404,8 @@ export function DiscussionsPanel({ kind, name, tabPrefix = 'ml' }: DiscussionsPa
     createMutation.mutate()
   }
 
-  const total = discussionsQuery.data?.total ?? 0
-  const threads = discussionsQuery.data?.threads ?? []
+  const threads = discussionsQuery.data?.pages.flatMap((page) => page.threads) ?? []
+  const total = discussionsQuery.data?.pages[0]?.total ?? 0
 
   return (
     <section
@@ -366,9 +449,11 @@ export function DiscussionsPanel({ kind, name, tabPrefix = 'ml' }: DiscussionsPa
             disabled={createMutation.isPending}
           />
           <div className='ml-disc-composer-foot'>
-            <span className='ml-disc-hint'>{t('models.detail.discussions.asUser', {
-              name: user.display_name || user.username,
-            })}</span>
+            <span className='ml-disc-hint'>
+              {t('models.detail.discussions.asUser', {
+                name: user.display_name || user.username,
+              })}
+            </span>
             <button
               type='submit'
               className='ml-btn ml-btn-primary'
@@ -393,7 +478,7 @@ export function DiscussionsPanel({ kind, name, tabPrefix = 'ml' }: DiscussionsPa
           <p>{t('models.detail.discussions.signInPrompt')}</p>
           <Link
             to='/sign-in'
-            search={{ redirect: currentSitePath() }}
+            search={{ redirect: discussionReturnPath() }}
             className='ml-btn ml-btn-primary ml-btn-sm'
           >
             {t('models.detail.discussions.signIn')}
@@ -439,13 +524,33 @@ export function DiscussionsPanel({ kind, name, tabPrefix = 'ml' }: DiscussionsPa
         <div className='ml-disc-list'>
           {threads.map((thread) => (
             <ThreadCard
-              key={thread.id}
+              key={`${viewerKey}-${thread.id}`}
               kind={kind}
               targetName={name}
               thread={thread}
               locale={locale}
+              viewerKey={viewerKey}
+              initiallyExpanded={thread.id === initialThreadId}
             />
           ))}
+        </div>
+      ) : null}
+
+      {discussionsQuery.hasNextPage ? (
+        <div className='ml-disc-more-wrap'>
+          <button
+            type='button'
+            className='ml-btn ml-btn-secondary'
+            onClick={() => void discussionsQuery.fetchNextPage()}
+            disabled={discussionsQuery.isFetchingNextPage}
+          >
+            {discussionsQuery.isFetchingNextPage ? (
+              <Loader2 className='ml-spin' aria-hidden='true' />
+            ) : null}
+            {discussionsQuery.isFetchingNextPage
+              ? t('models.detail.discussions.loadingMore')
+              : t('models.detail.discussions.loadMore')}
+          </button>
         </div>
       ) : null}
     </section>

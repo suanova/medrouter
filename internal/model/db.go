@@ -87,6 +87,13 @@ func InitDB(cfg *config.Config) error {
 	// bare DROP INDEX without IF EXISTS, so on a database that never carried
 	// this index the drop fails with SQLSTATE 42704 and is logged at Warn.
 	_ = db.Exec("DROP INDEX IF EXISTS idx_workspaces_owner_source").Error
+	// Replies left behind by an older concurrent delete would block the new
+	// cascade foreign key, so drop them before AutoMigrate adds it.
+	if db.Migrator().HasTable(&DiscussionReply{}) && db.Migrator().HasTable(&DiscussionThread{}) {
+		if err := db.Exec("DELETE FROM discussion_replies WHERE thread_id NOT IN (SELECT id FROM discussion_threads)").Error; err != nil {
+			log.Printf("WARN discussions: orphan reply cleanup failed: %v", err)
+		}
+	}
 	if err := db.AutoMigrate(&User{}, &UserSession{}, &VerificationCode{}, &OAuthBinding{}, &Favorite{}, &Workspace{}, &Upload{}, &UploadSession{}, &UploadDestination{}, &DiscussionThread{}, &DiscussionReply{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
