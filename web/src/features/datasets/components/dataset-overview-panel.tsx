@@ -32,6 +32,17 @@ function LongFormDatasetOverview({ overview }: { overview: DatasetOverview }) {
         </section>
       ) : null}
 
+      {overview.readme ? (
+        <section className='ml-overview-sec'>
+          <h3 className='ml-sub-h'>
+            {t('datasets.detail.overview.readmeTitle')}
+          </h3>
+          <div className='ml-overview-para' style={{ whiteSpace: 'pre-wrap' }}>
+            {overview.readme}
+          </div>
+        </section>
+      ) : null}
+
       {overview.intended_use ? (
         <section className='ml-overview-sec'>
           <h3 className='ml-sub-h'>

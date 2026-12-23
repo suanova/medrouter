@@ -76,6 +76,7 @@
   "Model hub": "Model hub",
   "Models": "Models",
   "Datasets": "Datasets",
+  "Upload": "Upload",
   "Models Supported": "Models Supported",
   "Monthly Tokens": "Monthly Tokens",
   "Need a new verification code? Create your account again with the same email.": "Need a new verification code? Create your account again with the same email.",
@@ -298,8 +299,11 @@
         "colMetric": "Metric",
         "colValue": "Value",
         "colSplit": "Split",
-        "colSource": "Source"
-      }
+        "colSource": "Source",
+        "readmeTitle": "Overview"
+      },
+      "backMine": "Back to my models",
+      "allModelsMine": "My model library"
     },
     "fields": {
       "task": "Task",
@@ -431,7 +435,10 @@
         "API_ERROR": "The dataset catalog could not be loaded. Try again in a moment.",
         "default": "The dataset files could not be loaded right now."
       }
-    }
+    },
+    "kickerMine": "MODEL HUB · MY MODELS",
+    "titleMine": "My model library",
+    "leadMine": "Manage the models you created and registered in the catalog, including versions and matched runtime profiles."
   },
   "datasets": {
     "kicker": "DATA HUB · DATASETS",
@@ -532,8 +539,11 @@
         "colMetric": "Metric",
         "colValue": "Value",
         "colSplit": "Split",
-        "colSource": "Source"
-      }
+        "colSource": "Source",
+        "readmeTitle": "Overview"
+      },
+      "backMine": "Back to my datasets",
+      "allDatasetsMine": "My dataset library"
     },
     "fields": {
       "datasetName": "Dataset",
@@ -632,7 +642,10 @@
         "API_ERROR": "The dataset catalog could not be loaded. Try again in a moment.",
         "default": "The dataset files could not be loaded right now."
       }
-    }
+    },
+    "kickerMine": "DATA HUB · MY DATASETS",
+    "titleMine": "My dataset library",
+    "leadMine": "View the datasets you created and registered in the catalog, including format, size, source and access terms."
   },
   "studio": {
     "kicker": "STUDIO · WORKSPACE",
@@ -1181,6 +1194,128 @@
       "notChat": "This model does not provide a chat interface. Use it in Studio instead.",
       "notAvailable": "That model is not available right now; pick another one from the list."
     }
+  },
+  "uploads": {
+    "actions": {
+      "upload": "Upload",
+      "uploadModel": "Upload model",
+      "uploadDataset": "Upload dataset",
+      "myModels": "My models",
+      "myDatasets": "My datasets",
+      "createModel": "Create model",
+      "createDataset": "Create dataset"
+    },
+    "eyebrow": "Upload",
+    "title": "Upload models and datasets",
+    "subtitle": "Upload model weights or dataset files directly to the platform. Choose public or private when creating: both appear in My Models / My Datasets, while public entries are visible to everyone and private entries only to you.",
+    "checking": "Checking upload service…",
+    "kind": {
+      "label": "Type",
+      "model": "Model",
+      "dataset": "Dataset"
+    },
+    "visibility": {
+      "label": "Visibility",
+      "private": "Private",
+      "public": "Public",
+      "privateHint": "Visible only to you; appears in My Models / My Datasets.",
+      "publicHint": "Visible to everyone; appears in the model or dataset library."
+    },
+    "name": {
+      "label": "Destination name / version",
+      "hint": "For example qwen3-8b/v1 or pubmedqa/1.0."
+    },
+    "files": {
+      "label": "Files",
+      "choose": "Choose files",
+      "chooseFolder": "Choose folder",
+      "clear": "Clear",
+      "remove": "Remove",
+      "retryFailed": "Retry failed ({{count}})",
+      "limits": "Up to {{max}} per file; {{part}} parts, {{threads}} in parallel.",
+      "limitsUnlimited": "{{part}} parts, {{threads}} in parallel."
+    },
+    "submit": "Start upload",
+    "uploading": "Uploading…",
+    "errors": {
+      "disabled": "Uploads are temporarily unavailable. Please contact an administrator.",
+      "nameRequired": "Enter a destination name.",
+      "filesRequired": "Select at least one file.",
+      "failed": "Upload failed",
+      "partialFailed": "Some files failed to upload. Retry the failed files before registering.",
+      "interrupted": "Upload interrupted. Click upload again to resume from completed parts."
+    },
+    "register": {
+      "title": "Register in catalog",
+      "subtitle": "Add basic information for the uploaded {{kind}} {{name}}; it will then appear in the library.",
+      "close": "Close",
+      "submit": "Register in catalog",
+      "success": "Registered in the catalog",
+      "viewModels": "Open model library",
+      "viewDatasets": "Open dataset library",
+      "unavailable": "Catalog service is temporarily unavailable. Please try again later or contact an administrator; the files remain in your upload history.",
+      "fields": {
+        "displayName": "Display name",
+        "publisher": "Publisher",
+        "task": "Task",
+        "license": "License",
+        "architecture": "Architecture",
+        "quantization": "Quantization",
+        "format": "Format",
+        "size": "Size",
+        "recordCount": "Record count",
+        "tags": "Tags (comma separated)",
+        "description": "Description"
+      },
+      "errors": {
+        "modelRequired": "Architecture and quantization are required for a model.",
+        "datasetRequired": "Format is required for a dataset.",
+        "recordCount": "Record count must be a positive integer.",
+        "failed": "Registration failed",
+        "displayNameRequired": "Enter a display name.",
+        "readmeTooLarge": "Overview content must be 64 KB or less."
+      },
+      "viewDetail": "View details",
+      "basicTitle": "Basic information",
+      "basicHint": "These details are shown on the model or dataset detail page.",
+      "retry": "Retry registration",
+      "overview": {
+        "label": "Overview",
+        "hint": "Describe intended use, examples, limitations, contraindications, benchmarks, regulatory notes and disclaimer, or import a README file.",
+        "placeholder": "Write the long-form overview, or click “Import README” to fill it in…",
+        "importReadme": "Import README",
+        "exampleShow": "View example",
+        "exampleHide": "Hide example",
+        "exampleTitle": "Overview example template",
+        "useExample": "Use example",
+        "template": "## Summary\nWhat problem does this model or dataset solve, and who is it for?\n\n## Intended use\n- Primary use cases:\n- Target users:\n\n## Examples\n- Input:\n  Expected output:\n\n## Limitations and contraindications\n- Known limitations:\n- Not suitable for:\n\n## Benchmarks\n- Dataset / metric / value / source:\n\n## Compliance and disclaimer\n- Regulatory status:\n- Disclaimer:",
+        "importing": "README is still being imported. Please wait."
+      }
+    },
+    "mine": {
+      "title": "My Uploads",
+      "subtitle": "Only files uploaded by this account are listed. Both public and private files can be registered in the catalog; private files can be downloaded or deleted.",
+      "refresh": "Refresh",
+      "loading": "Loading uploads…",
+      "empty": "No uploads yet.",
+      "summary": "{{count}} files · {{size}} · {{time}}",
+      "register": "Register",
+      "download": "Download",
+      "delete": "Delete",
+      "confirmDelete": "Delete this private file? This cannot be undone.",
+      "deleted": "Deleted",
+      "open": "Open My Uploads",
+      "summaryOne": "{{count}} file · {{size}} · {{time}}",
+      "summaryOther": "{{count}} files · {{size}} · {{time}}",
+      "loadFailed": "Could not load upload history."
+    },
+    "dialog": {
+      "createModel": "Create model",
+      "createDataset": "Create dataset",
+      "description": "Fill in the basic information and choose files. The entry will appear in My Models / My Datasets; public entries are visible to everyone, private entries only to you.",
+      "close": "Close"
+    },
+    "privateDone": "Uploaded to My Uploads."
   },
   "dashboard": {
     "subtitle": "Your catalog, workbenches and conversations in one place.",

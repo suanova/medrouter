@@ -57,9 +57,29 @@ func NewDatasetCatalog(cfg *config.Config, source kube.Source) *DatasetCatalog {
 	}
 }
 
-// List returns the projected catalog, refreshing it when the TTL expires.
+// Invalidate drops the cached snapshot so the next read observes recent
+// cluster writes.
+func (c *DatasetCatalog) Invalidate() {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	c.mu.Lock()
+	c.current = nil
+	c.mu.Unlock()
+}
+
+// List returns the public dataset catalog, refreshing it when the TTL expires.
 func (c *DatasetCatalog) List(ctx context.Context) *DatasetList {
-	return c.snapshot(ctx).list
+	return c.ListFor(ctx, 0, false)
+}
+
+// ListFor projects the dataset catalog for one viewer. The shared catalog
+// hides private entries; mine returns only entries owned by viewerID.
+func (c *DatasetCatalog) ListFor(ctx context.Context, viewerID int64, mine bool) *DatasetList {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return snap.list
+	}
+	return filterDatasetList(snap.list, snap.datasets, viewerID, mine)
 }
 
 // ResolveVersionStorage resolves one Dataset version for the file browser. It
@@ -70,6 +90,12 @@ func (c *DatasetCatalog) List(ctx context.Context) *DatasetList {
 // versionRef may be a Dataset metadata.name, a spec.version, or empty for the
 // latest version of the group.
 func (c *DatasetCatalog) ResolveVersionStorage(ctx context.Context, name, versionRef string) (VersionStorage, bool, StorageStatus) {
+	return c.ResolveVersionStorageFor(ctx, name, versionRef, 0)
+}
+
+// ResolveVersionStorageFor resolves a version from the viewer-filtered dataset
+// set so the file browser never selects a private version the viewer cannot see.
+func (c *DatasetCatalog) ResolveVersionStorageFor(ctx context.Context, name, versionRef string, viewerID int64) (VersionStorage, bool, StorageStatus) {
 	snap := c.snapshot(ctx)
 	status := StorageStatus{
 		Available: snap.list.Available,
@@ -81,7 +107,7 @@ func (c *DatasetCatalog) ResolveVersionStorage(ctx context.Context, name, versio
 		return VersionStorage{}, false, status
 	}
 
-	group, ok := findDatasetGroup(groupDatasets(snap.datasets), name)
+	group, ok := findDatasetGroup(groupDatasets(filterDatasetsForViewer(snap.datasets, viewerID)), name)
 	if !ok {
 		return VersionStorage{}, false, status
 	}
@@ -106,7 +132,28 @@ func (c *DatasetCatalog) ResolveVersionStorage(ctx context.Context, name, versio
 		Version:  chosen.Spec.Version,
 		Strategy: chosen.Spec.Storage.Strategy,
 		S3URI:    s3URI(chosen.Spec.Storage.S3),
+		Private:  catalogVisibility(chosen.Metadata.Annotations) == VisibilityPrivate,
 	}, true, status
+}
+
+// PublicDestinationOwner reports whether a public upload destination already
+// exists as a catalog version and whether it belongs to userID.
+func (c *DatasetCatalog) PublicDestinationOwner(ctx context.Context, name string, userID int64) (bool, bool) {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return false, false
+	}
+	catalogName, version := splitUploadName(name)
+	for _, d := range snap.datasets {
+		if catalogVisibility(d.Metadata.Annotations) != VisibilityPublic {
+			continue
+		}
+		if d.Spec.Dataset == catalogName && d.Spec.Version == version {
+			owner := catalogOwnerID(d.Metadata.Annotations)
+			return true, owner > 0 && owner == userID
+		}
+	}
+	return false, false
 }
 
 func s3URI(storage *kube.S3Storage) string {
@@ -116,15 +163,21 @@ func s3URI(storage *kube.S3Storage) string {
 	return strings.TrimSpace(storage.URI)
 }
 
-// Detail returns the expanded dataset and whether ref exists. When the catalog
-// is unavailable the returned detail carries the availability status and found
-// is false.
+// Detail returns the expanded public dataset and whether ref exists.
 func (c *DatasetCatalog) Detail(ctx context.Context, ref string) (*DatasetDetail, bool) {
+	return c.DetailFor(ctx, ref, 0)
+}
+
+// DetailFor expands a dataset visible to viewerID: public entries plus that
+// viewer's private entries.
+func (c *DatasetCatalog) DetailFor(ctx context.Context, ref string, viewerID int64) (*DatasetDetail, bool) {
 	snap := c.snapshot(ctx)
 	if !snap.available {
 		return &DatasetDetail{DatasetCatalogStatus: snap.list.DatasetCatalogStatus}, false
 	}
-	detail, ok := BuildDatasetDetail(snap.list, snap.datasets, ref)
+	datasets := filterDatasetsForViewer(snap.datasets, viewerID)
+	base := &DatasetList{DatasetCatalogStatus: snap.list.DatasetCatalogStatus}
+	detail, ok := BuildDatasetDetail(base, datasets, ref)
 	if !ok {
 		return nil, false
 	}
@@ -132,6 +185,29 @@ func (c *DatasetCatalog) Detail(ctx context.Context, ref string) (*DatasetDetail
 		detail.Overview = ov
 	}
 	return detail, true
+}
+
+// CanAccessVersion reports whether viewerID may browse a dataset version's
+// files. An unavailable catalog returns true so the file browser can surface
+// the catalog availability error instead of a misleading 404.
+func (c *DatasetCatalog) CanAccessVersion(ctx context.Context, name, versionRef string, viewerID int64) bool {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return true
+	}
+	group, ok := findDatasetGroup(groupDatasets(filterDatasetsForViewer(snap.datasets, viewerID)), name)
+	if !ok {
+		return false
+	}
+	if ref := strings.TrimSpace(versionRef); ref != "" {
+		for _, version := range group.versions {
+			if version.Metadata.Name == ref || version.Spec.Version == ref {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 func (c *DatasetCatalog) snapshot(ctx context.Context) *datasetSnapshot {

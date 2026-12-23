@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,11 +22,12 @@ func NewDatasetController(catalog *service.DatasetCatalog, files *service.FilesS
 }
 
 func (h *DatasetController) List(c *gin.Context) {
-	common.Success(c, h.catalog.List(c.Request.Context()))
+	mine := c.Query("mine") == "1" || strings.EqualFold(c.Query("mine"), "true")
+	common.Success(c, h.catalog.ListFor(c.Request.Context(), viewerUserID(c), mine))
 }
 
 func (h *DatasetController) Get(c *gin.Context) {
-	detail, found := h.catalog.Detail(c.Request.Context(), c.Param("name"))
+	detail, found := h.catalog.DetailFor(c.Request.Context(), c.Param("name"), viewerUserID(c))
 	if detail != nil && !detail.Available {
 		// A cluster-side failure is not a missing dataset: keep the 200 envelope
 		// so the page can show a retryable unavailable state.
@@ -56,13 +58,18 @@ func (h *DatasetController) Files(c *gin.Context) {
 		return
 	}
 
+	if !h.canAccess(c) {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_VERSION_NOT_FOUND", "Dataset version not found"))
+		return
+	}
 	limit := 0
 	if raw := c.Query("limit"); raw != "" {
 		if parsed, err := strconv.Atoi(raw); err == nil {
 			limit = parsed
 		}
 	}
-	files, found := h.files.List(c.Request.Context(), c.Param("name"), c.Query("ref"), c.Query("prefix"), c.Query("cursor"), limit)
+	ctx := service.WithViewerID(c.Request.Context(), viewerUserID(c))
+	files, found := h.files.List(ctx, c.Param("name"), c.Query("ref"), c.Query("prefix"), c.Query("cursor"), limit)
 	if !found {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_VERSION_NOT_FOUND", "Dataset version not found"))
 		return
@@ -73,6 +80,10 @@ func (h *DatasetController) Files(c *gin.Context) {
 // Download signs a short-lived GET URL for one file. The route sits behind
 // RequireAuth, so the caller is a signed-in user.
 func (h *DatasetController) Download(c *gin.Context) {
+	if !h.canAccess(c) {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_VERSION_NOT_FOUND", "Dataset version not found"))
+		return
+	}
 	downloadFile(c, h.files, fileNotFound{
 		code:    "DATASET_VERSION_NOT_FOUND",
 		message: "Dataset version not found",
@@ -81,6 +92,10 @@ func (h *DatasetController) Download(c *gin.Context) {
 
 // Preview describes one dataset file and, for text, returns its first window.
 func (h *DatasetController) Preview(c *gin.Context) {
+	if !h.canAccess(c) {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_VERSION_NOT_FOUND", "Dataset version not found"))
+		return
+	}
 	previewFile(c, h.files, fileNotFound{
 		code:    "DATASET_VERSION_NOT_FOUND",
 		message: "Dataset version not found",
@@ -89,6 +104,10 @@ func (h *DatasetController) Preview(c *gin.Context) {
 
 // Content streams an image or PDF so the object store stays private.
 func (h *DatasetController) Content(c *gin.Context) {
+	if !h.canAccess(c) {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_VERSION_NOT_FOUND", "Dataset version not found"))
+		return
+	}
 	contentFile(c, h.files, fileNotFound{
 		code:    "DATASET_VERSION_NOT_FOUND",
 		message: "Dataset version not found",
@@ -120,4 +139,14 @@ func downloadErrorStatus(reason string) (int, string) {
 		// version could not be resolved at all.
 		return http.StatusServiceUnavailable, reason
 	}
+}
+
+// canAccess rejects file requests for private dataset versions owned by another
+// user. Public versions are always allowed; an unavailable catalog lets the
+// file browser report the catalog error instead of a misleading 404.
+func (h *DatasetController) canAccess(c *gin.Context) bool {
+	if h.catalog == nil {
+		return true
+	}
+	return h.catalog.CanAccessVersion(c.Request.Context(), c.Param("name"), c.Query("ref"), viewerUserID(c))
 }

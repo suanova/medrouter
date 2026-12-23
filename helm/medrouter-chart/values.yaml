@@ -122,6 +122,21 @@ datasetFiles:
   # proxy:   bytes stream through MedRouter (use when the store is private or
   #          its token is restricted to the cluster's egress IPs).
   downloadMode: presign
+  # Uploads (models and datasets) are written to this bucket:
+  #   models/<name>/...  datasets/<name>/...            (public)
+  #   models/private/<userId>/<name>/...                (private)
+  #   datasets/private/<userId>/<name>/...              (private)
+  # The credentials above therefore also need put/multipart permissions.
+  bucket: medrouter
+  upload:
+    # Streamed through MedRouter into S3 multipart uploads. Both values are
+    # capped in code at 8 MiB and 8 parallel parts so one pod's memory stays
+    # bounded (8 * 8 MiB of buffers per active upload).
+    multipartSize: 8MiB
+    multipartThreads: 8
+    # Per-file limit; 0 disables the cap (the default). The server's
+    # read/write deadline for one upload is 2 hours.
+    maxBytes: 0
   preview:
     enabled: true
     # Text previews read at most this many bytes from the head of a file; the

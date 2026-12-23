@@ -14,9 +14,14 @@ export const datasetSearchSchema = z.object({
   q: filterValue,
   task: filterValue,
   sort: z.enum(DATASET_SORTS).optional().catch(undefined),
+  mine: z.boolean().optional().catch(undefined),
 })
 
 export type DatasetSearch = z.infer<typeof datasetSearchSchema>
+
+export const datasetDetailSearchSchema = z.object({
+  mine: z.boolean().optional().catch(undefined),
+})
 
 export function resolveDatasetSort(value: string | undefined): DatasetSort {
   return DATASET_SORTS.includes(value as DatasetSort)

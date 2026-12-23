@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Server,
   Star,
+  Upload,
   Workflow,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -214,6 +215,14 @@ export function DashboardPage() {
             </p>
           </div>
           <div className='flex flex-wrap items-center gap-2'>
+            <Link
+              to='/upload'
+              search={{ kind: 'model', visibility: 'public' }}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <Upload aria-hidden='true' className='h-4 w-4' />
+              {t('uploads.actions.upload')}
+            </Link>
             <Link to='/chat' className={buttonVariants({ size: 'sm' })}>
               <MessageSquare aria-hidden='true' className='h-4 w-4' />
               {t('dashboard.actions.chat')}

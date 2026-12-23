@@ -1,0 +1,45 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+
+import { Dialog } from '@/components/ui/dialog'
+
+import { UploadCreatePanel, type UploadKind } from './upload-create-panel'
+
+interface UploadDialogProps {
+  open: boolean
+  kind: UploadKind
+  onClose: () => void
+}
+
+export function UploadDialog({ open, kind, onClose }: UploadDialogProps) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const title =
+    kind === 'model'
+      ? t('uploads.dialog.createModel')
+      : t('uploads.dialog.createDataset')
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={title}
+      description={t('uploads.dialog.description')}
+      closeLabel={t('uploads.dialog.close')}
+    >
+      <UploadCreatePanel
+        initialKind={kind}
+        initialVisibility='public'
+        showKindSelector={false}
+        plain
+        inlineMetadata
+        onClose={onClose}
+        onRegistered={() => {
+          void queryClient.invalidateQueries({
+            queryKey: [kind === 'model' ? 'models' : 'datasets', 'list'],
+          })
+        }}
+      />
+    </Dialog>
+  )
+}

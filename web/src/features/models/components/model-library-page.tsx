@@ -1,10 +1,12 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { RotateCw } from 'lucide-react'
+import { Plus, RotateCw, User } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
+import { UploadDialog } from '@/features/uploads/upload-dialog'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   activeFilterCount,
@@ -17,7 +19,7 @@ import {
   type ModelFilterState,
 } from '../filters'
 import { formatRelativeTime } from '../format'
-import { modelListQueryOptions } from '../queries'
+import { modelListQueryOptions, myModelListQueryOptions } from '../queries'
 import { resolveSort, type ModelSearch } from '../search'
 import { CatalogLoading } from './loading-states'
 import { CatalogToolbar } from './catalog-toolbar'
@@ -42,10 +44,12 @@ export function ModelLibraryPage() {
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const search = routeApi.useSearch()
   const navigate = routeApi.useNavigate()
-  const { data, isPending, isError, isFetching, refetch } = useQuery(
-    modelListQueryOptions
-  )
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const user = useAuthStore((state) => state.user)
+  const { data, isPending, isError, isFetching, refetch } = useQuery(
+    search.mine && user ? myModelListQueryOptions : modelListQueryOptions
+  )
 
   const filters: ModelFilterState = useMemo(
     () => ({
@@ -55,6 +59,7 @@ export function ModelLibraryPage() {
       task: search.task,
       evidence: search.evidence,
       license: search.license,
+      mine: search.mine,
     }),
     [
       search.q,
@@ -63,15 +68,26 @@ export function ModelLibraryPage() {
       search.task,
       search.evidence,
       search.license,
+      search.mine,
     ]
   )
   const sort = resolveSort(search.sort)
   const activeCount = activeFilterCount(filters)
 
-  const facets = useMemo(() => buildFacets(data?.models ?? []), [data])
+  const scopedModels = useMemo(() => {
+    const models = data?.models ?? []
+    if (!filters.mine) return models
+    if (!user) return []
+    return models
+  }, [data, filters.mine, user])
+  const scopedVersionTotal = useMemo(
+    () => scopedModels.reduce((sum, model) => sum + model.version_count, 0),
+    [scopedModels]
+  )
+  const facets = useMemo(() => buildFacets(scopedModels), [scopedModels])
   const visible = useMemo(
-    () => sortModels(filterModels(data?.models ?? [], filters), sort),
-    [data, filters, sort]
+    () => sortModels(filterModels(scopedModels, filters), sort),
+    [scopedModels, filters, sort]
   )
 
   const updateSearch = (patch: Partial<ModelSearch>) => {
@@ -117,13 +133,22 @@ export function ModelLibraryPage() {
       task: undefined,
       evidence: undefined,
       license: undefined,
+      mine: undefined,
     })
   }
 
+  const toggleMine = () => {
+    if (!user) {
+      void navigate({ to: '/sign-in', search: { redirect: '/models?mine=true' } })
+      return
+    }
+    updateSearch({ mine: search.mine ? undefined : true })
+  }
+
   const spotlight = useMemo(() => {
-    if (!data || data.models.length === 0) return null
-    return data.models.find((model) => model.featured) ?? newestModel(data.models)
-  }, [data])
+    if (!data || scopedModels.length === 0) return null
+    return scopedModels.find((model) => model.featured) ?? newestModel(scopedModels)
+  }, [data, scopedModels])
 
   return (
     <div className='ml-scope'>
@@ -131,34 +156,67 @@ export function ModelLibraryPage() {
       <main className='ml-main'>
         <div className='ml-container'>
           <PageHead
-            kicker={t('models.kicker')}
-            title={t('models.title')}
-            lead={t('models.lead')}
+            kicker={t(search.mine ? 'models.kickerMine' : 'models.kicker')}
+            title={t(search.mine ? 'models.titleMine' : 'models.title')}
+            lead={t(search.mine ? 'models.leadMine' : 'models.lead')}
             notes={
               data?.available
-                ? [
-                    t('models.headNotes.models', { count: data.total }),
-                    t('models.headNotes.versions', { count: data.version_total }),
-                    ...(data.profiles_available
-                      ? [
-                          t('models.headNotes.profiles', {
-                            count: data.profile_total,
-                          }),
-                        ]
-                      : []),
-                  ]
+                ? filters.mine
+                  ? [
+                      t('models.headNotes.models', { count: scopedModels.length }),
+                      t('models.headNotes.versions', { count: scopedVersionTotal }),
+                    ]
+                  : [
+                      t('models.headNotes.models', { count: data.total }),
+                      t('models.headNotes.versions', { count: data.version_total }),
+                      ...(data.profiles_available
+                        ? [
+                            t('models.headNotes.profiles', {
+                              count: data.profile_total,
+                            }),
+                          ]
+                        : []),
+                    ]
                 : []
             }
             actions={
-              <button
-                type='button'
-                className='ml-btn ml-btn-secondary'
-                onClick={() => void refetch()}
-                disabled={isFetching}
-              >
-                <RotateCw aria-hidden='true' />
-                {isFetching ? t('models.refreshing') : t('models.refresh')}
-              </button>
+              <>
+                {!search.mine ? (
+                  <button
+                    type='button'
+                    className='ml-btn ml-btn-secondary'
+                    onClick={toggleMine}
+                  >
+                    <User aria-hidden='true' />
+                    {t('uploads.actions.myModels')}
+                  </button>
+                ) : null}
+                {search.mine ? (
+                  <button
+                    type='button'
+                    className='ml-btn ml-btn-primary'
+                    onClick={() => {
+                      if (!user) {
+                        void navigate({ to: '/sign-in', search: { redirect: '/models?mine=true' } })
+                        return
+                      }
+                      setCreateOpen(true)
+                    }}
+                  >
+                    <Plus aria-hidden='true' />
+                    {t('uploads.actions.createModel')}
+                  </button>
+                ) : null}
+                <button
+                  type='button'
+                  className='ml-btn ml-btn-secondary'
+                  onClick={() => void refetch()}
+                  disabled={isFetching}
+                >
+                  <RotateCw aria-hidden='true' />
+                  {isFetching ? t('models.refreshing') : t('models.refresh')}
+                </button>
+              </>
             }
           />
 
@@ -220,7 +278,7 @@ export function ModelLibraryPage() {
                     query={search.q ?? ''}
                     onQueryChange={(value) => updateSearch({ q: value || undefined })}
                     resultCount={visible.length}
-                    total={data.total}
+                    total={filters.mine ? scopedModels.length : data.total}
                     filtered={activeCount > 0}
                     activeCount={activeCount}
                     filters={filters}
@@ -238,7 +296,7 @@ export function ModelLibraryPage() {
                   {visible.length > 0 ? (
                     <div className='ml-model-grid'>
                       {visible.map((model) => (
-                        <ModelCard key={model.model} model={model} />
+                        <ModelCard key={model.model} model={model} mine={search.mine} />
                       ))}
                     </div>
                   ) : (
@@ -252,6 +310,12 @@ export function ModelLibraryPage() {
           ) : null}
         </div>
       </main>
+
+      <UploadDialog
+        open={createOpen}
+        kind='model'
+        onClose={() => setCreateOpen(false)}
+      />
 
       <footer className='ml-foot'>
         <div className='ml-container ml-foot-inner'>

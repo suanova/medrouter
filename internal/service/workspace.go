@@ -742,7 +742,7 @@ func (s *WorkspaceService) createFinetune(ctx context.Context, ownerID int64, mo
 			"Fine-tuning is not configured for this deployment")
 	}
 
-	targets := s.finetune.Targets(ctx, modelName)
+	targets := s.finetune.TargetsFor(ctx, modelName, ownerID)
 	if !targets.Available {
 		return nil, common.NewAPIErrorStatus(http.StatusConflict, "FINE_TUNE_UNAVAILABLE",
 			"This model cannot be fine-tuned: "+targets.Reason)

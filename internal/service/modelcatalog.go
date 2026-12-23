@@ -74,20 +74,48 @@ func NewModelCatalog(cfg *config.Config, source kube.Source) *ModelCatalog {
 	}
 }
 
-// List returns the projected catalog, refreshing it when the TTL expires.
-func (c *ModelCatalog) List(ctx context.Context) *ModelList {
-	return c.snapshot(ctx).list
+// Invalidate drops the cached snapshot so the next read observes recent
+// cluster writes (for example a model registered right after upload).
+func (c *ModelCatalog) Invalidate() {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	c.mu.Lock()
+	c.current = nil
+	c.mu.Unlock()
 }
 
-// Detail returns the expanded model and whether ref exists. When the catalog
-// is unavailable the returned detail carries the availability status and
-// found is false.
+// List returns the public catalog, refreshing it when the TTL expires.
+func (c *ModelCatalog) List(ctx context.Context) *ModelList {
+	return c.ListFor(ctx, 0, false)
+}
+
+// ListFor projects the catalog for one viewer. The shared catalog hides
+// private entries; mine returns only entries owned by viewerID, including
+// private uploads.
+func (c *ModelCatalog) ListFor(ctx context.Context, viewerID int64, mine bool) *ModelList {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return snap.list
+	}
+	return filterModelList(snap.list, snap.mvs, snap.profiles, viewerID, mine)
+}
+
+// Detail returns the expanded public model and whether ref exists.
 func (c *ModelCatalog) Detail(ctx context.Context, ref string) (*ModelDetail, bool) {
+	return c.DetailFor(ctx, ref, 0)
+}
+
+// DetailFor expands a model visible to viewerID: public entries plus that
+// viewer's private entries. When the catalog is unavailable the returned detail
+// carries the availability status and found is false.
+func (c *ModelCatalog) DetailFor(ctx context.Context, ref string, viewerID int64) (*ModelDetail, bool) {
 	snap := c.snapshot(ctx)
 	if !snap.available {
 		return &ModelDetail{CatalogStatus: snap.list.CatalogStatus}, false
 	}
-	detail, ok := BuildModelDetail(snap.list, snap.mvs, snap.profiles, ref)
+	mvs := filterModelVersionsForViewer(snap.mvs, viewerID)
+	base := &ModelList{CatalogStatus: snap.list.CatalogStatus}
+	detail, ok := BuildModelDetail(base, mvs, snap.profiles, ref)
 	if !ok {
 		return nil, false
 	}
@@ -95,6 +123,29 @@ func (c *ModelCatalog) Detail(ctx context.Context, ref string) (*ModelDetail, bo
 		detail.Overview = ov
 	}
 	return detail, true
+}
+
+// CanAccessVersion reports whether viewerID may browse a model version's
+// files. An unavailable catalog returns true so the file browser can surface
+// the catalog availability error instead of a misleading 404.
+func (c *ModelCatalog) CanAccessVersion(ctx context.Context, name, versionRef string, viewerID int64) bool {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return true
+	}
+	group, ok := findGroup(groupModelVersions(filterModelVersionsForViewer(snap.mvs, viewerID)), name)
+	if !ok {
+		return false
+	}
+	if ref := strings.TrimSpace(versionRef); ref != "" {
+		for _, version := range group.versions {
+			if version.Metadata.Name == ref || version.Spec.Version == ref {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // ResolveVersionStorage resolves one ModelVersion for the file browser. It
@@ -105,6 +156,13 @@ func (c *ModelCatalog) Detail(ctx context.Context, ref string) (*ModelDetail, bo
 // versionRef may be a ModelVersion metadata.name, a spec.version, or empty for
 // the latest version of the group.
 func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionRef string) (VersionStorage, bool, StorageStatus) {
+	return c.ResolveVersionStorageFor(ctx, name, versionRef, 0)
+}
+
+// ResolveVersionStorageFor resolves a version from the same viewer-filtered
+// version set used by the catalog list/detail. This guarantees the file browser
+// can never fall back to a private version that happens to be newest.
+func (c *ModelCatalog) ResolveVersionStorageFor(ctx context.Context, name, versionRef string, viewerID int64) (VersionStorage, bool, StorageStatus) {
 	snap := c.snapshot(ctx)
 	status := StorageStatus{
 		Available: snap.list.Available,
@@ -116,7 +174,7 @@ func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionR
 		return VersionStorage{}, false, status
 	}
 
-	group, ok := findGroup(groupModelVersions(snap.mvs), name)
+	group, ok := findGroup(groupModelVersions(filterModelVersionsForViewer(snap.mvs, viewerID)), name)
 	if !ok {
 		return VersionStorage{}, false, status
 	}
@@ -149,7 +207,28 @@ func (c *ModelCatalog) ResolveVersionStorage(ctx context.Context, name, versionR
 		Version:  chosen.Spec.Version,
 		Strategy: chosen.Spec.Storage.Strategy,
 		S3URI:    uri,
+		Private:  catalogVisibility(chosen.Metadata.Annotations) == VisibilityPrivate,
 	}, true, status
+}
+
+// PublicDestinationOwner reports whether a public upload destination already
+// exists as a catalog version and whether it belongs to userID.
+func (c *ModelCatalog) PublicDestinationOwner(ctx context.Context, name string, userID int64) (bool, bool) {
+	snap := c.snapshot(ctx)
+	if !snap.available {
+		return false, false
+	}
+	catalogName, version := splitUploadName(name)
+	for _, mv := range snap.mvs {
+		if catalogVisibility(mv.Metadata.Annotations) != VisibilityPublic {
+			continue
+		}
+		if strings.EqualFold(mv.Spec.Model, catalogName) && mv.Spec.Version == version {
+			owner := catalogOwnerID(mv.Metadata.Annotations)
+			return true, owner > 0 && owner == userID
+		}
+	}
+	return false, false
 }
 
 // ModelArtifact is the identifying information the studio needs to deploy or

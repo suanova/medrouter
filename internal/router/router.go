@@ -26,6 +26,7 @@ type Deps struct {
 	Studio       *controller.StudioController
 	Chat         *controller.ChatController
 	Assistant    *controller.AssistantController
+	Uploads      *controller.UploadController
 	Sessions     *service.SessionService
 	Static       fs.FS
 }
@@ -46,14 +47,17 @@ func New(d Deps) *gin.Engine {
 	api.Use(middleware.LimitBody(), middleware.RequireSameOrigin(d.Config.PublicOrigin))
 
 	api.GET("/status", d.Status.Get)
-	api.GET("/models", d.Models.List)
-	api.GET("/models/:name", d.Models.Get)
+	// Catalog routes are public, but OptionalAuth lets a signed-in user see
+	// their own private uploads and the "mine" filtered library.
+	catalog := api.Group("", middleware.OptionalAuth(d.Sessions))
+	catalog.GET("/models", d.Models.List)
+	catalog.GET("/models/:name", d.Models.Get)
 	// Browsing is public; downloading a file requires a signed-in user.
-	api.GET("/models/:name/files", d.Models.Files)
-	api.GET("/datasets", d.Datasets.List)
-	api.GET("/datasets/:name", d.Datasets.Get)
+	catalog.GET("/models/:name/files", d.Models.Files)
+	catalog.GET("/datasets", d.Datasets.List)
+	catalog.GET("/datasets/:name", d.Datasets.Get)
 	// Browsing is public; downloading a file requires a signed-in user.
-	api.GET("/datasets/:name/files", d.Datasets.Files)
+	catalog.GET("/datasets/:name/files", d.Datasets.Files)
 	api.POST("/user/register", d.Users.Register)
 	api.POST("/user/login", d.Users.Login)
 	api.POST("/user/auth/logout", d.Users.Logout)
@@ -138,6 +142,27 @@ func New(d Deps) *gin.Engine {
 			middleware.RequireAuth(d.Sessions),
 		)
 		uploads.POST("/chat/uploads", d.Chat.Upload)
+	}
+
+	// Model and dataset uploads. The body is the raw file, not JSON, so the
+	// route gets its own group without LimitBody and with the same origin and
+	// auth gates as the rest of the signed-in API.
+	if d.Uploads != nil {
+		uploads := engine.Group(apiPrefix)
+		uploads.Use(
+			middleware.RequireSameOrigin(d.Config.PublicOrigin),
+			middleware.RequireAuth(d.Sessions),
+		)
+		uploads.GET("/uploads/status", d.Uploads.Status)
+		uploads.POST("/uploads", d.Uploads.Upload)
+		uploads.POST("/uploads/direct/init", middleware.LimitBody(), d.Uploads.DirectInit)
+		uploads.POST("/uploads/direct/:id/parts", middleware.LimitBody(), d.Uploads.DirectParts)
+		uploads.POST("/uploads/direct/:id/complete", d.Uploads.DirectComplete)
+		uploads.DELETE("/uploads/direct/:id", d.Uploads.DirectAbort)
+		uploads.GET("/uploads/mine", d.Uploads.Mine)
+		uploads.POST("/uploads/register", middleware.LimitBody(), d.Uploads.Register)
+		uploads.GET("/uploads/items/:id/download", d.Uploads.Download)
+		uploads.DELETE("/uploads/items/:id", d.Uploads.Delete)
 	}
 
 	engine.GET(basePath+"/healthz", d.Status.Health)

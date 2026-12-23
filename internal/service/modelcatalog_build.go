@@ -173,6 +173,8 @@ func summarizeGroup(group modelGroup, profiles []kube.RuntimeProfile) ModelSumma
 		Featured:        strings.EqualFold(strings.TrimSpace(annotations[annotationFeatured]), "true"),
 		Runnable:        annotationBool(annotations, annotationRunnable),
 		Accelerator:     annotationText(annotations, annotationAccelerator, 40),
+		OwnerID:         catalogOwnerID(annotations),
+		Visibility:      catalogVisibility(annotations),
 		Tags:            tags(annotations, latest),
 	}
 	if summary.Publisher == "" {

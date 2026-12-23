@@ -11,6 +11,7 @@ export interface ModelFilterState {
   task?: string[]
   evidence?: string[]
   license?: string[]
+  mine?: boolean
 }
 
 // FACET_KEYS is the curated, user-facing filter set. It is deliberately small:
@@ -178,7 +179,7 @@ export function buildFacets(models: ModelSummary[]): Facets {
 // activeFilterCount counts every selected value plus the free-text search, so
 // the toolbar badge reflects how many narrowing conditions are in effect.
 export function activeFilterCount(filters: ModelFilterState): number {
-  let count = filters.q?.trim() ? 1 : 0
+  let count = (filters.q?.trim() ? 1 : 0) + (filters.mine ? 1 : 0)
   for (const key of FACET_KEYS) {
     count += selectedValues(filters[key]).length
   }

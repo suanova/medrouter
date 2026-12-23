@@ -38,6 +38,14 @@ function LongFormOverview({ overview }: { overview: ModelOverview }) {
           </p>
         </section>
       ) : null}
+      {overview.readme ? (
+        <section className='ml-overview-sec'>
+          <h3 className='ml-sub-h'>{t('models.detail.overview.readmeTitle')}</h3>
+          <div className='ml-overview-para' style={{ whiteSpace: 'pre-wrap' }}>
+            <InlineMarkdown text={overview.readme} />
+          </div>
+        </section>
+      ) : null}
       {overview.intended_use ? (
         <section className='ml-overview-sec'>
           <h3 className='ml-sub-h'>{t('models.detail.overview.intendedUseTitle')}</h3>

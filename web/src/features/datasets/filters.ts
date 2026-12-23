@@ -4,6 +4,7 @@ import type { DatasetSummary } from './types'
 export interface DatasetFilterState {
   q?: string
   task?: string
+  mine?: boolean
 }
 
 export interface DatasetFacetValue {
@@ -85,5 +86,6 @@ export function buildTaskFacets(datasets: DatasetSummary[]): DatasetFacetValue[]
 export function activeDatasetFilterCount(filters: DatasetFilterState): number {
   let count = filters.q?.trim() ? 1 : 0
   if (filters.task?.trim()) count += 1
+  if (filters.mine) count += 1
   return count
 }

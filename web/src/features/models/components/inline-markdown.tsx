@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
  * misread as two italics.
  */
 const INLINE_PATTERN =
-  /(\*\*([^*\n]+)\*\*|__([^_\n]+)__|`([^`\n]+)`|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\))/g
+  /(\*\*([^*\n]+)\*\*|__([^_\n]+)__|`([^`\n]+)`|\*([^*\n]+)\*|(?<!\w)_([^_\n]+)_(?!\w)|\[([^\[\]\n]+)\]\((https?:\/\/[^)\s]+)\))/g
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = []

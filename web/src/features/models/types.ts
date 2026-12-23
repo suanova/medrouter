@@ -50,6 +50,8 @@ export interface ModelSummary {
   featured: boolean
   runnable?: boolean
   accelerator?: string
+  owner_id?: number
+  visibility?: 'private' | 'public'
   created_at: string
   updated_at: string
 }
@@ -147,6 +149,7 @@ export interface ModelOverviewExample {
 export interface ModelOverview {
   model: string
   description?: string
+  readme?: string
   intended_use?: string
   examples?: ModelOverviewExample[]
   limitations?: string[]

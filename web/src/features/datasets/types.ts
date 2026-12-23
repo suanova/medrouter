@@ -38,6 +38,8 @@ export interface DatasetSummary {
   version_count: number
   featured: boolean
   studio_ready: boolean
+  owner_id?: number
+  visibility?: 'private' | 'public'
   created_at: string
   updated_at: string
 }
@@ -71,6 +73,7 @@ export interface DatasetOverviewBenchmark {
 export interface DatasetOverview {
   dataset: string
   description?: string
+  readme?: string
   intended_use?: string
   limitations?: string[]
   contraindications?: string[]

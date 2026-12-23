@@ -32,10 +32,10 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "medrouter.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
-
-{{- if and .Values.modelLibrary.rbac.create .Values.modelLibrary.rbac.overview.create }}
+{{- end }}
+{{- if and (or .Values.modelLibrary.enabled .Values.datasetLibrary.enabled) .Values.modelLibrary.rbac.create .Values.modelLibrary.rbac.overview.create }}
 ---
-# Model overview ConfigMaps are namespaced (unlike the CubeStack CRDs) and live
+# Model/dataset overview ConfigMaps are namespaced (unlike the CubeStack CRDs) and live
 # in modelLibrary.overviewNamespace. A namespaced Role scoped to that namespace
 # is the least privilege that lets the overview tab read the overview.yaml body.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -50,7 +50,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["configmaps"]
-    verbs: ["get", "list"]
+    verbs: ["get", "list", "create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -69,7 +69,6 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "medrouter.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
-{{- end }}
 {{- end }}
 {{- if and .Values.datasetLibrary.enabled .Values.datasetLibrary.rbac.create }}
 ---

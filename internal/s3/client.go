@@ -8,6 +8,7 @@
 package s3
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,12 +18,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
 )
 
@@ -32,6 +35,7 @@ const (
 	ReasonNotFound    = "NOT_FOUND"
 	ReasonUnavailable = "S3_UNAVAILABLE"
 	ReasonTimeout     = "TIMEOUT"
+	ReasonTooLarge    = "FILE_TOO_LARGE"
 )
 
 // Error is a classified S3 failure. Error() is safe to log: it never contains
@@ -102,13 +106,47 @@ type Options struct {
 	// request timeout: a timeout there aborts a body that is still being read.
 	// Leave nil to reuse HTTPClient.
 	StreamHTTPClient *http.Client
+	// UploadHTTPClient is used for multipart uploads. Like StreamHTTPClient it
+	// must not carry a total request timeout, since one part can take minutes
+	// on a slow link. Leave nil to reuse StreamHTTPClient.
+	UploadHTTPClient *http.Client
 }
 
 // Client talks to one S3-compatible endpoint.
 type Client struct {
 	core    *awss3.Client
 	stream  *awss3.Client
+	upload  *awss3.Client
 	presign *awss3.PresignClient
+}
+
+// Upload limits. The MinIO Client's MC_UPLOAD_MULTIPART_* settings map onto
+// these: a part is at most 8 MiB and at most 8 parts upload at once.
+const (
+	MinUploadPartSize = 5 << 20
+	MaxUploadPartSize = 8 << 20
+	maxMultipartParts = 10000
+	MaxUploadThreads  = 8
+)
+
+// UploadOptions configures one object upload.
+type UploadOptions struct {
+	Bucket      string
+	Key         string
+	ContentType string
+	// Size is the expected body length, or a negative value when unknown.
+	Size        int64
+	PartSize    int64
+	Concurrency int
+}
+
+// UploadResult describes the stored object.
+type UploadResult struct {
+	Bucket string
+	Key    string
+	Size   int64
+	Parts  int
+	ETag   string
 }
 
 // New validates the options and builds a client. Empty credentials mean
@@ -161,6 +199,10 @@ func New(opts Options) (*Client, error) {
 	if streamHTTP == nil {
 		streamHTTP = opts.HTTPClient
 	}
+	uploadHTTP := opts.UploadHTTPClient
+	if uploadHTTP == nil {
+		uploadHTTP = streamHTTP
+	}
 	core := newCore(endpoint, opts.HTTPClient)
 	presignCore := core
 	if presignEndpoint != endpoint {
@@ -170,6 +212,7 @@ func New(opts Options) (*Client, error) {
 	return &Client{
 		core:    core,
 		stream:  newCore(endpoint, streamHTTP),
+		upload:  newCore(endpoint, uploadHTTP),
 		presign: awss3.NewPresignClient(presignCore),
 	}, nil
 }
@@ -309,6 +352,267 @@ func (c *Client) PresignGet(ctx context.Context, bucket, key string, ttl time.Du
 		return "", classify(ctx, "presign", err)
 	}
 	return req.URL, nil
+}
+
+// DeleteObject removes one object. S3 treats deleting a missing key as
+// success, so callers can make cleanup idempotent.
+func (c *Client) DeleteObject(ctx context.Context, bucket, key string) error {
+	if strings.TrimSpace(bucket) == "" || strings.TrimSpace(key) == "" {
+		return fmt.Errorf("s3 delete: bucket and key are required")
+	}
+	_, err := c.core.DeleteObject(ctx, &awss3.DeleteObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return classify(ctx, "delete", err)
+	}
+	return nil
+}
+
+// Upload streams body into bucket/key. Multipart parts are uploaded in
+// parallel with a bounded pool of PartSize buffers, so memory stays at
+// concurrency * PartSize regardless of file size. A failed upload is aborted
+// so no incomplete parts remain in the bucket.
+func (c *Client) Upload(ctx context.Context, body io.Reader, opts UploadOptions) (UploadResult, error) {
+	if strings.TrimSpace(opts.Bucket) == "" || strings.TrimSpace(opts.Key) == "" {
+		return UploadResult{}, fmt.Errorf("s3 upload: bucket and key are required")
+	}
+	if body == nil {
+		return UploadResult{}, fmt.Errorf("s3 upload: body is required")
+	}
+	partSize := opts.PartSize
+	if partSize <= 0 {
+		partSize = MaxUploadPartSize
+	}
+	if partSize < MinUploadPartSize {
+		partSize = MinUploadPartSize
+	}
+	if partSize > MaxUploadPartSize {
+		partSize = MaxUploadPartSize
+	}
+	concurrency := opts.Concurrency
+	if concurrency <= 0 {
+		concurrency = MaxUploadThreads
+	}
+	if concurrency > MaxUploadThreads {
+		concurrency = MaxUploadThreads
+	}
+
+	// An empty known-size object cannot be multipart-uploaded: S3 requires at
+	// least one part. Store it with a plain PUT instead.
+	if opts.Size == 0 {
+		input := &awss3.PutObjectInput{
+			Bucket:        aws.String(opts.Bucket),
+			Key:           aws.String(opts.Key),
+			Body:          bytes.NewReader(nil),
+			ContentLength: aws.Int64(0),
+		}
+		if opts.ContentType != "" {
+			input.ContentType = aws.String(opts.ContentType)
+		}
+		out, err := c.upload.PutObject(ctx, input)
+		if err != nil {
+			return UploadResult{}, classify(ctx, "upload", err)
+		}
+		return UploadResult{Bucket: opts.Bucket, Key: opts.Key, ETag: strings.Trim(aws.ToString(out.ETag), `"`)}, nil
+	}
+
+	createInput := &awss3.CreateMultipartUploadInput{
+		Bucket: aws.String(opts.Bucket),
+		Key:    aws.String(opts.Key),
+	}
+	if opts.ContentType != "" {
+		createInput.ContentType = aws.String(opts.ContentType)
+	}
+	created, err := c.upload.CreateMultipartUpload(ctx, createInput)
+	if err != nil {
+		return UploadResult{}, classify(ctx, "upload", err)
+	}
+	uploadID := aws.ToString(created.UploadId)
+	if uploadID == "" {
+		return UploadResult{}, &Error{Reason: ReasonUnavailable, Retryable: true, Op: "upload"}
+	}
+
+	abort := func() {
+		abortCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _ = c.upload.AbortMultipartUpload(abortCtx, &awss3.AbortMultipartUploadInput{
+			Bucket:   aws.String(opts.Bucket),
+			Key:      aws.String(opts.Key),
+			UploadId: aws.String(uploadID),
+		})
+	}
+
+	uploadCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	buffers := make(chan []byte, concurrency)
+	for i := 0; i < concurrency; i++ {
+		buffers <- make([]byte, partSize)
+	}
+	sem := make(chan struct{}, concurrency)
+
+	var (
+		wg        sync.WaitGroup
+		mu        sync.Mutex
+		parts     []types.CompletedPart
+		firstErr  error
+		partNum   int32
+		totalSize int64
+	)
+	fail := func(err error) {
+		if err == nil {
+			return
+		}
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		mu.Unlock()
+		cancel()
+	}
+
+readLoop:
+	for {
+		var buf []byte
+		select {
+		case buf = <-buffers:
+		case <-uploadCtx.Done():
+			fail(classify(uploadCtx, "upload", uploadCtx.Err()))
+			break readLoop
+		}
+		type readResult struct {
+			n   int
+			err error
+		}
+		readDone := make(chan readResult, 1)
+		go func(target []byte) {
+			n, err := io.ReadFull(body, target)
+			readDone <- readResult{n: n, err: err}
+		}(buf)
+		var n int
+		var readErr error
+		select {
+		case result := <-readDone:
+			n, readErr = result.n, result.err
+		case <-uploadCtx.Done():
+			// Unblock a reader waiting on the request stream so cancellation
+			// (client disconnect or a failed part) does not hang the handler.
+			if closer, ok := body.(io.Closer); ok {
+				_ = closer.Close()
+			}
+			fail(classify(uploadCtx, "upload", uploadCtx.Err()))
+			break readLoop
+		}
+		if n == 0 {
+			buffers <- buf
+			if readErr != nil && !errors.Is(readErr, io.EOF) {
+				fail(readErr)
+			}
+			break
+		}
+		partNum++
+		if partNum > maxMultipartParts {
+			buffers <- buf
+			fail(&Error{Reason: ReasonTooLarge, Op: "upload"})
+			break
+		}
+		pn := partNum
+		data := buf[:n]
+		totalSize += int64(n)
+		select {
+		case sem <- struct{}{}:
+		case <-uploadCtx.Done():
+			buffers <- buf[:cap(buf)]
+			break readLoop
+		}
+		if uploadCtx.Err() != nil {
+			buffers <- buf[:cap(buf)]
+			break readLoop
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				buffers <- data[:cap(data)]
+				<-sem
+			}()
+			out, err := c.upload.UploadPart(uploadCtx, &awss3.UploadPartInput{
+				Bucket:        aws.String(opts.Bucket),
+				Key:           aws.String(opts.Key),
+				UploadId:      aws.String(uploadID),
+				PartNumber:    aws.Int32(pn),
+				Body:          bytes.NewReader(data),
+				ContentLength: aws.Int64(int64(len(data))),
+			})
+			if err != nil {
+				fail(classify(uploadCtx, "upload", err))
+				return
+			}
+			mu.Lock()
+			parts = append(parts, types.CompletedPart{
+				ETag:       out.ETag,
+				PartNumber: aws.Int32(pn),
+			})
+			mu.Unlock()
+		}()
+		if readErr != nil {
+			if errors.Is(readErr, io.ErrUnexpectedEOF) || errors.Is(readErr, io.EOF) {
+				break
+			}
+			fail(readErr)
+			break
+		}
+	}
+	wg.Wait()
+	if firstErr != nil {
+		abort()
+		return UploadResult{}, firstErr
+	}
+	if ctx.Err() != nil {
+		abort()
+		return UploadResult{}, classify(ctx, "upload", ctx.Err())
+	}
+	if len(parts) == 0 {
+		// Unknown-size stream that turned out to be empty.
+		abort()
+		out, err := c.upload.PutObject(ctx, &awss3.PutObjectInput{
+			Bucket:        aws.String(opts.Bucket),
+			Key:           aws.String(opts.Key),
+			Body:          bytes.NewReader(nil),
+			ContentLength: aws.Int64(0),
+		})
+		if err != nil {
+			return UploadResult{}, classify(ctx, "upload", err)
+		}
+		return UploadResult{Bucket: opts.Bucket, Key: opts.Key, ETag: strings.Trim(aws.ToString(out.ETag), `"`)}, nil
+	}
+	// CompleteMultipartUpload requires parts in ascending part-number order.
+	for i := 1; i < len(parts); i++ {
+		for j := i; j > 0 && aws.ToInt32(parts[j-1].PartNumber) > aws.ToInt32(parts[j].PartNumber); j-- {
+			parts[j-1], parts[j] = parts[j], parts[j-1]
+		}
+	}
+	completed, err := c.upload.CompleteMultipartUpload(ctx, &awss3.CompleteMultipartUploadInput{
+		Bucket:   aws.String(opts.Bucket),
+		Key:      aws.String(opts.Key),
+		UploadId: aws.String(uploadID),
+		MultipartUpload: &types.CompletedMultipartUpload{
+			Parts: parts,
+		},
+	})
+	if err != nil {
+		abort()
+		return UploadResult{}, classify(ctx, "upload", err)
+	}
+	return UploadResult{
+		Bucket: opts.Bucket,
+		Key:    opts.Key,
+		Size:   totalSize,
+		Parts:  len(parts),
+		ETag:   strings.Trim(aws.ToString(completed.ETag), `"`),
+	}, nil
 }
 
 // classify maps SDK and transport failures onto stable reasons. It deliberately

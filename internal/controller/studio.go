@@ -392,5 +392,9 @@ func (h *StudioController) FineTuneTargets(c *gin.Context) {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_REQUEST", "model is required"))
 		return
 	}
-	common.Success(c, h.finetune.Targets(c.Request.Context(), model))
+	userID, ok := h.requireUser(c)
+	if !ok {
+		return
+	}
+	common.Success(c, h.finetune.TargetsFor(c.Request.Context(), model, *userID))
 }

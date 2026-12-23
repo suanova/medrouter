@@ -12,6 +12,10 @@ import (
 )
 
 const (
+	defaultUploadMultipartSize = 8 << 20
+	minUploadMultipartSize     = 5 << 20
+	maxUploadMultipartThreads  = 8
+
 	// DefaultDevSessionSecret is only used when APP_ENV is not production.
 	// It keeps sessions valid across restarts during development.
 	DefaultDevSessionSecret = "medrouter-dev-only-session-secret-change-me"
@@ -143,6 +147,17 @@ type Config struct {
 	S3DownloadDailyQuota     int64
 	S3DownloadLargeThreshold int64
 	S3DownloadLargeTTL       time.Duration
+
+	// S3Bucket is the bucket model and dataset uploads are written to. The
+	// layout is fixed: models/<name>/..., models/private/<userId>/<name>/...,
+	// datasets/<name>/... and datasets/private/<userId>/<name>/...
+	S3Bucket string
+	// Uploads are streamed through MedRouter into S3 multipart uploads.
+	// MC_UPLOAD_MULTIPART_SIZE / MC_UPLOAD_MULTIPART_THREADS follow the
+	// MinIO Client names and are capped at 8 MiB and 8 threads.
+	UploadMultipartSize    int64
+	UploadMultipartThreads int
+	UploadMaxBytes         int64
 
 	// Studio launches one-click workspaces from favorites. DryRun computes and
 	// returns the plan without creating a Custom Resource, which lets the
@@ -404,6 +419,11 @@ func Load() (*Config, error) {
 		S3DownloadLargeThreshold: bytesEnv("S3_DOWNLOAD_LARGE_THRESHOLD_BYTES", 2<<30),
 		S3DownloadLargeTTL:       secondsEnv("S3_DOWNLOAD_LARGE_TTL_SECONDS", 3600),
 
+		S3Bucket:               getenv("S3_BUCKET", "medrouter"),
+		UploadMultipartSize:    sizeEnv("MC_UPLOAD_MULTIPART_SIZE", defaultUploadMultipartSize),
+		UploadMultipartThreads: intEnv("MC_UPLOAD_MULTIPART_THREADS", maxUploadMultipartThreads),
+		UploadMaxBytes:         sizeEnv("MC_UPLOAD_MAX_BYTES", 0),
+
 		StudioEnabled:            boolEnv("STUDIO_ENABLED", false),
 		StudioDryRun:             boolEnv("STUDIO_DRY_RUN", true),
 		StudioNamespace:          getenv("STUDIO_NAMESPACE", "medrouter-workspace"),
@@ -487,6 +507,21 @@ func Load() (*Config, error) {
 	// partial download, and the response would carry that much JSON.
 	if cfg.S3PreviewTextWindow > 1<<20 {
 		cfg.S3PreviewTextWindow = 1 << 20
+	}
+	if cfg.UploadMultipartSize < minUploadMultipartSize {
+		cfg.UploadMultipartSize = minUploadMultipartSize
+	}
+	if cfg.UploadMultipartSize > defaultUploadMultipartSize {
+		cfg.UploadMultipartSize = defaultUploadMultipartSize
+	}
+	if cfg.UploadMultipartThreads < 1 {
+		cfg.UploadMultipartThreads = 1
+	}
+	if cfg.UploadMultipartThreads > maxUploadMultipartThreads {
+		cfg.UploadMultipartThreads = maxUploadMultipartThreads
+	}
+	if cfg.S3Bucket == "" {
+		cfg.S3Bucket = "medrouter"
 	}
 
 	if cfg.DshEnabled && cfg.DshBaseURL == "" {
@@ -684,6 +719,50 @@ func bytesEnv(key string, fallback int64) int64 {
 		return fallback
 	}
 	return value
+}
+
+// sizeEnv reads a byte size that may carry a unit ("8MiB", "512KiB", "1GiB").
+// A bare number is bytes, matching bytesEnv.
+func sizeEnv(key string, fallback int64) int64 {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	value, err := parseSize(raw)
+	if err != nil || value < 0 {
+		return fallback
+	}
+	return value
+}
+
+func parseSize(raw string) (int64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, fmt.Errorf("empty size")
+	}
+	upper := strings.ToUpper(raw)
+	multiplier := int64(1)
+	units := []struct {
+		suffix string
+		mult   int64
+	}{
+		{"TIB", 1 << 40}, {"GIB", 1 << 30}, {"MIB", 1 << 20}, {"KIB", 1 << 10},
+		{"TB", 1 << 40}, {"GB", 1 << 30}, {"MB", 1 << 20}, {"KB", 1 << 10},
+		{"T", 1 << 40}, {"G", 1 << 30}, {"M", 1 << 20}, {"K", 1 << 10},
+		{"B", 1},
+	}
+	for _, unit := range units {
+		if strings.HasSuffix(upper, unit.suffix) {
+			multiplier = unit.mult
+			upper = strings.TrimSpace(strings.TrimSuffix(upper, unit.suffix))
+			break
+		}
+	}
+	number, err := strconv.ParseFloat(upper, 64)
+	if err != nil || number < 0 {
+		return 0, fmt.Errorf("invalid size %q", raw)
+	}
+	return int64(number * float64(multiplier)), nil
 }
 
 // downloadModeEnv normalizes S3_DOWNLOAD_MODE. Anything that is not "proxy"

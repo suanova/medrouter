@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strings"
 )
@@ -43,6 +44,26 @@ func (c *Client) ListOverviewConfigMaps(ctx context.Context) ([]OverviewConfigMa
 		return nil, err
 	}
 	return body.Items, nil
+}
+
+// CreateOverviewConfigMap creates one overview ConfigMap in the configured
+// overview namespace. A name conflict is returned to the caller so it can
+// verify whether the existing ConfigMap is an unrelated object.
+func (c *Client) CreateOverviewConfigMap(ctx context.Context, name string, labels map[string]string, data map[string]string) error {
+	namespace := strings.TrimSpace(c.overviewNamespace)
+	if namespace == "" {
+		namespace = defaultOverviewNamespace
+	}
+	payload := map[string]any{
+		"apiVersion": "v1",
+		"kind":       "ConfigMap",
+		"metadata": map[string]any{
+			"name":   name,
+			"labels": labels,
+		},
+		"data": data,
+	}
+	return c.send(ctx, http.MethodPost, overviewConfigMapPrefix+namespace+overviewConfigMapSuffix, "application/json", payload, nil)
 }
 
 // UnavailableSource implements OverviewSource so disabled / no-cluster sources

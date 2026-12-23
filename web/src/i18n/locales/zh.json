@@ -76,6 +76,7 @@
   "Model hub": "模型广场",
   "Models": "模型",
   "Datasets": "数据集",
+  "Upload": "上传",
   "Models Supported": "支持模型",
   "Monthly Tokens": "月 Token",
   "Need a new verification code? Create your account again with the same email.": "需要新的验证码？请使用同一邮箱重新注册。",
@@ -298,8 +299,11 @@
         "colMetric": "指标",
         "colValue": "数值",
         "colSplit": "划分",
-        "colSource": "来源"
-      }
+        "colSource": "来源",
+        "readmeTitle": "详细介绍"
+      },
+      "backMine": "返回我的模型库",
+      "allModelsMine": "我的模型库"
     },
     "fields": {
       "task": "任务类型",
@@ -431,7 +435,10 @@
         "API_ERROR": "暂时无法加载数据集目录，请稍后重试。",
         "default": "暂时无法加载数据集文件。"
       }
-    }
+    },
+    "kickerMine": "MODEL HUB · 我的模型库",
+    "titleMine": "我的模型库",
+    "leadMine": "管理你创建并登记到目录的模型，查看版本信息以及匹配的运行时配置。"
   },
   "datasets": {
     "kicker": "DATA HUB · 数据集",
@@ -526,8 +533,11 @@
         "colMetric": "指标",
         "colValue": "数值",
         "colSplit": "切分",
-        "colSource": "来源"
-      }
+        "colSource": "来源",
+        "readmeTitle": "详细介绍"
+      },
+      "backMine": "返回我的数据集库",
+      "allDatasetsMine": "我的数据集库"
     },
     "fields": {
       "datasetName": "数据集",
@@ -626,7 +636,10 @@
         "API_ERROR": "暂时无法加载数据集目录，请稍后重试。",
         "default": "暂时无法加载数据集文件。"
       }
-    }
+    },
+    "kickerMine": "DATA HUB · 我的数据集库",
+    "titleMine": "我的数据集库",
+    "leadMine": "查看你创建并登记到目录的数据集，了解格式、规模、来源和访问条件。"
   },
   "studio": {
     "kicker": "STUDIO · 工作室",
@@ -1174,6 +1187,128 @@
     }
   },
   "Chat": "对话",
+  "uploads": {
+    "actions": {
+      "upload": "上传模型 / 数据集",
+      "uploadModel": "上传模型",
+      "uploadDataset": "上传数据集",
+      "myModels": "我的模型",
+      "myDatasets": "我的数据集",
+      "createModel": "创建模型",
+      "createDataset": "创建数据集"
+    },
+    "eyebrow": "上传",
+    "title": "上传模型与数据集",
+    "subtitle": "把模型权重或数据集文件直接上传到平台。创建时可选择公开或私有，两者都会出现在“我的模型 / 我的数据集”中；公开内容其他用户也能看到，私有内容仅自己可见。",
+    "checking": "正在检查上传服务…",
+    "kind": {
+      "label": "类型",
+      "model": "模型",
+      "dataset": "数据集"
+    },
+    "visibility": {
+      "label": "可见性",
+      "private": "私有",
+      "public": "公开",
+      "privateHint": "仅自己可见，会出现在“我的模型 / 我的数据集”中。",
+      "publicHint": "其他用户也能看到，会出现在模型库 / 数据集库中。"
+    },
+    "name": {
+      "label": "目标名称 / 版本",
+      "hint": "例如 qwen3-8b/v1 或 pubmedqa/1.0。"
+    },
+    "files": {
+      "label": "文件",
+      "choose": "选择文件",
+      "chooseFolder": "选择文件夹",
+      "clear": "清空",
+      "remove": "移除",
+      "retryFailed": "重试失败项 ({{count}})",
+      "limits": "单文件上限 {{max}}；分片 {{part}}，并发 {{threads}} 路。",
+      "limitsUnlimited": "分片 {{part}}，并发 {{threads}} 路。"
+    },
+    "submit": "开始上传",
+    "uploading": "上传中…",
+    "errors": {
+      "disabled": "上传功能暂不可用，请联系管理员。",
+      "nameRequired": "请填写目标名称。",
+      "filesRequired": "请至少选择一个文件。",
+      "failed": "上传失败",
+      "partialFailed": "部分文件上传失败，请重试失败项后再登记。",
+      "interrupted": "上传中断，重新点击上传可继续（已完成的分片会保留）。"
+    },
+    "register": {
+      "title": "登记到目录",
+      "subtitle": "为已上传的{{kind}} {{name}} 填写基本信息，完成后即可在对应的库中查看。",
+      "close": "收起",
+      "submit": "登记到模型库/数据集库",
+      "success": "已登记到目录",
+      "viewModels": "前往模型库查看",
+      "viewDatasets": "前往数据集库查看",
+      "unavailable": "目录服务暂不可用，请稍后重试或联系管理员；文件已保存在您的上传记录中。",
+      "fields": {
+        "displayName": "显示名称",
+        "publisher": "发布者",
+        "task": "任务类型",
+        "license": "许可证",
+        "architecture": "架构",
+        "quantization": "量化",
+        "format": "数据格式",
+        "size": "大小",
+        "recordCount": "记录数",
+        "tags": "标签（逗号分隔）",
+        "description": "描述"
+      },
+      "errors": {
+        "modelRequired": "模型需要填写架构和量化。",
+        "datasetRequired": "数据集需要填写数据格式。",
+        "recordCount": "记录数必须为正整数。",
+        "failed": "登记失败",
+        "displayNameRequired": "请填写显示名称。",
+        "readmeTooLarge": "Overview 内容不能超过 64 KB。"
+      },
+      "viewDetail": "查看详情",
+      "basicTitle": "基本信息",
+      "basicHint": "这些信息会展示在模型或数据集详情页，请完整填写。",
+      "retry": "重新登记",
+      "overview": {
+        "label": "详细介绍 / Overview",
+        "hint": "可填写用途、使用示例、局限性、禁忌范围、评测结果、监管信息与免责声明，或直接导入 README 文件。",
+        "placeholder": "填写模型或数据集的详细介绍，或点击“导入 README”自动填入…",
+        "importReadme": "导入 README",
+        "exampleShow": "查看示例",
+        "exampleHide": "收起示例",
+        "exampleTitle": "Overview 示例模板",
+        "useExample": "填入示例",
+        "template": "## 简介\n说明这个模型或数据集解决什么问题、核心能力与适用人群。\n\n## 预期用途\n- 主要使用场景：\n- 目标用户：\n\n## 使用示例\n- 输入：\n  预期输出：\n\n## 局限与禁忌\n- 已知局限：\n- 不适用场景：\n\n## 评测基准\n- 数据集 / 指标 / 数值 / 来源：\n\n## 合规与免责声明\n- 资质状态：\n- 免责声明：",
+        "importing": "README 正在导入，请稍候…"
+      }
+    },
+    "mine": {
+      "title": "我的上传",
+      "subtitle": "只显示当前账号上传过的文件；公开和私有文件都可以登记到目录，私有文件支持下载和删除。",
+      "refresh": "刷新",
+      "loading": "正在加载上传记录…",
+      "empty": "还没有上传记录。",
+      "summary": "{{count}} 个文件 · {{size}} · {{time}}",
+      "register": "登记到目录",
+      "download": "下载",
+      "delete": "删除",
+      "confirmDelete": "确定删除这个私有文件吗？删除后不可恢复。",
+      "deleted": "已删除",
+      "open": "前往我的上传管理",
+      "summaryOne": "{{count}} 个文件 · {{size}} · {{time}}",
+      "summaryOther": "{{count}} 个文件 · {{size}} · {{time}}",
+      "loadFailed": "暂时无法加载上传记录。"
+    },
+    "dialog": {
+      "createModel": "创建模型",
+      "createDataset": "创建数据集",
+      "description": "填写基本信息并选择文件上传；创建完成后会出现在“我的模型 / 我的数据集”中，公开内容其他用户也能看到，私有内容仅自己可见。",
+      "close": "关闭"
+    },
+    "privateDone": "已上传到“我的上传”。"
+  },
   "dashboard": {
     "subtitle": "目录、工作台和对话集中在这里。",
     "actions": {

@@ -31,6 +31,15 @@ func actorID(c *gin.Context) string {
 	return ""
 }
 
+// viewerUserID identifies the signed-in reader for owner-only private catalog
+// entries. Anonymous requests get zero and therefore only see public entries.
+func viewerUserID(c *gin.Context) int64 {
+	if user := middleware.CurrentUser(c); user != nil {
+		return user.ID
+	}
+	return 0
+}
+
 // downloadFile validates one file and either signs a presigned URL or reports
 // that the caller must stream /files/content instead.
 func downloadFile(c *gin.Context, files *service.FilesService, missing fileNotFound) {
@@ -38,7 +47,8 @@ func downloadFile(c *gin.Context, files *service.FilesService, missing fileNotFo
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.FilesDisabled, "File browsing is disabled"))
 		return
 	}
-	download, found := files.Download(c.Request.Context(), actorID(c),
+	ctx := service.WithViewerID(c.Request.Context(), viewerUserID(c))
+	download, found := files.Download(ctx, actorID(c),
 		c.Param("name"), c.Query("ref"), c.Query("path"))
 	if !found {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, missing.code, missing.message))
@@ -64,7 +74,8 @@ func previewFile(c *gin.Context, files *service.FilesService, missing fileNotFou
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusServiceUnavailable, service.FilesDisabled, "File browsing is disabled"))
 		return
 	}
-	preview, found := files.Preview(c.Request.Context(),
+	ctx := service.WithViewerID(c.Request.Context(), viewerUserID(c))
+	preview, found := files.Preview(ctx,
 		c.Param("name"), c.Query("ref"), c.Query("path"))
 	if !found {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, missing.code, missing.message))
@@ -95,7 +106,8 @@ func contentFile(c *gin.Context, files *service.FilesService, missing fileNotFou
 	// download=1 is proxy-mode download: any file type, capped by the download
 	// limit instead of the preview limit, and served as an attachment.
 	asDownload := c.Query("download") == "1"
-	content, reason, found := files.Content(c.Request.Context(), actorID(c),
+	ctx := service.WithViewerID(c.Request.Context(), viewerUserID(c))
+	content, reason, found := files.Content(ctx, actorID(c),
 		c.Param("name"), c.Query("ref"), c.Query("path"), offset, length, asDownload)
 	if !found {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, missing.code, missing.message))
@@ -122,7 +134,11 @@ func contentFile(c *gin.Context, files *service.FilesService, missing fileNotFou
 	header.Set("Content-Type", content.ContentType)
 	header.Set("Content-Disposition", disposition)
 	header.Set("Accept-Ranges", "bytes")
-	header.Set("Cache-Control", "private, max-age=300")
+	if content.Private {
+		header.Set("Cache-Control", "private, no-store")
+	} else {
+		header.Set("Cache-Control", "private, max-age=300")
+	}
 	// The global security headers deny framing; a same-origin preview may
 	// legitimately want to embed the PDF.
 	header.Set("X-Frame-Options", "SAMEORIGIN")
