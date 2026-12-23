@@ -312,7 +312,6 @@
         "bodyPlaceholder": "详细描述你的问题、建议或使用经验…",
         "publish": "发布",
         "publishing": "发布中…",
-        "asUser": "以 {{name}} 的身份发布",
         "signInPrompt": "登录后即可发起讨论、回复他人。",
         "signIn": "登录",
         "signInReply": "登录后参与回复。",

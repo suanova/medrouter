@@ -449,11 +449,6 @@ export function DiscussionsPanel({
             disabled={createMutation.isPending}
           />
           <div className='ml-disc-composer-foot'>
-            <span className='ml-disc-hint'>
-              {t('models.detail.discussions.asUser', {
-                name: user.display_name || user.username,
-              })}
-            </span>
             <button
               type='submit'
               className='ml-btn ml-btn-primary'
