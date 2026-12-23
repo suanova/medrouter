@@ -91,6 +91,38 @@ func TestAuditServiceFiltersTimeAndPaginates(t *testing.T) {
 	}
 }
 
+func TestAuditServiceSanitizesFields(t *testing.T) {
+	favoriteTestDB(t)
+	svc := NewAuditService()
+	svc.Record(model.AuditLog{
+		Kind:      model.AuditKindClick,
+		Path:      "/models\x00esm2",
+		Target:    "bad\x00target",
+		Method:    "PROPPATCH-TOO-LONG",
+		UserAgent: string([]byte{'a', 0xff, 'b'}),
+	})
+	svc.Record(model.AuditLog{Kind: model.AuditKindAPI, Path: "/api/status"})
+	svc.Close()
+
+	var rows []model.AuditLog
+	if err := model.DB.Order("id ASC").Find(&rows).Error; err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	first := rows[0]
+	if first.Path != "/modelsesm2" || first.Target != "badtarget" {
+		t.Fatalf("NUL not stripped: %+v", first)
+	}
+	if first.Method != "PROPPATC" {
+		t.Fatalf("method not bounded: %q", first.Method)
+	}
+	if first.UserAgent != "ab" {
+		t.Fatalf("invalid UTF-8 not dropped: %q", first.UserAgent)
+	}
+}
+
 func TestAuditServiceNilIsSafe(t *testing.T) {
 	var svc *AuditService
 	svc.Record(model.AuditLog{Kind: model.AuditKindAPI, Path: "/api/status"})

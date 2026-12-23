@@ -38,11 +38,14 @@ func NewAuditService() *AuditService {
 }
 
 // Record queues one audit entry. A nil service or a closed service is a no-op,
-// which keeps handlers and tests simple when auditing is off.
+// which keeps handlers and tests simple when auditing is off. All string
+// fields pass through sanitizeAuditEntry so one malformed event (NUL bytes,
+// invalid UTF-8, overlong fields) cannot fail the whole batch insert.
 func (s *AuditService) Record(entry model.AuditLog) {
 	if s == nil {
 		return
 	}
+	sanitizeAuditEntry(&entry)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.closed {
@@ -53,6 +56,30 @@ func (s *AuditService) Record(entry model.AuditLog) {
 	default:
 		s.dropped.Add(1)
 	}
+}
+
+func sanitizeAuditEntry(entry *model.AuditLog) {
+	entry.Kind = cleanAuditString(entry.Kind, 16)
+	entry.Username = cleanAuditString(entry.Username, 32)
+	entry.Method = cleanAuditString(entry.Method, 8)
+	entry.Path = cleanAuditString(entry.Path, 512)
+	entry.Target = cleanAuditString(entry.Target, 255)
+	entry.IP = cleanAuditString(entry.IP, 64)
+	entry.UserAgent = cleanAuditString(entry.UserAgent, 255)
+	entry.Referrer = cleanAuditString(entry.Referrer, 512)
+	if entry.CreatedAt.IsZero() {
+		entry.CreatedAt = time.Now().UTC()
+	}
+}
+
+func cleanAuditString(raw string, max int) string {
+	raw = strings.ToValidUTF8(raw, "")
+	raw = strings.ReplaceAll(raw, "\x00", "")
+	runes := []rune(raw)
+	if len(runes) > max {
+		raw = string(runes[:max])
+	}
+	return raw
 }
 
 // Close stops accepting events, flushes what is queued and waits for the
@@ -88,6 +115,13 @@ func (s *AuditService) run() {
 		if model.DB != nil {
 			if err := model.DB.Create(&batch).Error; err != nil {
 				log.Printf("WARN audit: failed to write %d event(s): %v", len(batch), err)
+				// Retry one by one so a single rejected row cannot drop the
+				// rest of the batch.
+				for i := range batch {
+					if err := model.DB.Create(&batch[i]).Error; err != nil {
+						log.Printf("WARN audit: dropped event: %v", err)
+					}
+				}
 			}
 		}
 		batch = batch[:0]
@@ -143,8 +177,8 @@ func (s *AuditService) ListAudit(filter AuditFilter) ([]model.AuditLog, int64, e
 		tx = tx.Where("kind = ?", filter.Kind)
 	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
-		like := "%" + escapeAuditLike(q) + "%"
-		tx = tx.Where("(path LIKE ? ESCAPE '\\' OR target LIKE ? ESCAPE '\\' OR username LIKE ? ESCAPE '\\')", like, like, like)
+		like := "%" + escapeAuditLike(strings.ToLower(q)) + "%"
+		tx = tx.Where("(LOWER(path) LIKE ? ESCAPE '\\' OR LOWER(target) LIKE ? ESCAPE '\\' OR LOWER(username) LIKE ? ESCAPE '\\')", like, like, like)
 	}
 	if filter.From != nil {
 		tx = tx.Where("created_at >= ?", *filter.From)

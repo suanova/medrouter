@@ -24,6 +24,18 @@ function formatTimestamp(value: string, locale: string): string {
   }).format(date)
 }
 
+// The table displays times in the browser's local timezone, and the date
+// inputs pick calendar days in that same timezone. Send RFC3339 instants for
+// local midnight (and the next local day for the exclusive upper bound) so the
+// server's comparison matches the displayed day across time zones and DST.
+function localDayBoundary(day: string, offsetDays: number): string {
+  if (!day) return ''
+  const [year, month, date] = day.split('-').map(Number)
+  if (!year || !month || !date) return ''
+  const boundary = new Date(year, month - 1, date + offsetDays, 0, 0, 0, 0)
+  return Number.isNaN(boundary.getTime()) ? '' : boundary.toISOString()
+}
+
 export function AuditPage() {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
@@ -60,7 +72,14 @@ export function AuditPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
   const applyFilters = () => {
     setPage(1)
-    setApplied({ user_id: userId, kind, q: query, from, to, page: 1 })
+    setApplied({
+      user_id: userId,
+      kind,
+      q: query,
+      from: localDayBoundary(from, 0),
+      to: localDayBoundary(to, 1),
+      page: 1,
+    })
   }
   const goToPage = (next: number) => {
     setPage(next)

@@ -49,7 +49,7 @@ func AuditRequests(sessions *service.SessionService, apiPrefix string, auditor *
 		}
 		entry := model.AuditLog{
 			Kind:       auditKindForRequest(method, path),
-			Method:     method,
+			Method:     auditMethod(method),
 			Path:       truncateAudit(path, 512),
 			Status:     c.Writer.Status(),
 			DurationMs: time.Since(start).Milliseconds(),
@@ -78,6 +78,20 @@ func auditKindForRequest(method, path string) string {
 		return model.AuditKindDownload
 	}
 	return model.AuditKindAPI
+}
+
+// auditMethod bounds the stored method to the audit_logs.method column width:
+// HTTP allows any token on the request line, and an overlong method would make
+// the insert fail.
+func auditMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodConnect,
+		http.MethodOptions, http.MethodTrace:
+		return method
+	default:
+		return "OTHER"
+	}
 }
 
 func truncateAudit(raw string, max int) string {

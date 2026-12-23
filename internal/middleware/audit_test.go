@@ -100,3 +100,21 @@ func TestAuditKindClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditMethodIsBounded(t *testing.T) {
+	cases := map[string]string{
+		http.MethodGet:       http.MethodGet,
+		http.MethodPost:      http.MethodPost,
+		"PROPPATCH":          "OTHER",
+		"PROPPATCH-TOO-LONG": "OTHER",
+		"":                   "OTHER",
+	}
+	for method, want := range cases {
+		if got := auditMethod(method); got != want {
+			t.Fatalf("auditMethod(%q) = %q, want %q", method, got, want)
+		}
+		if len(auditMethod(method)) > 8 {
+			t.Fatalf("auditMethod(%q) = %q exceeds column width", method, auditMethod(method))
+		}
+	}
+}

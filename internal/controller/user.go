@@ -7,6 +7,7 @@ import (
 
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
+	"github.com/suanova/medrouter/internal/middleware"
 	"github.com/suanova/medrouter/internal/model"
 	"github.com/suanova/medrouter/internal/service"
 )
@@ -73,6 +74,9 @@ func (h *UserController) Login(c *gin.Context) {
 		return
 	}
 	c.SetCookieData(h.sessions.Cookie(result.Token))
+	// Attribute this request's audit row to the account that just signed in,
+	// not to an older session cookie that may have accompanied the request.
+	c.Set(middleware.ContextUserKey, user)
 	common.Success(c, gin.H{
 		"user":       user.ToDTO(),
 		"expires_at": result.Session.ExpiresAt,
@@ -81,6 +85,11 @@ func (h *UserController) Login(c *gin.Context) {
 
 func (h *UserController) Logout(c *gin.Context) {
 	if token, err := c.Cookie(h.sessions.CookieName()); err == nil && token != "" {
+		// Resolve before revoking: the audit row for this request must name
+		// the account that logged out, but the session is gone afterwards.
+		if user, _, apiErr := h.sessions.Resolve(token); apiErr == nil {
+			c.Set(middleware.ContextUserKey, user)
+		}
 		_ = h.sessions.RevokeByToken(token)
 	}
 	c.SetCookieData(h.sessions.ClearCookie())

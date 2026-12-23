@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/suanova/medrouter/internal/config"
+	"github.com/suanova/medrouter/internal/middleware"
 	"github.com/suanova/medrouter/internal/service"
 )
 
@@ -34,7 +35,7 @@ func (h *OAuthController) Start(c *gin.Context) {
 func (h *OAuthController) Callback(c *gin.Context) {
 	provider := c.Param("provider")
 	stateCookie, _ := c.Cookie(h.oauth.StateCookieName())
-	redirect, _ /* user */, result, apiErr := h.oauth.Complete(
+	redirect, user, result, apiErr := h.oauth.Complete(
 		c.Request.Context(), provider, c.Query("code"), stateCookie, c.ClientIP(), c.Request.UserAgent(),
 	)
 	c.SetCookieData(h.oauth.ClearStateCookie())
@@ -45,6 +46,10 @@ func (h *OAuthController) Callback(c *gin.Context) {
 	}
 	if result != nil {
 		c.SetCookieData(h.sessions.Cookie(result.Token))
+	}
+	if user != nil {
+		// Attribute this callback's audit row to the signed-in account.
+		c.Set(middleware.ContextUserKey, user)
 	}
 	if redirect == "" {
 		redirect = "/dashboard"

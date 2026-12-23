@@ -1,5 +1,6 @@
 import axios from 'axios'
 
+import { flushAuditEvents } from '@/features/audit/tracker'
 import { api, type ApiEnvelope } from '@/lib/api'
 import type {
   AuthUser,
@@ -23,6 +24,9 @@ export async function getSelf(): Promise<AuthUser | null> {
 export async function loginRequest(
   input: LoginInput
 ): Promise<ApiEnvelope<{ user: AuthUser; expires_at: string }>> {
+  // Deliver pending audit events under the current session before the login
+  // switches the cookie to the new account.
+  await flushAuditEvents()
   const { data } = await api.post<ApiEnvelope<{ user: AuthUser; expires_at: string }>>(
     '/user/login',
     input
@@ -38,6 +42,9 @@ export async function registerRequest(
 }
 
 export async function logoutRequest(): Promise<void> {
+  // Deliver pending audit events before the session is revoked so they keep
+  // the account attribution they happened under.
+  await flushAuditEvents()
   await api.post('/user/auth/logout')
 }
 
