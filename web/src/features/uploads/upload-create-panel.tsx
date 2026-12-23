@@ -5,13 +5,15 @@ import {
   Download,
   FileText,
   FolderUp,
+  Globe,
   Loader2,
+  Lock,
   RotateCw,
   Trash2,
   Upload,
   XCircle,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -180,6 +182,69 @@ function uploadOne(
     }
     xhr.send(file)
   })
+}
+
+interface SegmentOption<T extends string> {
+  value: T
+  label: string
+  icon?: ReactNode
+}
+
+function SegmentedControl<T extends string>({
+  value,
+  options,
+  onChange,
+  disabled,
+  ariaLabel,
+}: {
+  value: T
+  options: SegmentOption<T>[]
+  onChange: (value: T) => void
+  disabled?: boolean
+  ariaLabel: string
+}) {
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value)
+  )
+  return (
+    <div
+      role='radiogroup'
+      aria-label={ariaLabel}
+      className='relative inline-grid w-fit rounded-full border border-border/60 bg-muted/60 p-1 shadow-inner'
+      style={{
+        gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
+      }}
+    >
+      <span
+        aria-hidden='true'
+        className='pointer-events-none absolute inset-y-1 left-1 rounded-full bg-background shadow-sm ring-1 ring-black/5 transition-transform duration-200 ease-out'
+        style={{
+          width: `calc((100% - 0.5rem) / ${options.length})`,
+          transform: `translateX(${activeIndex * 100}%)`,
+        }}
+      />
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type='button'
+          role='radio'
+          aria-checked={value === option.value}
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            'relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+            value === option.value
+              ? 'font-medium text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          {option.icon}
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 export interface UploadCreatePanelProps {
@@ -853,47 +918,55 @@ export function UploadCreatePanel({
                 {showKindSelector ? (
                   <div className='space-y-2'>
                     <Label className='block'>{t('uploads.kind.label')}</Label>
-                    <div className='inline-flex rounded-lg border bg-muted/40 p-1'>
-                      {(['model', 'dataset'] as UploadKind[]).map((value) => (
-                        <button
-                          key={value}
-                          type='button'
-                          disabled={uploading}
-                          onClick={() => setKind(value)}
-                          className={cn(
-                            'rounded-md px-3 py-1.5 text-sm transition',
-                            kind === value
-                              ? 'bg-background font-medium shadow-sm'
-                              : 'text-muted-foreground hover:text-foreground'
-                          )}
-                        >
-                          {t(`uploads.kind.${value}`)}
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      value={kind}
+                      disabled={uploading}
+                      ariaLabel={t('uploads.kind.label')}
+                      onChange={setKind}
+                      options={[
+                        {
+                          value: 'model',
+                          label: t('uploads.kind.model'),
+                        },
+                        {
+                          value: 'dataset',
+                          label: t('uploads.kind.dataset'),
+                        },
+                      ]}
+                    />
                   </div>
                 ) : null}
 
                 <div className='space-y-2'>
                   <Label className='block'>{t('uploads.visibility.label')}</Label>
-                  <div className='inline-flex w-fit rounded-lg border bg-muted/40 p-1'>
-                    {(['private', 'public'] as Visibility[]).map((value) => (
-                      <button
-                        key={value}
-                        type='button'
-                        disabled={uploading}
-                        onClick={() => setVisibility(value)}
-                        className={cn(
-                          'rounded-md px-3 py-1.5 text-sm transition',
-                          visibility === value
-                            ? 'bg-background font-medium shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'
-                        )}
-                      >
-                        {t(`uploads.visibility.${value}`)}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl
+                    value={visibility}
+                    disabled={uploading}
+                    ariaLabel={t('uploads.visibility.label')}
+                    onChange={setVisibility}
+                    options={[
+                      {
+                        value: 'private',
+                        label: t('uploads.visibility.private'),
+                        icon: (
+                          <Lock
+                            aria-hidden='true'
+                            className='h-3.5 w-3.5'
+                          />
+                        ),
+                      },
+                      {
+                        value: 'public',
+                        label: t('uploads.visibility.public'),
+                        icon: (
+                          <Globe
+                            aria-hidden='true'
+                            className='h-3.5 w-3.5'
+                          />
+                        ),
+                      },
+                    ]}
+                  />
                 </div>
               </div>
 

@@ -1204,8 +1204,8 @@
     },
     "visibility": {
       "label": "可见性",
-      "private": "私有 (private)",
-      "public": "公开 (public)",
+      "private": "私有",
+      "public": "公开",
       "privateHint": "仅自己可见，会出现在“我的模型 / 我的数据集”中。",
       "publicHint": "其他用户也能看到，会出现在模型库 / 数据集库中。"
     },
