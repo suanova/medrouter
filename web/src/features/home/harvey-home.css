@@ -565,6 +565,19 @@
   box-shadow: 0 10px 28px rgba(15, 14, 13, 0.3);
 }
 
+.hv-mini-link-row {
+  text-decoration: none;
+  color: inherit;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.hv-mini-link-row:hover {
+  border-color: var(--hv-ink) !important;
+  background-color: var(--hv-stone) !important;
+}
+
 /* Band 4: Featured Showcase — Intelligence for Healthcare */
 .hv-featured {
   padding: 88px 0 96px;

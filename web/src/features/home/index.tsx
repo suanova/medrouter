@@ -12,7 +12,10 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { datasetListQueryOptions } from '@/features/datasets/queries'
-import { modelListQueryOptions } from '@/features/models/queries'
+import {
+  modelDetailQueryOptions,
+  modelListQueryOptions,
+} from '@/features/models/queries'
 
 import {
   COMPUTE_ENGINES,
@@ -23,7 +26,7 @@ import {
   type Lang,
 } from './harvey-data'
 import { HarveyNav } from './harvey-nav'
-import { pickFeaturedModels } from './select'
+import { modelsForScene, pickFeaturedModels } from './select'
 import './harvey-home.css'
 
 const ECO_ROW_1 = [
@@ -62,7 +65,7 @@ export function HomePage() {
     return count > 0 ? count : 10
   }, [models])
 
-  const featuredModel = useMemo(() => {
+  const featuredBase = useMemo(() => {
     const picked = pickFeaturedModels(models, 1)[0]
     if (picked) {
       return {
@@ -76,12 +79,12 @@ export function HomePage() {
             : 'Built for medical QA, clinical reasoning, and multi-turn interviews with verified runtime profiles.'),
         architecture: picked.architecture || 'qwen2',
         quantization: picked.quantization || 'bf16',
-        context: '128K',
+        version: picked.latest_version || '128K',
         task: picked.task || (lang === 'zh' ? '医学问答' : 'Medical QA'),
         modality: picked.modality || (lang === 'zh' ? '文本' : 'Text'),
         license: picked.license || 'Apache-2.0',
         evidence: picked.evidence || 'L0',
-        engine: 'vLLM',
+        accelerator: picked.accelerator || '',
         runnable: picked.runnable !== false,
         hasLiveRecord: true,
       }
@@ -96,16 +99,56 @@ export function HomePage() {
           : 'Built for medical QA, clinical reasoning, and multi-turn consultations on Qwen2 with verified Apache-2.0 licensing and vLLM profiles.',
       architecture: 'qwen2',
       quantization: 'bf16',
-      context: '128K',
+      version: '128K',
       task: lang === 'zh' ? '医学问答' : 'Medical QA',
       modality: lang === 'zh' ? '文本' : 'Text',
       license: 'Apache-2.0',
       evidence: 'L0',
-      engine: 'vLLM',
+      accelerator: '2× H100',
       runnable: true,
       hasLiveRecord: false,
     }
   }, [lang, models])
+
+  const featuredDetailQuery = useQuery({
+    ...modelDetailQueryOptions(featuredBase.id),
+    enabled: featuredBase.hasLiveRecord,
+  })
+
+  const featuredModel = useMemo(() => {
+    const detail = featuredDetailQuery.data
+    const primaryProfile = detail?.compatible_profiles?.[0]
+    const primaryExample = detail?.overview?.examples?.[0]
+    const gpuCount = primaryProfile?.gpu_per_pod
+    const accelModel = primaryProfile?.accelerator_models?.[0]
+    const gpuLabel =
+      gpuCount && accelModel
+        ? `${gpuCount}× ${accelModel}`
+        : featuredBase.accelerator || '2× H100'
+
+    return {
+      ...featuredBase,
+      context: detail?.latest_ref || featuredBase.version,
+      engine: primaryProfile?.engine?.name || 'vLLM',
+      profileCount:
+        detail?.compatible_profiles?.length ??
+        (featuredBase.hasLiveRecord ? 0 : 1),
+      gpuLabel,
+      exampleTitle:
+        primaryExample?.title ||
+        (lang === 'zh' ? '多轮问诊与鉴别诊断' : 'Multi-turn Clinical Triage'),
+      examplePrompt:
+        primaryExample?.prompt ||
+        (lang === 'zh'
+          ? '“患者主诉反复上腹痛 3 个月，餐后加重。请通过多轮提问补充病史，列出鉴别诊断，并给出下一步检查建议。”'
+          : '“Patient reports recurrent epigastric pain for 3 months, worsening postprandially. Gather history via structured follow-up, list differentials, and recommend next diagnostics.”'),
+      exampleExpected:
+        primaryExample?.expected ||
+        (lang === 'zh'
+          ? '病史追问清单 · 鉴别诊断分级 · 首选检查路径'
+          : 'Intake checklist · Differential tiers · Diagnostic workup'),
+    }
+  }, [featuredBase, featuredDetailQuery.data, lang])
 
   const evidence = useMemo(() => computeEvidenceBreakdown(models), [models])
 
@@ -114,6 +157,19 @@ export function HomePage() {
   )
   const [activeEngineId, setActiveEngineId] = useState(COMPUTE_ENGINES[0].id)
 
+  const solutionCounts = useMemo(() => {
+    const counts: Record<string, number | null> = {}
+    for (const field of SOLUTION_FIELDS) {
+      const hasFilters = Object.keys(field.filters).length > 0
+      if (models.length > 0 && hasFilters) {
+        counts[field.id] = modelsForScene(models, field.filters).length
+      } else {
+        counts[field.id] = null
+      }
+    }
+    return counts
+  }, [models])
+
   const activeSolution =
     SOLUTION_FIELDS.find((s) => s.id === activeSolutionId) ?? SOLUTION_FIELDS[0]
   const activeEngine =
@@ -121,8 +177,9 @@ export function HomePage() {
 
   const miniModels = useMemo(() => {
     const live = pickFeaturedModels(models, 4)
-    if (live.length >= 4) {
+    if (live.length >= 1) {
       return live.map((m) => ({
+        slug: m.model,
         name: m.display_name || m.model,
         meta: [m.architecture, m.quantization, m.modality]
           .filter(Boolean)
@@ -134,11 +191,13 @@ export function HomePage() {
     }
     return [
       {
+        slug: undefined as string | undefined,
         name: 'Baichuan-M2-32B',
         meta: 'qwen2 · bf16 · 128K · vLLM',
         tag: lang === 'zh' ? 'L0 · 可运行' : 'L0 · Runnable',
       },
       {
+        slug: undefined as string | undefined,
         name: 'Pathology-WSI-Foundation',
         meta:
           lang === 'zh'
@@ -147,6 +206,7 @@ export function HomePage() {
         tag: lang === 'zh' ? '33 模型组' : '33 models',
       },
       {
+        slug: undefined as string | undefined,
         name: 'Radiology-CT-Seg-V3',
         meta:
           lang === 'zh'
@@ -155,6 +215,7 @@ export function HomePage() {
         tag: lang === 'zh' ? '13 影像' : '13 imaging',
       },
       {
+        slug: undefined as string | undefined,
         name: 'Clinical-EMR-Reasoner',
         meta:
           lang === 'zh'
@@ -166,10 +227,11 @@ export function HomePage() {
   }, [lang, models])
 
   const miniDatasets = useMemo(() => {
-    if (datasets.length >= 4) {
+    if (datasets.length >= 1) {
       const top = datasets.slice(0, 4)
       const pcts = [92, 72, 52, 38]
       return top.map((d, idx) => ({
+        slug: d.dataset,
         name: d.dataset,
         meta: [
           d.size,
@@ -184,6 +246,7 @@ export function HomePage() {
       }))
     }
     return FALLBACK_DATASETS.map((d) => ({
+      slug: undefined as string | undefined,
       name: d.name,
       meta: `${d.size} · ${d.records[lang]} · ${d.license}`,
       pct: d.pct,
@@ -362,7 +425,9 @@ export function HomePage() {
                             backgroundColor: '#16a34a',
                           }}
                         />
-                        {lang === 'zh' ? '可运行 · 2× H100' : 'Runnable · 2× H100'}
+                        {lang === 'zh'
+                          ? `可运行 · ${featuredModel.gpuLabel}`
+                          : `Runnable · ${featuredModel.gpuLabel}`}
                       </span>
                     </div>
                   </div>
@@ -456,10 +521,7 @@ export function HomePage() {
                             marginBottom: 8,
                           }}
                         >
-                          EXAMPLE USECASE ·{' '}
-                          {lang === 'zh'
-                            ? '多轮问诊与鉴别诊断'
-                            : 'MULTI-TURN CLINICAL TRIAGE'}
+                          EXAMPLE USECASE · {featuredModel.exampleTitle}
                         </div>
                         <p
                           style={{
@@ -469,9 +531,7 @@ export function HomePage() {
                             color: 'var(--hv-ink)',
                           }}
                         >
-                          {lang === 'zh'
-                            ? '“患者主诉反复上腹痛 3 个月，餐后加重。请通过多轮提问补充病史，列出鉴别诊断，并给出下一步检查建议。”'
-                            : '“Patient reports recurrent epigastric pain for 3 months, worsening postprandially. Gather history via structured follow-up, list differentials, and recommend next diagnostics.”'}
+                          {featuredModel.examplePrompt}
                         </p>
                       </div>
 
@@ -755,59 +815,79 @@ export function HomePage() {
                     >
                       MODEL DIRECTORY · {totalModels} VERIFIED ENTRIES
                     </div>
-                    {miniModels.map((item) => (
-                      <div
-                        key={item.name}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 12,
-                          padding: '10px 12px',
-                          borderRadius: 4,
-                          backgroundColor: '#ffffff',
-                          border: '1px solid var(--hv-border-soft)',
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div
+                    {miniModels.map((item) => {
+                      const rowStyle = {
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: '10px 12px',
+                        borderRadius: 4,
+                        backgroundColor: '#ffffff',
+                        border: '1px solid var(--hv-border-soft)',
+                      }
+                      const inner = (
+                        <>
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 600,
+                                color: 'var(--hv-ink)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.name}
+                            </div>
+                            <div
+                              style={{
+                                fontFamily: 'var(--hv-mono)',
+                                fontSize: 11,
+                                color: 'var(--hv-muted)',
+                                marginTop: 2,
+                              }}
+                            >
+                              {item.meta}
+                            </div>
+                          </div>
+                          <span
                             style={{
-                              fontSize: 13,
-                              fontWeight: 600,
+                              fontFamily: 'var(--hv-mono)',
+                              fontSize: 10,
+                              padding: '3px 8px',
+                              borderRadius: 4,
+                              backgroundColor: 'var(--hv-stone)',
                               color: 'var(--hv-ink)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {item.name}
-                          </div>
-                          <div
-                            style={{
-                              fontFamily: 'var(--hv-mono)',
-                              fontSize: 11,
-                              color: 'var(--hv-muted)',
-                              marginTop: 2,
-                            }}
-                          >
-                            {item.meta}
-                          </div>
-                        </div>
-                        <span
-                          style={{
-                            fontFamily: 'var(--hv-mono)',
-                            fontSize: 10,
-                            padding: '3px 8px',
-                            borderRadius: 4,
-                            backgroundColor: 'var(--hv-stone)',
-                            color: 'var(--hv-ink)',
-                            whiteSpace: 'nowrap',
-                          }}
+                            {item.tag}
+                          </span>
+                        </>
+                      )
+                      return item.slug ? (
+                        <Link
+                          key={item.name}
+                          to='/models/$name'
+                          params={{ name: item.slug }}
+                          className='hv-mini-link-row'
+                          style={rowStyle}
                         >
-                          {item.tag}
-                        </span>
-                      </div>
-                    ))}
+                          {inner}
+                        </Link>
+                      ) : (
+                        <Link
+                          key={item.name}
+                          to='/models'
+                          className='hv-mini-link-row'
+                          style={rowStyle}
+                        >
+                          {inner}
+                        </Link>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
@@ -856,63 +936,84 @@ export function HomePage() {
                     >
                       DATASET SCALE &amp; LICENSING · {totalDatasets} DATASETS
                     </div>
-                    {miniDatasets.map((d) => (
-                      <div
-                        key={d.name}
-                        style={{
-                          padding: '8px 0',
-                          borderBottom: '1px solid var(--hv-border-soft)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 6,
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 8,
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontFamily: 'var(--hv-mono)',
-                              fontSize: 13,
-                              fontWeight: 600,
-                              color: 'var(--hv-ink)',
-                            }}
-                          >
-                            {d.name}
-                          </span>
-                          <span
-                            style={{
-                              fontFamily: 'var(--hv-mono)',
-                              fontSize: 11,
-                              color: 'var(--hv-muted)',
-                            }}
-                          >
-                            {d.meta}
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            height: 5,
-                            borderRadius: 2,
-                            backgroundColor: 'var(--hv-surface)',
-                            overflow: 'hidden',
-                          }}
-                        >
+                    {miniDatasets.map((d) => {
+                      const rowStyle = {
+                        padding: '8px 6px',
+                        borderRadius: 4,
+                        borderBottom: '1px solid var(--hv-border-soft)',
+                        display: 'flex',
+                        flexDirection: 'column' as const,
+                        gap: 6,
+                        textDecoration: 'none',
+                        color: 'inherit',
+                      }
+                      const inner = (
+                        <>
                           <div
                             style={{
-                              width: `${d.pct}%`,
-                              height: '100%',
-                              backgroundColor: 'var(--hv-ink)',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
                             }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                          >
+                            <span
+                              style={{
+                                fontFamily: 'var(--hv-mono)',
+                                fontSize: 13,
+                                fontWeight: 600,
+                                color: 'var(--hv-ink)',
+                              }}
+                            >
+                              {d.name}
+                            </span>
+                            <span
+                              style={{
+                                fontFamily: 'var(--hv-mono)',
+                                fontSize: 11,
+                                color: 'var(--hv-muted)',
+                              }}
+                            >
+                              {d.meta}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              height: 5,
+                              borderRadius: 2,
+                              backgroundColor: 'var(--hv-surface)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${d.pct}%`,
+                                height: '100%',
+                                backgroundColor: 'var(--hv-ink)',
+                              }}
+                            />
+                          </div>
+                        </>
+                      )
+                      return d.slug ? (
+                        <Link
+                          key={d.name}
+                          to='/datasets/$name'
+                          params={{ name: d.slug }}
+                          style={rowStyle}
+                        >
+                          {inner}
+                        </Link>
+                      ) : (
+                        <Link
+                          key={d.name}
+                          to='/datasets'
+                          style={rowStyle}
+                        >
+                          {inner}
+                        </Link>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
@@ -1071,16 +1172,30 @@ export function HomePage() {
                         ? '已通过 MedRouter 目录兼容性核验'
                         : 'Verified in MedRouter catalog'}
                     </span>
-                    <Link
-                      to='/models'
-                      style={{
-                        fontWeight: 500,
-                        color: 'var(--hv-ink)',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      {lang === 'zh' ? '查看可运行配置 →' : 'View runtimes →'}
-                    </Link>
+                    {featuredModel.hasLiveRecord ? (
+                      <Link
+                        to='/models/$name'
+                        params={{ name: featuredModel.id }}
+                        style={{
+                          fontWeight: 500,
+                          color: 'var(--hv-ink)',
+                          textDecoration: 'none',
+                        }}
+                      >
+                        {lang === 'zh' ? '查看模型详情与运行配置 →' : 'View model & runtimes →'}
+                      </Link>
+                    ) : (
+                      <Link
+                        to='/models'
+                        style={{
+                          fontWeight: 500,
+                          color: 'var(--hv-ink)',
+                          textDecoration: 'none',
+                        }}
+                      >
+                        {lang === 'zh' ? '查看可运行配置 →' : 'View runtimes →'}
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1119,9 +1234,7 @@ export function HomePage() {
                     }}
                   >
                     <strong style={{ fontSize: 14 }}>
-                      {lang === 'zh'
-                        ? '多轮问诊与鉴别诊断'
-                        : 'Multi-turn Clinical Triage'}
+                      {featuredModel.exampleTitle}
                     </strong>
                     <p
                       style={{
@@ -1131,9 +1244,7 @@ export function HomePage() {
                         color: 'var(--hv-ink-body)',
                       }}
                     >
-                      {lang === 'zh'
-                        ? '“患者主诉反复上腹痛 3 个月，餐后加重。请通过多轮提问补充病史，列出鉴别诊断，并给出下一步检查建议。”'
-                        : '“Patient presents with recurrent postprandial epigastric pain for 3 months. Conduct follow-up intake and outline differentials.”'}
+                      {featuredModel.examplePrompt}
                     </p>
                     <div
                       style={{
@@ -1154,9 +1265,7 @@ export function HomePage() {
                         STRUCTURED OUTPUT
                       </div>
                       <div style={{ fontSize: 12, fontWeight: 500 }}>
-                        {lang === 'zh'
-                          ? '病史追问清单 · 鉴别诊断分级 · 首选检查路径'
-                          : 'Intake checklist · Differential tiers · Diagnostic workup'}
+                        {featuredModel.exampleExpected}
                       </div>
                     </div>
                   </div>
@@ -1258,6 +1367,17 @@ export function HomePage() {
               <div className='hv-acc-list' role='tablist'>
                 {SOLUTION_FIELDS.map((field) => {
                   const isActive = field.id === activeSolution.id
+                  const liveCount = solutionCounts[field.id]
+                  const metricText =
+                    liveCount !== null
+                      ? lang === 'zh'
+                        ? `${liveCount} 个模型`
+                        : `${liveCount} models`
+                      : field.id === 'benchmarks' && datasets.length > 0
+                        ? lang === 'zh'
+                          ? `${totalDatasets} 个数据集`
+                          : `${totalDatasets} datasets`
+                        : field.metric[lang]
                   return (
                     <button
                       key={field.id}
@@ -1292,7 +1412,7 @@ export function HomePage() {
                             color: isActive ? 'var(--hv-ink)' : 'var(--hv-muted)',
                           }}
                         >
-                          {field.metric[lang]}
+                          {metricText}
                         </span>
                       </div>
 
@@ -1397,7 +1517,9 @@ export function HomePage() {
                         backgroundColor: 'var(--hv-stone)',
                       }}
                     >
-                      {activeSolution.badge}
+                      {solutionCounts[activeSolution.id] !== null
+                        ? `${solutionCounts[activeSolution.id]} MODELS`
+                        : activeSolution.badge}
                     </span>
                   </div>
 
