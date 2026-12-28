@@ -583,8 +583,8 @@
         "colSource": "Source",
         "readmeTitle": "Overview"
       },
-      "backMine": "Back to my datasets",
-      "allDatasetsMine": "My dataset library"
+      "backMine": "Back to My Datasets",
+      "allDatasetsMine": "My Datasets"
     },
     "fields": {
       "datasetName": "Dataset",
@@ -685,7 +685,7 @@
       }
     },
     "kickerMine": "DATA HUB · MY DATASETS",
-    "titleMine": "My dataset library",
+    "titleMine": "My Datasets",
     "leadMine": "View the datasets you created and registered in the catalog, including format, size, source and access terms."
   },
   "studio": {
