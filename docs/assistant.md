@@ -24,6 +24,7 @@ cuberouter 的 account-assistant 是「模型 → 工具 → 模型」的循环�
 | --- | --- |
 | `start` | 如何使用 MedRouter？ |
 | `models-browse` | 怎么快速找到我需要的模型？ |
+| `commercial-models` | 怎么获取商业授权的模型？ |
 | `studio` | 工作室能做什么？ |
 | `chat` | 对话页怎么用？ |
 | `account` | 支持哪些注册和登录方式？ |

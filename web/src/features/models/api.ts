@@ -16,6 +16,8 @@ import type {
   DiscussionReplyList,
   DiscussionThread,
   DiscussionThreadList,
+  LicenseInquiry,
+  LicenseInquiryInput,
   ModelDetail,
   ModelList,
 } from './types'
@@ -27,9 +29,24 @@ export class ModelNotFoundError extends Error {
   }
 }
 
+// ApiBusinessError preserves the server's business code on HTTP-200 failures
+// so callers can render a localized explanation instead of a generic fallback.
+export class ApiBusinessError extends Error {
+  code?: string
+
+  constructor(message: string, code?: string) {
+    super(message)
+    this.name = 'ApiBusinessError'
+    this.code = code
+  }
+}
+
 function unwrap<T>(envelope: ApiEnvelope<T>): T {
   if (!envelope.success || envelope.data === undefined) {
-    throw new Error(envelope.message || 'The request could not be completed.')
+    throw new ApiBusinessError(
+      envelope.message || 'The request could not be completed.',
+      envelope.code
+    )
   }
   return envelope.data
 }
@@ -158,6 +175,17 @@ export async function deleteDiscussion(
     `${discussionBase(kind, name)}/${threadId}`
   )
   unwrap(response.data)
+}
+
+export async function createLicenseInquiry(
+  name: string,
+  input: LicenseInquiryInput
+): Promise<LicenseInquiry> {
+  const response = await api.post<ApiEnvelope<LicenseInquiry>>(
+    `/models/${encodeURIComponent(name)}/license-inquiries`,
+    input
+  )
+  return unwrap(response.data)
 }
 
 export async function deleteDiscussionReply(

@@ -235,6 +235,11 @@ type Config struct {
 	AssistantGuestDailyLimit int
 	AssistantDailyModelCalls int
 
+	// LicenseInquiryNotifyEmail receives commercial-licence inquiries from
+	// model detail pages. Empty keeps the inquiry stored and logged without
+	// sending email.
+	LicenseInquiryNotifyEmail string
+
 	// DSH is the DeepSeek Harness agent runtime behind the 对话 (Chat) page.
 	// MedRouter authenticates the browser session and forwards each turn to
 	// dsh-api with the user id, so one dsh deployment serves every account
@@ -457,6 +462,8 @@ func Load() (*Config, error) {
 		AssistantDailyLimit:      intEnv("ASSISTANT_DAILY_LIMIT", 100),
 		AssistantGuestDailyLimit: intEnv("ASSISTANT_GUEST_DAILY_LIMIT", 5),
 		AssistantDailyModelCalls: intEnv("ASSISTANT_DAILY_MODEL_CALLS", 2000),
+
+		LicenseInquiryNotifyEmail: strings.TrimSpace(os.Getenv("LICENSE_INQUIRY_NOTIFY_EMAIL")),
 
 		DshEnabled:        boolEnv("DSH_ENABLED", false),
 		DshBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_BASE_URL")), "/"),

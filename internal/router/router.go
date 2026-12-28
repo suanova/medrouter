@@ -25,6 +25,7 @@ type Deps struct {
 	Datasets     *controller.DatasetController
 	Studio       *controller.StudioController
 	Discussions  *controller.DiscussionController
+	Inquiries    *controller.LicenseInquiryController
 	Chat         *controller.ChatController
 	Assistant    *controller.AssistantController
 	Uploads      *controller.UploadController
@@ -108,6 +109,12 @@ func New(d Deps) *gin.Engine {
 	protected.GET("/user/self", d.Users.Self)
 	if d.Audit != nil {
 		protected.GET("/admin/audit-logs", d.Audit.List)
+	}
+	if d.Inquiries != nil {
+		// Commercial licence inquiries require an account and are read by
+		// administrators only.
+		protected.POST("/models/:name/license-inquiries", d.Inquiries.Create)
+		protected.GET("/admin/license-inquiries", d.Inquiries.List)
 	}
 	protected.GET("/models/:name/files/download", d.Models.Download)
 	protected.GET("/datasets/:name/files/download", d.Datasets.Download)
