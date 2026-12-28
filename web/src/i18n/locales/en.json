@@ -40,7 +40,6 @@
   "Domestic Open-source AI Providers · Unified API": "Domestic Open-source AI Providers · Unified API",
   "Don't have an account?": "Don't have an account?",
   "Email": "Email",
-  "Email verified": "Email verified",
   "Enter your email": "Enter your email",
   "Enter your password": "Enter your password",
   "Enter your username": "Enter your username",
@@ -81,7 +80,6 @@
   "Monthly Tokens": "Monthly Tokens",
   "Need a new verification code? Create your account again with the same email.": "Need a new verification code? Create your account again with the same email.",
   "New account registration is currently disabled.": "New account registration is currently disabled.",
-  "Not verified": "Not verified",
   "One interface to access DeepSeek, GLM (Zhipu), MiniMax, Qwen, and Kimi models. Powered by MedRouter enterprise computing — better pricing, more stable service, no subscription limits.": "One interface to access DeepSeek, GLM (Zhipu), MiniMax, Qwen, and Kimi models. Powered by MedRouter enterprise computing — better pricing, more stable service, no subscription limits.",
   "Or continue with": "Or continue with",
   "Page not found": "Page not found",
@@ -1411,13 +1409,12 @@
     "stats": {
       "models": "Models",
       "datasets": "Datasets",
-      "favorites": "Starred",
+      "favorited": "Starred",
       "workbenches": "Workbenches",
       "runningOf": "{{running}} running of {{total}}"
     },
     "start": {
       "title": "Get started",
-      "email": "Verify your email",
       "favorite": "Star a model or dataset",
       "workspace": "Launch a workbench",
       "chat": "Start a conversation",
