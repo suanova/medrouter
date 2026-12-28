@@ -89,9 +89,8 @@
   display: flex;
   align-items: center;
   gap: clamp(24px, 4vw, 56px);
-  margin: 0 15px;
   overflow: hidden;
-  padding-inline: max(48px, calc((100vw - 1440px) / 2));
+  padding-inline: max(63px, calc((100vw - 1440px) / 2 + 15px));
   padding-block: 44px 48px;
   background: #081b40;
   color: #ffffff;
@@ -733,7 +732,7 @@
   }
 
   .hm-hero {
-    padding-inline: 24px;
+    padding-inline: 39px;
     padding-block: 28px 32px;
   }
 
@@ -762,7 +761,7 @@
   }
 
   .hm-hero {
-    padding-inline: 18px;
+    padding-inline: 33px;
     padding-block: 24px 28px;
   }
 
