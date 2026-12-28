@@ -577,8 +577,8 @@
         "colSource": "来源",
         "readmeTitle": "详细介绍"
       },
-      "backMine": "返回我的数据集库",
-      "allDatasetsMine": "我的数据集库"
+      "backMine": "返回我的数据集",
+      "allDatasetsMine": "我的数据集"
     },
     "fields": {
       "datasetName": "数据集",
@@ -678,8 +678,8 @@
         "default": "暂时无法加载数据集文件。"
       }
     },
-    "kickerMine": "DATA HUB · 我的数据集库",
-    "titleMine": "我的数据集库",
+    "kickerMine": "DATA HUB · 我的数据集",
+    "titleMine": "我的数据集",
     "leadMine": "查看你创建并登记到目录的数据集，了解格式、规模、来源和访问条件。"
   },
   "studio": {
