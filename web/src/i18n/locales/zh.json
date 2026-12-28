@@ -262,7 +262,6 @@
         "license": "许可证 · {{license}}",
         "versions": "{{count}} 个版本"
       },
-      "studioNotReady": "该数据集尚未在共享存储中准备完成，暂不能启动 Studio 开发环境。",
       "inquiry": {
         "button": "申请授权 / 联系发布方",
         "kicker": "商业授权咨询",
@@ -567,6 +566,7 @@
         "format": "格式 · {{format}}",
         "versions": "{{count}} 个版本"
       },
+      "studioNotReady": "该数据集尚未在共享存储中准备完成，暂不能启动 Studio 开发环境。",
       "tabs": {
         "aria": "数据集详情",
         "overview": "概览",
