@@ -1769,7 +1769,7 @@
 
 .ml-scope {
   --ml-container: 1440px;
-  --ml-gutter: 32px;
+  --ml-gutter: 48px;
   background: var(--ml-bg);
   --ml-accent-soft: var(--accent);
   --ml-accent-strong: var(--primary);

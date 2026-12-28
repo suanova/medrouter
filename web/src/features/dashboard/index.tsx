@@ -206,7 +206,7 @@ export function DashboardPage() {
       <SiteHeader />
       <main className='w-full pb-16'>
         <section className='dash-hero'>
-          <div className='mx-auto flex w-full max-w-[1440px] flex-wrap items-start justify-between gap-6 px-[18px] py-9 text-white sm:px-8'>
+          <div className='mx-auto flex w-full max-w-[1440px] flex-wrap items-start justify-between gap-6 px-[18px] py-9 text-white sm:px-12'>
           <div>
             <h1 className='text-3xl font-bold tracking-tight text-white sm:text-[40px]'>
               {t('Welcome, {{name}}', { name: user.display_name || user.username })}
@@ -277,7 +277,7 @@ export function DashboardPage() {
           </div>
         </section>
 
-        <div className='mx-auto mt-5 w-full max-w-[1440px] px-[18px] sm:px-8'>
+        <div className='mx-auto mt-5 w-full max-w-[1440px] px-[18px] sm:px-12'>
         <div className='grid gap-4 sm:grid-cols-3'>
           <StatCard
             icon={Boxes}

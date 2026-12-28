@@ -22,7 +22,7 @@
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
-  padding-inline: 32px;
+  padding-inline: 48px;
   min-height: 68px;
   display: flex;
   align-items: center;
@@ -81,7 +81,7 @@
   flex: 1;
   display: flex;
   justify-content: center;
-  padding: 32px 32px 64px;
+  padding: 32px 48px 64px;
 }
 
 .auth-grid {
@@ -218,7 +218,7 @@
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
-  padding: 16px 32px;
+  padding: 16px 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;

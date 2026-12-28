@@ -9,7 +9,7 @@ export function NotFoundPage() {
   return (
     <div className='min-h-svh bg-background'>
       <SiteHeader />
-      <main className='mx-auto flex min-h-[calc(100svh-68px)] max-w-[1440px] flex-col items-start justify-center px-[18px] py-24 sm:px-8'>
+      <main className='mx-auto flex min-h-[calc(100svh-68px)] max-w-[1440px] flex-col items-start justify-center px-[18px] py-24 sm:px-12'>
         <span className='font-mono text-sm text-muted-foreground'>404</span>
         <h1 className='mt-3 text-4xl font-bold tracking-tight sm:text-5xl'>
           {t('Page not found')}

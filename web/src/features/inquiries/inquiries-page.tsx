@@ -56,7 +56,7 @@ export function LicenseInquiriesPage() {
   return (
     <div className='min-h-svh bg-background'>
       <SiteHeader />
-      <main className='mx-auto w-full max-w-[1440px] px-[18px] pb-16 pt-8 sm:px-8'>
+      <main className='mx-auto w-full max-w-[1440px] px-[18px] pb-16 pt-8 sm:px-12'>
         <h1 className='text-3xl font-bold tracking-tight sm:text-[40px]'>
           {t('licenseInquiries.title')}
         </h1>
