@@ -291,7 +291,7 @@
 
 /* Dashboard: the welcome band continues the dark branding bar. */
 .dashboard-page .site-topbar {
-  border-bottom-color: transparent;
+  border-bottom-color: #a9cbff24;
 }
 
 .dash-hero {
