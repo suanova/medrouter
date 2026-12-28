@@ -202,15 +202,16 @@ export function DashboardPage() {
   }
 
   return (
-    <div className='min-h-svh bg-background'>
+    <div className='min-h-svh bg-background dashboard-page'>
       <SiteHeader />
-      <main className='mx-auto w-full max-w-[1440px] px-[18px] pb-16 pt-8 sm:px-8'>
-        <div className='flex flex-wrap items-start justify-between gap-6 rounded-[14px] bg-[#201636] px-7 py-7 text-white'>
+      <main className='w-full pb-16'>
+        <section className='dash-hero'>
+          <div className='mx-auto flex w-full max-w-[1440px] flex-wrap items-start justify-between gap-6 px-[18px] py-9 text-white sm:px-8'>
           <div>
             <h1 className='text-3xl font-bold tracking-tight text-white sm:text-[40px]'>
               {t('Welcome, {{name}}', { name: user.display_name || user.username })}
             </h1>
-            <p className='mt-3 max-w-2xl text-sm text-[#dcd3f6]'>
+            <p className='mt-3 max-w-2xl text-sm text-[#afc5ed]'>
               {t('dashboard.subtitle')}
             </p>
           </div>
@@ -266,16 +267,18 @@ export function DashboardPage() {
             <Button
               variant='ghost'
               size='sm'
-              className='rounded-lg text-[#dcd3f6] hover:bg-white/10 hover:text-white'
+              className='rounded-lg text-[#c5d4ef] hover:bg-white/10 hover:text-white'
               onClick={() => void onSignOut()}
             >
               <LogOut aria-hidden='true' className='h-4 w-4' />
               {t('Sign out')}
             </Button>
           </div>
-        </div>
+          </div>
+        </section>
 
-        <div className='mt-4 grid gap-4 sm:grid-cols-3'>
+        <div className='mx-auto mt-5 w-full max-w-[1440px] px-[18px] sm:px-8'>
+        <div className='grid gap-4 sm:grid-cols-3'>
           <StatCard
             icon={Boxes}
             label={t('dashboard.stats.models')}
@@ -671,6 +674,7 @@ export function DashboardPage() {
               </dl>
             </SectionCard>
           </div>
+        </div>
         </div>
       </main>
     </div>

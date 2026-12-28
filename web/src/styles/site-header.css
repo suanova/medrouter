@@ -288,3 +288,13 @@
     display: none;
   }
 }
+
+/* Dashboard: the welcome band continues the dark branding bar. */
+.dashboard-page .site-topbar {
+  border-bottom-color: transparent;
+}
+
+.dash-hero {
+  background: #081b40;
+  color: #ffffff;
+}
