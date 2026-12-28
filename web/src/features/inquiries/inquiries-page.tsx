@@ -27,8 +27,8 @@ function formatTimestamp(value: string, locale: string): string {
 }
 
 // LicenseInquiriesPage lists the commercial licence inquiries submitted from
-// model detail pages. Mirrors the audit log page: only administrators can
-// load the data (the server enforces root access as well).
+// model and dataset detail pages. Mirrors the audit log page: only
+// administrators can load the data (the server enforces root access as well).
 export function LicenseInquiriesPage() {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
@@ -89,14 +89,17 @@ export function LicenseInquiriesPage() {
             </div>
 
             <div className='mt-4 overflow-x-auto rounded-2xl border bg-card'>
-              <table className='w-full min-w-[1080px] text-left text-sm'>
+              <table className='w-full min-w-[1140px] text-left text-sm'>
                 <thead className='border-b text-xs uppercase text-muted-foreground'>
                   <tr>
                     <th className='px-4 py-3 font-medium'>
                       {t('licenseInquiries.columns.time')}
                     </th>
                     <th className='px-4 py-3 font-medium'>
-                      {t('licenseInquiries.columns.model')}
+                      {t('licenseInquiries.columns.type')}
+                    </th>
+                    <th className='px-4 py-3 font-medium'>
+                      {t('licenseInquiries.columns.name')}
                     </th>
                     <th className='px-4 py-3 font-medium'>
                       {t('licenseInquiries.columns.user')}
@@ -119,7 +122,7 @@ export function LicenseInquiriesPage() {
                   {inquiriesQuery.isError ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className='px-4 py-6 text-center text-muted-foreground'
                       >
                         {t('licenseInquiries.loadFailed')}
@@ -128,7 +131,7 @@ export function LicenseInquiriesPage() {
                   ) : inquiriesQuery.isPending ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className='px-4 py-6 text-center text-muted-foreground'
                       >
                         {t('licenseInquiries.loading')}
@@ -137,7 +140,7 @@ export function LicenseInquiriesPage() {
                   ) : rows.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className='px-4 py-6 text-center text-muted-foreground'
                       >
                         {t('licenseInquiries.empty')}
@@ -149,14 +152,31 @@ export function LicenseInquiriesPage() {
                         <td className='whitespace-nowrap px-4 py-3 text-xs text-muted-foreground'>
                           {formatTimestamp(item.created_at, locale)}
                         </td>
+                        <td className='whitespace-nowrap px-4 py-3 text-xs'>
+                          <span className='rounded-full border px-2 py-0.5'>
+                            {t(`licenseInquiries.types.${item.resource_type}`, {
+                              defaultValue: item.resource_type,
+                            })}
+                          </span>
+                        </td>
                         <td className='px-4 py-3'>
-                          <Link
-                            to='/models/$name'
-                            params={{ name: item.model }}
-                            className='font-medium hover:underline'
-                          >
-                            {item.model}
-                          </Link>
+                          {item.resource_type === 'dataset' ? (
+                            <Link
+                              to='/datasets/$name'
+                              params={{ name: item.name }}
+                              className='font-medium hover:underline'
+                            >
+                              {item.name}
+                            </Link>
+                          ) : (
+                            <Link
+                              to='/models/$name'
+                              params={{ name: item.name }}
+                              className='font-medium hover:underline'
+                            >
+                              {item.name}
+                            </Link>
+                          )}
                           <p className='mt-1 text-xs text-muted-foreground'>
                             {item.publisher || '—'}
                           </p>

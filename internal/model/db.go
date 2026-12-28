@@ -102,6 +102,13 @@ func InitDB(cfg *config.Config) error {
 		Update("target_kind", DiscussionKindModel).Error; err != nil {
 		log.Printf("WARN discussions: target kind backfill failed: %v", err)
 	}
+	// Licence inquiries created before datasets were supported are model
+	// leads; AutoMigrate adds resource_type but an explicit backfill keeps
+	// older engines consistent.
+	if err := db.Model(&LicenseInquiry{}).Where("resource_type = '' OR resource_type IS NULL").
+		Update("resource_type", LicenseInquiryResourceModel).Error; err != nil {
+		log.Printf("WARN license inquiries: resource type backfill failed: %v", err)
+	}
 	// One upload history row per owner/destination/file. Older databases may
 	// contain duplicate rows from concurrent uploads; keep the newest before
 	// creating the unique index used by the atomic upsert.

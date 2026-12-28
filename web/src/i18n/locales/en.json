@@ -262,28 +262,6 @@
         "license": "License · {{license}}",
         "versions": "{{count}} versions"
       },
-      "inquiry": {
-        "button": "Request licence / Contact publisher",
-        "kicker": "Commercial licensing",
-        "title": "Request a licence / Contact the publisher",
-        "subtitle": "{{model}} · {{publisher}}",
-        "organization": "Organization (optional)",
-        "organizationPlaceholder": "e.g. XX Hospital IT department",
-        "contact": "Contact (required)",
-        "contactPlaceholder": "Email or phone, e.g. name@example.com or 13800138000",
-        "contactInvalid": "Enter a valid email address or phone number",
-        "purpose": "Intended use (required)",
-        "purposePlaceholder": "Where and how you plan to use this model, expected scale, etc.",
-        "note": "Your request is stored for the platform operator to review and, when a notification mailbox is configured, the operator is emailed. This site does not support online ordering or payment.",
-        "submit": "Submit request",
-        "submitting": "Submitting…",
-        "cancel": "Cancel",
-        "close": "Close",
-        "success": "Request submitted. Platform operators can review it.",
-        "failed": "Could not submit the request. Please try again.",
-        "duplicate": "You have already submitted an inquiry for this model. Please do not submit it again.",
-        "catalogChanged": "Model details changed. Please close, reload the page, and submit again."
-      },
       "tabs": {
         "aria": "Model details",
         "overview": "Overview",
@@ -1482,7 +1460,7 @@
   },
   "licenseInquiries": {
     "title": "Licence inquiries",
-    "lead": "Requests submitted from the “Request licence / Contact publisher” form on commercial-licensed models, newest first.",
+    "lead": "Requests submitted from the “Request licence / Contact publisher” form on commercial-licensed models or datasets, newest first.",
     "forbidden": "Only administrators can view licence inquiries.",
     "total": "{{count}} total",
     "refresh": "Refresh",
@@ -1491,7 +1469,8 @@
     "loadFailed": "Could not load licence inquiries.",
     "columns": {
       "time": "Time",
-      "model": "Model / Publisher",
+      "type": "Type",
+      "name": "Model / Dataset",
       "user": "Submitted by",
       "organization": "Organization",
       "contact": "Contact",
@@ -1505,6 +1484,35 @@
       "prev": "Previous",
       "next": "Next",
       "page": "Page {{page}} / {{total}}"
+    },
+    "types": {
+      "model": "Model",
+      "dataset": "Dataset"
     }
+  },
+  "licenseInquiry": {
+    "button": "Request licence / Contact publisher",
+    "title": "Request a licence / Contact the publisher",
+    "subtitle": "{{name}} · {{publisher}}",
+    "kind": {
+      "model": "model",
+      "dataset": "dataset"
+    },
+    "organization": "Organization (optional)",
+    "organizationPlaceholder": "e.g. XX Hospital IT department",
+    "contact": "Contact (required)",
+    "contactPlaceholder": "Email or phone, e.g. name@example.com or 13800138000",
+    "contactInvalid": "Enter a valid email address or phone number",
+    "purpose": "Intended use (required)",
+    "purposePlaceholder": "Where and how you plan to use this {{kind}}, expected scale, etc.",
+    "note": "Your request is stored for the platform operator to review and, when a notification mailbox is configured, the operator is emailed. This site does not support online ordering or payment.",
+    "submit": "Submit request",
+    "submitting": "Submitting…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "success": "Request submitted. Platform operators can review it.",
+    "failed": "Could not submit the request. Please try again.",
+    "duplicate": "You have already submitted an inquiry for this {{kind}}. Please do not submit it again.",
+    "catalogChanged": "The {{kind}} details changed. Please close, reload the page, and submit again."
   }
 }

@@ -98,7 +98,7 @@ export function DetailHeader({ detail, copied, onCopy, mine }: DetailHeaderProps
                 onClick={() => setInquiryOpen(true)}
               >
                 <Handshake aria-hidden='true' />
-                {t('models.detail.inquiry.button')}
+                {t('licenseInquiry.button')}
               </button>
             ) : (
               <Link
@@ -107,7 +107,7 @@ export function DetailHeader({ detail, copied, onCopy, mine }: DetailHeaderProps
                 className='ml-btn ml-btn-primary'
               >
                 <Handshake aria-hidden='true' />
-                {t('models.detail.inquiry.button')}
+                {t('licenseInquiry.button')}
               </Link>
             )
           ) : null}
@@ -123,7 +123,13 @@ export function DetailHeader({ detail, copied, onCopy, mine }: DetailHeaderProps
       </div>
 
       {inquiryOpen ? (
-        <LicenseInquiryDialog detail={detail} onClose={() => setInquiryOpen(false)} />
+        <LicenseInquiryDialog
+          kind='model'
+          name={detail.model}
+          displayName={detail.display_name}
+          publisher={detail.publisher}
+          onClose={() => setInquiryOpen(false)}
+        />
       ) : null}
     </>
   )

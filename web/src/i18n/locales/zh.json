@@ -262,28 +262,6 @@
         "license": "许可证 · {{license}}",
         "versions": "{{count}} 个版本"
       },
-      "inquiry": {
-        "button": "申请授权 / 联系发布方",
-        "kicker": "商业授权咨询",
-        "title": "申请授权 / 联系发布方",
-        "subtitle": "{{model}} · {{publisher}}",
-        "organization": "机构 / 单位（选填）",
-        "organizationPlaceholder": "例如：XX 医院信息科",
-        "contact": "联系方式（必填）",
-        "contactPlaceholder": "邮箱或手机号，如 name@example.com 或 13800138000",
-        "contactInvalid": "请输入有效的邮箱或手机号",
-        "purpose": "用途说明（必填）",
-        "purposePlaceholder": "打算在什么场景使用该模型、预计规模等",
-        "note": "提交后申请会保存给平台运营方查看，并在配置了通知邮箱时提醒运营方；本站不支持在线下单或支付。",
-        "submit": "提交申请",
-        "submitting": "提交中…",
-        "cancel": "取消",
-        "close": "关闭",
-        "success": "申请已提交，平台运营方可查看这条咨询记录",
-        "failed": "提交失败，请稍后重试。",
-        "duplicate": "你已提交过该模型的授权申请，请勿重复提交。",
-        "catalogChanged": "模型信息已更新，请关闭后刷新页面再提交。"
-      },
       "tabs": {
         "aria": "模型详情",
         "overview": "概览",
@@ -1474,7 +1452,7 @@
   },
   "licenseInquiries": {
     "title": "授权咨询",
-    "lead": "商业授权模型详情页提交的“申请授权 / 联系发布方”记录，按提交时间倒序排列。",
+    "lead": "商业授权模型或数据集详情页提交的“申请授权 / 联系发布方”记录，按提交时间倒序排列。",
     "forbidden": "仅管理员可以查看授权咨询记录。",
     "total": "共 {{count}} 条",
     "refresh": "刷新",
@@ -1483,7 +1461,8 @@
     "loadFailed": "授权咨询记录加载失败。",
     "columns": {
       "time": "时间",
-      "model": "模型 / 发布方",
+      "type": "类型",
+      "name": "模型 / 数据集",
       "user": "提交人",
       "organization": "机构",
       "contact": "联系方式",
@@ -1497,6 +1476,35 @@
       "prev": "上一页",
       "next": "下一页",
       "page": "第 {{page}} / {{total}} 页"
+    },
+    "types": {
+      "model": "模型",
+      "dataset": "数据集"
     }
+  },
+  "licenseInquiry": {
+    "button": "申请授权 / 联系发布方",
+    "title": "申请授权 / 联系发布方",
+    "subtitle": "{{name}} · {{publisher}}",
+    "kind": {
+      "model": "模型",
+      "dataset": "数据集"
+    },
+    "organization": "机构 / 单位（选填）",
+    "organizationPlaceholder": "例如：XX 医院信息科",
+    "contact": "联系方式（必填）",
+    "contactPlaceholder": "邮箱或手机号，如 name@example.com 或 13800138000",
+    "contactInvalid": "请输入有效的邮箱或手机号",
+    "purpose": "用途说明（必填）",
+    "purposePlaceholder": "打算在什么场景使用该{{kind}}、预计规模等",
+    "note": "提交后申请会保存给平台运营方查看，并在配置了通知邮箱时提醒运营方；本站不支持在线下单或支付。",
+    "submit": "提交申请",
+    "submitting": "提交中…",
+    "cancel": "取消",
+    "close": "关闭",
+    "success": "申请已提交，平台运营方可查看这条咨询记录",
+    "failed": "提交失败，请稍后重试。",
+    "duplicate": "你已提交过该{{kind}}的授权申请，请勿重复提交。",
+    "catalogChanged": "{{kind}}信息已更新，请关闭后刷新页面再提交。"
   }
 }

@@ -9,19 +9,21 @@ import (
 
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/middleware"
+	"github.com/suanova/medrouter/internal/model"
 	"github.com/suanova/medrouter/internal/service"
 )
 
 // LicenseInquiryController serves the "申请授权 / 联系发布方" dialog on
-// commercial-licence model detail pages. Submission requires a signed-in user;
-// reading the leads is administrator-only.
+// commercial-licence model and dataset detail pages. Submission requires a
+// signed-in user; reading the leads is administrator-only.
 type LicenseInquiryController struct {
 	inquiries *service.LicenseInquiryService
 	models    *service.ModelCatalog
+	datasets  *service.DatasetCatalog
 }
 
-func NewLicenseInquiryController(inquiries *service.LicenseInquiryService, models *service.ModelCatalog) *LicenseInquiryController {
-	return &LicenseInquiryController{inquiries: inquiries, models: models}
+func NewLicenseInquiryController(inquiries *service.LicenseInquiryService, models *service.ModelCatalog, datasets *service.DatasetCatalog) *LicenseInquiryController {
+	return &LicenseInquiryController{inquiries: inquiries, models: models, datasets: datasets}
 }
 
 type createLicenseInquiryRequest struct {
@@ -34,10 +36,11 @@ type createLicenseInquiryRequest struct {
 	Purpose      string `json:"purpose"`
 }
 
-// Create records one inquiry for a visible commercial model. The model name
-// is resolved from the catalog so alias URLs never split leads across names,
-// and the publisher snapshot comes from the catalog rather than the request.
-func (h *LicenseInquiryController) Create(c *gin.Context) {
+// CreateModel records one inquiry for a visible commercial model. The model
+// name is resolved from the catalog so alias URLs never split leads across
+// names, and the publisher snapshot comes from the catalog rather than the
+// request.
+func (h *LicenseInquiryController) CreateModel(c *gin.Context) {
 	user := middleware.CurrentUser(c)
 	if user == nil {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
@@ -56,21 +59,49 @@ func (h *LicenseInquiryController) Create(c *gin.Context) {
 		common.Fail(c, common.NewAPIError("MODEL_NOT_COMMERCIAL", "This model does not use a commercial licence"))
 		return
 	}
+	h.submit(c, user.ID, user.Username, model.LicenseInquiryResourceModel, detail.Model, detail.Publisher)
+}
 
+// CreateDataset records one inquiry for a visible commercial dataset. Like
+// models, the canonical dataset name and publisher come from the catalog.
+func (h *LicenseInquiryController) CreateDataset(c *gin.Context) {
+	user := middleware.CurrentUser(c)
+	if user == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
+		return
+	}
+	if h.datasets == nil {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_NOT_FOUND", "Dataset not found"))
+		return
+	}
+	detail, found := h.datasets.DetailFor(c.Request.Context(), c.Param("name"), viewerUserID(c))
+	if !found || detail == nil || detail.Dataset == "" {
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "DATASET_NOT_FOUND", "Dataset not found"))
+		return
+	}
+	if !service.IsCommercialLicense(detail.License) {
+		common.Fail(c, common.NewAPIError("DATASET_NOT_COMMERCIAL", "This dataset does not use a commercial licence"))
+		return
+	}
+	h.submit(c, user.ID, user.Username, model.LicenseInquiryResourceDataset, detail.Dataset, detail.Publisher)
+}
+
+func (h *LicenseInquiryController) submit(c *gin.Context, userID int64, username, resourceType, name, publisher string) {
 	var req createLicenseInquiryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_REQUEST", "Invalid request body"))
 		return
 	}
-	if strings.TrimSpace(req.Publisher) != detail.Publisher {
-		common.Fail(c, common.NewAPIError("CATALOG_CHANGED", "Model details changed. Please reload the page and submit again."))
+	if strings.TrimSpace(req.Publisher) != publisher {
+		common.Fail(c, common.NewAPIError("CATALOG_CHANGED", "Details changed. Please reload the page and submit again."))
 		return
 	}
 	inquiry, apiErr := h.inquiries.Create(service.LicenseInquiryInput{
-		ModelName:    detail.Model,
-		Publisher:    detail.Publisher,
-		UserID:       user.ID,
-		Username:     user.Username,
+		ResourceType: resourceType,
+		ResourceName: name,
+		Publisher:    publisher,
+		UserID:       userID,
+		Username:     username,
 		Organization: req.Organization,
 		Contact:      req.Contact,
 		Purpose:      req.Purpose,

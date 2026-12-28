@@ -13,38 +13,48 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { ApiBusinessError, createLicenseInquiry } from '../api'
 import { isValidInquiryContact } from '../labels'
-import type { ModelDetail } from '../types'
+import type { DiscussionKind } from '../types'
 
 const ORG_MAX = 200
 const CONTACT_MAX = 200
 const PURPOSE_MAX = 2000
 
 interface LicenseInquiryDialogProps {
-  detail: ModelDetail
+  kind: DiscussionKind
+  name: string
+  displayName: string
+  publisher: string
   onClose: () => void
 }
 
 // LicenseInquiryDialog collects the details needed to store a commercial
-// licence inquiry for the platform operator. It stays a plain form: the
-// server stores the lead and optionally emails the operator mailbox, so no
-// contact information is published on the page.
-export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogProps) {
+// licence inquiry for the platform operator. It works for both models and
+// datasets: the server stores the lead and optionally emails the operator
+// mailbox, so no contact information is published on the page.
+export function LicenseInquiryDialog({
+  kind,
+  name,
+  displayName,
+  publisher,
+  onClose,
+}: LicenseInquiryDialogProps) {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.user)
   const [organization, setOrganization] = useState('')
   const [contact, setContact] = useState(() => user?.email || user?.phone || '')
   const [purpose, setPurpose] = useState('')
+  const kindLabel = t(`licenseInquiry.kind.${kind}`)
 
   const submit = useMutation({
     mutationFn: () =>
-      createLicenseInquiry(detail.model, {
-        publisher: detail.publisher,
+      createLicenseInquiry(kind, name, {
+        publisher,
         organization: organization.trim(),
         contact: contact.trim(),
         purpose: purpose.trim(),
       }),
     onSuccess: () => {
-      toast.success(t('models.detail.inquiry.success'))
+      toast.success(t('licenseInquiry.success'))
       onClose()
     },
     onError: (error) => {
@@ -55,15 +65,15 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
       }
       if (error instanceof ApiBusinessError) {
         if (error.code === 'INQUIRY_ALREADY_SUBMITTED') {
-          toast.error(t('models.detail.inquiry.duplicate'))
+          toast.error(t('licenseInquiry.duplicate', { kind: kindLabel }))
           return
         }
         if (error.code === 'INVALID_CONTACT') {
-          toast.error(t('models.detail.inquiry.contactInvalid'))
+          toast.error(t('licenseInquiry.contactInvalid'))
           return
         }
         if (error.code === 'CATALOG_CHANGED') {
-          toast.error(t('models.detail.inquiry.catalogChanged'))
+          toast.error(t('licenseInquiry.catalogChanged', { kind: kindLabel }))
           return
         }
         if (error.message) {
@@ -71,7 +81,7 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
           return
         }
       }
-      toast.error(t('models.detail.inquiry.failed'))
+      toast.error(t('licenseInquiry.failed'))
     },
   })
 
@@ -96,37 +106,37 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
     <Dialog
       open
       onClose={closeIfIdle}
-      title={t('models.detail.inquiry.title')}
-      description={t('models.detail.inquiry.subtitle', {
-        model: detail.display_name || detail.model,
-        publisher: detail.publisher || t('models.cards.unknownPublisher'),
+      title={t('licenseInquiry.title')}
+      description={t('licenseInquiry.subtitle', {
+        name: displayName || name,
+        publisher: publisher || t('datasets.cards.unknownPublisher'),
       })}
-      closeLabel={t('models.detail.inquiry.close')}
+      closeLabel={t('licenseInquiry.close')}
       className='max-w-lg'
     >
       <form className='space-y-4' onSubmit={onSubmit}>
         <div className='space-y-2'>
           <Label htmlFor='license-inquiry-organization'>
-            {t('models.detail.inquiry.organization')}
+            {t('licenseInquiry.organization')}
           </Label>
           <Input
             id='license-inquiry-organization'
             value={organization}
             onChange={(event) => setOrganization(event.target.value)}
-            placeholder={t('models.detail.inquiry.organizationPlaceholder')}
+            placeholder={t('licenseInquiry.organizationPlaceholder')}
             maxLength={ORG_MAX}
             disabled={pending}
           />
         </div>
         <div className='space-y-2'>
           <Label htmlFor='license-inquiry-contact'>
-            {t('models.detail.inquiry.contact')}
+            {t('licenseInquiry.contact')}
           </Label>
           <Input
             id='license-inquiry-contact'
             value={contact}
             onChange={(event) => setContact(event.target.value)}
-            placeholder={t('models.detail.inquiry.contactPlaceholder')}
+            placeholder={t('licenseInquiry.contactPlaceholder')}
             maxLength={CONTACT_MAX}
             disabled={pending}
             required
@@ -141,20 +151,20 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
               role='alert'
               className='text-sm text-destructive'
             >
-              {t('models.detail.inquiry.contactInvalid')}
+              {t('licenseInquiry.contactInvalid')}
             </p>
           ) : null}
         </div>
         <div className='space-y-2'>
           <Label htmlFor='license-inquiry-purpose'>
-            {t('models.detail.inquiry.purpose')}
+            {t('licenseInquiry.purpose')}
           </Label>
           <textarea
             id='license-inquiry-purpose'
             className='flex min-h-[96px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
             value={purpose}
             onChange={(event) => setPurpose(event.target.value)}
-            placeholder={t('models.detail.inquiry.purposePlaceholder')}
+            placeholder={t('licenseInquiry.purposePlaceholder', { kind: kindLabel })}
             rows={4}
             maxLength={PURPOSE_MAX}
             disabled={pending}
@@ -162,11 +172,11 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
           />
         </div>
         <p className='rounded-md border border-dashed bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground'>
-          {t('models.detail.inquiry.note')}
+          {t('licenseInquiry.note')}
         </p>
         <div className='flex flex-wrap justify-end gap-2'>
           <Button type='button' variant='outline' onClick={closeIfIdle} disabled={pending}>
-            {t('models.detail.inquiry.cancel')}
+            {t('licenseInquiry.cancel')}
           </Button>
           <Button type='submit' disabled={disabled}>
             {pending ? (
@@ -174,9 +184,7 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
             ) : (
               <Send className='h-4 w-4' aria-hidden='true' />
             )}
-            {pending
-              ? t('models.detail.inquiry.submitting')
-              : t('models.detail.inquiry.submit')}
+            {pending ? t('licenseInquiry.submitting') : t('licenseInquiry.submit')}
           </Button>
         </div>
       </form>

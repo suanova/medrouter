@@ -54,7 +54,8 @@ var (
 )
 
 // LicenseInquiryService stores "申请授权 / 联系发布方" leads from commercial
-// model detail pages, optionally forwarding them to an operator mailbox.
+// model and dataset detail pages, optionally forwarding them to an operator
+// mailbox.
 type LicenseInquiryService struct {
 	cfg   *config.Config
 	email *EmailService
@@ -68,7 +69,8 @@ func NewLicenseInquiryService(cfg *config.Config, email *EmailService) *LicenseI
 // the submitter and administrators.
 type LicenseInquiryDTO struct {
 	ID           int64  `json:"id"`
-	ModelName    string `json:"model"`
+	ResourceType string `json:"resource_type"`
+	Name         string `json:"name"`
 	Publisher    string `json:"publisher"`
 	UserID       int64  `json:"user_id"`
 	Username     string `json:"username"`
@@ -89,7 +91,8 @@ type LicenseInquiryListDTO struct {
 
 // LicenseInquiryInput carries the fields a signed-in user submits.
 type LicenseInquiryInput struct {
-	ModelName    string
+	ResourceType string
+	ResourceName string
 	Publisher    string
 	UserID       int64
 	Username     string
@@ -102,9 +105,16 @@ type LicenseInquiryInput struct {
 // configured. Validation errors are returned as 200/business errors, matching
 // the rest of the API.
 func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInquiryDTO, *common.APIError) {
-	modelName := strings.TrimSpace(input.ModelName)
-	if modelName == "" {
-		return nil, common.NewAPIError("INVALID_REQUEST", "Model name is required")
+	resourceType := strings.TrimSpace(input.ResourceType)
+	if resourceType == "" {
+		resourceType = model.LicenseInquiryResourceModel
+	}
+	if resourceType != model.LicenseInquiryResourceModel && resourceType != model.LicenseInquiryResourceDataset {
+		return nil, common.NewAPIError("INVALID_REQUEST", "Unsupported resource type")
+	}
+	resourceName := strings.TrimSpace(input.ResourceName)
+	if resourceName == "" {
+		return nil, common.NewAPIError("INVALID_REQUEST", "Name is required")
 	}
 	organization := strings.TrimSpace(input.Organization)
 	contact := strings.TrimSpace(input.Contact)
@@ -119,7 +129,8 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 		return nil, apiErr
 	}
 	row := model.LicenseInquiry{
-		ModelName:    modelName,
+		ResourceType: resourceType,
+		ResourceName: resourceName,
 		Publisher:    strings.TrimSpace(input.Publisher),
 		UserID:       input.UserID,
 		Username:     input.Username,
@@ -129,11 +140,12 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 		Status:       model.LicenseInquiryStatusNew,
 	}
 
-	// One open lead per user and model per day keeps a signed-in account from
-	// flooding the operator queue. The check and insert run under a per-key
-	// lock: an in-process mutex for one server plus a PostgreSQL advisory lock
-	// for replicas sharing a database.
-	lockKey := fmt.Sprintf("%d:%s", input.UserID, modelName)
+	// One open lead per user and catalogue entry per day keeps a signed-in
+	// account from flooding the operator queue. The check and insert run under
+	// a per-key lock: an in-process mutex for one server plus a PostgreSQL
+	// advisory lock for replicas sharing a database. The resource type is part
+	// of the key so a model and a dataset sharing a name are independent.
+	lockKey := fmt.Sprintf("%s:%d:%s", resourceType, input.UserID, resourceName)
 	lock, _ := inquiryLocks.LoadOrStore(lockKey, &sync.Mutex{})
 	mutex := lock.(*sync.Mutex)
 	mutex.Lock()
@@ -147,7 +159,7 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 		}
 		var recent int64
 		if err := tx.Model(&model.LicenseInquiry{}).
-			Where("user_id = ? AND model_name = ? AND created_at > ?", input.UserID, modelName, time.Now().UTC().Add(-24*time.Hour)).
+			Where("resource_type = ? AND user_id = ? AND model_name = ? AND created_at > ?", resourceType, input.UserID, resourceName, time.Now().UTC().Add(-24*time.Hour)).
 			Count(&recent).Error; err != nil {
 			return err
 		}
@@ -157,7 +169,7 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 		return tx.Create(&row).Error
 	})
 	if errors.Is(err, errInquiryAlreadySubmitted) {
-		return nil, common.NewAPIError("INQUIRY_ALREADY_SUBMITTED", "You have already submitted an inquiry for this model recently.")
+		return nil, common.NewAPIError("INQUIRY_ALREADY_SUBMITTED", "You have already submitted an inquiry for this item recently.")
 	}
 	if err != nil {
 		log.Printf("ERROR license inquiry: store failed: %v", err)
@@ -165,8 +177,8 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 	}
 	// Contact details stay out of diagnostic logs: only administrators may
 	// read them through the inquiry API.
-	log.Printf("license inquiry: id=%d model=%s publisher=%q user=%d",
-		row.ID, row.ModelName, row.Publisher, row.UserID)
+	log.Printf("license inquiry: id=%d type=%s name=%s publisher=%q user=%d",
+		row.ID, row.ResourceType, row.ResourceName, row.Publisher, row.UserID)
 	s.notify(row)
 
 	dto := licenseInquiryToDTO(row)
@@ -217,15 +229,20 @@ func (s *LicenseInquiryService) notify(row model.LicenseInquiry) {
 	}
 	to := s.cfg.LicenseInquiryNotifyEmail
 	if s.cfg.EmailDebugMode {
-		log.Printf("WARN [email-debug] licence inquiry notification suppressed to=%s inquiry=%d model=%s", to, row.ID, row.ModelName)
+		log.Printf("WARN [email-debug] licence inquiry notification suppressed to=%s inquiry=%d type=%s name=%s", to, row.ID, row.ResourceType, row.ResourceName)
 		return
 	}
-	subject := fmt.Sprintf("[%s] Commercial licence inquiry: %s", s.cfg.SystemName, row.ModelName)
+	resourceLabel := "model"
+	if row.ResourceType == model.LicenseInquiryResourceDataset {
+		resourceLabel = "dataset"
+	}
+	subject := fmt.Sprintf("[%s] Commercial licence inquiry (%s): %s", s.cfg.SystemName, resourceLabel, row.ResourceName)
 	body := fmt.Sprintf(
-		"A user requested a commercial licence for a model listed on %s.\n\n"+
-			"Model: %s\nPublisher: %s\nOrganization: %s\nContact: %s\nIntended use:\n%s\n\n"+
+		"A user requested a commercial licence for a %s listed on %s.\n\n"+
+			"%s: %s\nPublisher: %s\nOrganization: %s\nContact: %s\nIntended use:\n%s\n\n"+
 			"Submitted by: %s (user id %d)\nInquiry id: %d\nTime: %s\n",
-		s.cfg.SystemName, row.ModelName, row.Publisher, row.Organization, row.Contact,
+		resourceLabel, s.cfg.SystemName, strings.ToUpper(resourceLabel[:1])+resourceLabel[1:],
+		row.ResourceName, row.Publisher, row.Organization, row.Contact,
 		row.Purpose, row.Username, row.UserID, row.ID, row.CreatedAt.UTC().Format(time.RFC3339),
 	)
 	go func() {
@@ -311,7 +328,8 @@ func validateInquiryRequired(value string, max int, code, label string) *common.
 func licenseInquiryToDTO(row model.LicenseInquiry) LicenseInquiryDTO {
 	return LicenseInquiryDTO{
 		ID:           row.ID,
-		ModelName:    row.ModelName,
+		ResourceType: row.ResourceType,
+		Name:         row.ResourceName,
 		Publisher:    row.Publisher,
 		UserID:       row.UserID,
 		Username:     row.Username,

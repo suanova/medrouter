@@ -113,7 +113,8 @@ func New(d Deps) *gin.Engine {
 	if d.Inquiries != nil {
 		// Commercial licence inquiries require an account and are read by
 		// administrators only.
-		protected.POST("/models/:name/license-inquiries", d.Inquiries.Create)
+		protected.POST("/models/:name/license-inquiries", d.Inquiries.CreateModel)
+		protected.POST("/datasets/:name/license-inquiries", d.Inquiries.CreateDataset)
 		protected.GET("/admin/license-inquiries", d.Inquiries.List)
 	}
 	protected.GET("/models/:name/files/download", d.Models.Download)
