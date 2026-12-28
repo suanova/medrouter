@@ -89,6 +89,7 @@
   display: flex;
   align-items: center;
   gap: clamp(24px, 4vw, 56px);
+  margin: 0 15px;
   overflow: hidden;
   padding-inline: max(48px, calc((100vw - 1440px) / 2));
   padding-block: 44px 48px;
