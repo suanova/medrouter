@@ -23,13 +23,28 @@ export function preferredTab(
   if (search.tab) {
     return search.tab
   }
-  if (!search.model) {
-    return 'chat'
+  if (needsRunTabRedirect(search, nativeModels)) {
+    return 'run'
+  }
+  return 'chat'
+}
+
+/**
+ * Whether a URL with a native-task model but no explicit tab should be
+ * rewritten to `tab=run`. An explicit tab always wins, so clicking the chat
+ * tab on a `?tab=run&model=<native-task>` link is not redirected back.
+ */
+export function needsRunTabRedirect(
+  search: ChatSearch,
+  nativeModels: Iterable<string> = []
+): boolean {
+  if (search.tab || !search.model) {
+    return false
   }
   for (const name of nativeModels) {
     if (name === search.model) {
-      return 'run'
+      return true
     }
   }
-  return 'chat'
+  return false
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { preferredTab } from './search'
+import { needsRunTabRedirect, preferredTab } from './search'
 
 describe('preferredTab', () => {
   it('keeps an explicit tab', () => {
@@ -21,5 +21,33 @@ describe('preferredTab', () => {
   it('defaults to chat when no model is requested', () => {
     expect(preferredTab({}, ['medcpt-u2-svc'])).toBe('chat')
     expect(preferredTab({ new: '1' }, [])).toBe('chat')
+  })
+})
+describe('needsRunTabRedirect', () => {
+  it('does not override an explicit chat tab on a native-task model link', () => {
+    expect(
+      needsRunTabRedirect(
+        { tab: 'chat', model: 'biomedclip-u2-svc' },
+        ['biomedclip-u2-svc']
+      )
+    ).toBe(false)
+  })
+
+  it('fills in the run tab when a native-task model link has no tab', () => {
+    expect(
+      needsRunTabRedirect({ model: 'biomedclip-u2-svc' }, ['biomedclip-u2-svc'])
+    ).toBe(true)
+  })
+
+  it('leaves explicit tabs and chat models alone', () => {
+    expect(
+      needsRunTabRedirect(
+        { tab: 'run', model: 'biomedclip-u2-svc' },
+        ['biomedclip-u2-svc']
+      )
+    ).toBe(false)
+    expect(
+      needsRunTabRedirect({ model: 'qwen2-5-7b-svc' }, ['biomedclip-u2-svc'])
+    ).toBe(false)
   })
 })
