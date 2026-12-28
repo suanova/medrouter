@@ -1356,7 +1356,11 @@
       "createModel": "创建模型",
       "createDataset": "创建数据集",
       "description": "填写基本信息并选择文件上传；创建完成后会出现在“我的模型 / 我的数据集”中，公开内容其他用户也能看到，私有内容仅自己可见。",
-      "close": "关闭"
+      "close": "关闭",
+      "formDescriptionModel": "我的模型 / 填写基本信息后上传文件。",
+      "formDescriptionDataset": "我的数据集 / 填写基本信息后上传文件。",
+      "cancel": "取消",
+      "requiredHint": "带 * 的字段和上传文件为必填项。"
     },
     "privateDone": "已上传到“我的上传”。"
   },

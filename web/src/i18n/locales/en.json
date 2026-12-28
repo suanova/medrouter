@@ -1364,7 +1364,11 @@
       "createModel": "Create model",
       "createDataset": "Create dataset",
       "description": "Fill in the basic information and choose files. The entry will appear in My Models / My Datasets; public entries are visible to everyone, private entries only to you.",
-      "close": "Close"
+      "close": "Close",
+      "formDescriptionModel": "My models / Fill in the basic details, then upload files.",
+      "formDescriptionDataset": "My datasets / Fill in the basic details, then upload files.",
+      "cancel": "Cancel",
+      "requiredHint": "Fields marked * and uploaded files are required."
     },
     "privateDone": "Uploaded to My Uploads."
   },

@@ -37,6 +37,8 @@ import {
   type UploadReceipt,
 } from './upload-direct'
 
+import './upload.css'
+
 interface UploadStatus {
   enabled: boolean
   direct_upload?: boolean
@@ -716,9 +718,13 @@ export function UploadCreatePanel({
   const failedCount = items.filter((item) => item.state === 'error').length
 
   const registerFields = (
+<div className='upload-basic'>
+  {inlineMetadata ? (
+    <p className='upload-basic-title'>{t('uploads.register.basicTitle')}</p>
+  ) : null}
 <fieldset
   disabled={uploading || regSubmitting || readmeImporting}
-  className='mt-4 grid gap-4 border-0 p-0 sm:grid-cols-2'
+  className='upload-fields mt-4 grid gap-4 border-0 p-0 sm:grid-cols-2'
 >
   <div className='space-y-2'>
     <Label htmlFor='reg-display-name'>
@@ -979,6 +985,7 @@ export function UploadCreatePanel({
     ) : null}
   </div>
 </fieldset>
+</div>
   )
 
   if (statusQuery.isLoading) {
@@ -998,7 +1005,7 @@ export function UploadCreatePanel({
   }
 
   return (
-    <div className={plain ? 'space-y-5' : 'space-y-6'}>
+    <div className={cn('upload-panel', plain ? 'space-y-5' : 'space-y-6')}>
             <div className={plain ? 'space-y-5' : 'rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'}>
               <div className={cn('grid gap-5', showKindSelector && 'sm:grid-cols-2')}>
                 {showKindSelector ? (
@@ -1023,36 +1030,56 @@ export function UploadCreatePanel({
                   </div>
                 ) : null}
 
-                <div className='space-y-2'>
+                <div className='upload-visibility space-y-2'>
                   <Label className='block'>{t('uploads.visibility.label')}</Label>
-                  <SegmentedControl
-                    value={visibility}
-                    disabled={uploading}
-                    ariaLabel={t('uploads.visibility.label')}
-                    onChange={setVisibility}
-                    options={[
-                      {
-                        value: 'private',
-                        label: t('uploads.visibility.private'),
-                        icon: (
-                          <Lock
-                            aria-hidden='true'
-                            className='h-3.5 w-3.5'
-                          />
-                        ),
-                      },
-                      {
-                        value: 'public',
-                        label: t('uploads.visibility.public'),
-                        icon: (
-                          <Globe
-                            aria-hidden='true'
-                            className='h-3.5 w-3.5'
-                          />
-                        ),
-                      },
-                    ]}
-                  />
+                  <div
+                    className='grid gap-3 sm:grid-cols-2'
+                    role='radiogroup'
+                    aria-label={t('uploads.visibility.label')}
+                  >
+                    {(['private', 'public'] as const).map((value) => {
+                      const selected = visibility === value
+                      const Icon = value === 'private' ? Lock : Globe
+                      return (
+                        <button
+                          key={value}
+                          type='button'
+                          role='radio'
+                          aria-checked={selected}
+                          disabled={uploading}
+                          onClick={() => setVisibility(value)}
+                          className={cn('upload-vis-card', selected && 'is-active')}
+                        >
+                          <span className='flex items-center gap-1.5 text-[13px] font-bold'>
+                            <span
+                              aria-hidden='true'
+                              className={cn(
+                                'inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border',
+                                selected ? 'border-primary' : 'border-muted-foreground/50'
+                              )}
+                            >
+                              {selected ? (
+                                <span className='h-2 w-2 rounded-full bg-primary' />
+                              ) : null}
+                            </span>
+                            <Icon aria-hidden='true' className='h-3.5 w-3.5' />
+                            {t(
+                              value === 'private'
+                                ? 'uploads.visibility.private'
+                                : 'uploads.visibility.public'
+                            )}
+                          </span>
+                          <span className='mt-1 block pl-5 text-xs text-muted-foreground'>
+                            {t(
+                              value === 'private'
+                                ? 'uploads.visibility.privateHint'
+                                : 'uploads.visibility.publicHint'
+                            )}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -1068,18 +1095,13 @@ export function UploadCreatePanel({
                 <p className='text-xs text-muted-foreground'>
                   {t('uploads.name.hint')}
                 </p>
-                <p className='text-xs text-muted-foreground'>
-                  {visibility === 'private'
-                    ? t('uploads.visibility.privateHint')
-                    : t('uploads.visibility.publicHint')}
-                </p>
               </div>
 
               {inlineMetadata ? (
                 <div className='mt-5'>{registerFields}</div>
               ) : null}
 
-              <div className='mt-5 space-y-3'>
+              <div className='upload-files-box mt-5 space-y-3'>
                 <Label>{t('uploads.files.label')}</Label>
                 <div className='flex flex-wrap gap-2'>
                   <Button
@@ -1201,23 +1223,39 @@ export function UploadCreatePanel({
                 <p className='mt-4 text-sm text-destructive'>{formError}</p>
               ) : null}
 
-              <div className='mt-5 flex items-center justify-end gap-3'>
-                <Button
-                  type='button'
-                  disabled={
-                    uploading ||
-                    readmeImporting ||
-                    (inlineMetadata && (regSubmitting || Boolean(regReceipt)))
-                  }
-                  onClick={() => void startUpload()}
-                >
-                  {uploading ? (
-                    <Loader2 aria-hidden='true' className='h-4 w-4 animate-spin' />
-                  ) : (
-                    <Upload aria-hidden='true' className='h-4 w-4' />
-                  )}
-                  {uploading ? t('uploads.uploading') : t('uploads.submit')}
-                </Button>
+              <div className='upload-footer mt-5 flex flex-wrap items-center justify-between gap-3'>
+                <p className='text-xs text-muted-foreground'>
+                  {t('uploads.dialog.requiredHint')}
+                </p>
+                <div className='flex items-center gap-3'>
+                  {onClose ? (
+                    <Button
+                      type='button'
+                      variant='outline'
+                      className='h-10 rounded-lg bg-card px-5'
+                      onClick={onClose}
+                    >
+                      {t('uploads.dialog.cancel')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type='button'
+                    className='upload-submit h-10 rounded-lg px-5'
+                    disabled={
+                      uploading ||
+                      readmeImporting ||
+                      (inlineMetadata && (regSubmitting || Boolean(regReceipt)))
+                    }
+                    onClick={() => void startUpload()}
+                  >
+                    {uploading ? (
+                      <Loader2 aria-hidden='true' className='h-4 w-4 animate-spin' />
+                    ) : (
+                      <Upload aria-hidden='true' className='h-4 w-4' />
+                    )}
+                    {uploading ? t('uploads.uploading') : t('uploads.submit')}
+                  </Button>
+                </div>
               </div>
 
               {inlineMetadata && regError ? (
