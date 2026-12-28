@@ -172,6 +172,7 @@ export interface ModelDetail extends CatalogStatus, ModelSummary {
 }
 
 export interface LicenseInquiryInput {
+  publisher: string
   organization: string
   contact: string
   purpose: string

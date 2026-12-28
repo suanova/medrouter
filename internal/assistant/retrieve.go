@@ -63,6 +63,26 @@ func (k *Knowledge) HasDomainSignal(question string) bool {
 			return true
 		}
 	}
+	for _, term := range directLicensingTerms {
+		if strings.Contains(normalized, term) {
+			return true
+		}
+	}
+	hasCommercial := false
+	for _, term := range commercialTerms {
+		if strings.Contains(normalized, term) {
+			hasCommercial = true
+			break
+		}
+	}
+	if !hasCommercial {
+		return false
+	}
+	for _, term := range commercialContextTerms {
+		if strings.Contains(normalized, term) {
+			return true
+		}
+	}
 	return false
 }
 

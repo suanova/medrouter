@@ -103,6 +103,7 @@ func TestLicenseInquiryCreateForCommercialModel(t *testing.T) {
 	engine := licenseInquiryTestEngine(t, user)
 
 	status, body := postInquiry(t, engine, "dipath-2d-unet", map[string]string{
+		"publisher":    "Dipath",
 		"organization": "西安某医院",
 		"contact":      "alice@example.com",
 		"purpose":      "病理辅助诊断试点",
@@ -124,8 +125,9 @@ func TestLicenseInquiryRejectsNonCommercialModel(t *testing.T) {
 	engine := licenseInquiryTestEngine(t, user)
 
 	_, body := postInquiry(t, engine, "biomedbert", map[string]string{
-		"contact": "alice@example.com",
-		"purpose": "试点",
+		"publisher": "",
+		"contact":   "alice@example.com",
+		"purpose":   "试点",
 	})
 	if body["success"] != false || body["code"] != "MODEL_NOT_COMMERCIAL" {
 		t.Fatalf("body = %v", body)
@@ -135,8 +137,9 @@ func TestLicenseInquiryRejectsNonCommercialModel(t *testing.T) {
 func TestLicenseInquiryRequiresSignIn(t *testing.T) {
 	engine := licenseInquiryTestEngine(t, nil)
 	status, body := postInquiry(t, engine, "dipath-2d-unet", map[string]string{
-		"contact": "alice@example.com",
-		"purpose": "试点",
+		"publisher": "Dipath",
+		"contact":   "alice@example.com",
+		"purpose":   "试点",
 	})
 	if status != http.StatusUnauthorized || body["code"] != "UNAUTHENTICATED" {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -147,8 +150,9 @@ func TestLicenseInquiryAdminList(t *testing.T) {
 	user := &model.User{ID: 5, Username: "alice", Role: model.RoleCommon, Status: model.StatusEnabled}
 	engine := licenseInquiryTestEngine(t, user)
 	postInquiry(t, engine, "dipath-2d-unet", map[string]string{
-		"contact": "alice@example.com",
-		"purpose": "试点",
+		"publisher": "Dipath",
+		"contact":   "alice@example.com",
+		"purpose":   "试点",
 	})
 
 	// Regular users cannot read leads.
@@ -161,8 +165,9 @@ func TestLicenseInquiryAdminList(t *testing.T) {
 	// Administrators see the stored lead.
 	adminEngine := licenseInquiryTestEngine(t, &model.User{ID: 1, Username: "root", Role: model.RoleRoot, Status: model.StatusEnabled})
 	postInquiry(t, adminEngine, "dipath-2d-unet", map[string]string{
-		"contact": "bob@example.com",
-		"purpose": "试点",
+		"publisher": "Dipath",
+		"contact":   "bob@example.com",
+		"purpose":   "试点",
 	})
 	rec = httptest.NewRecorder()
 	adminEngine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/license-inquiries", nil))
@@ -183,5 +188,19 @@ func TestLicenseInquiryAdminList(t *testing.T) {
 	}
 	if !out.Success || out.Data.Total != 1 || len(out.Data.Inquiries) != 1 || out.Data.Inquiries[0].Contact != "bob@example.com" {
 		t.Fatalf("out = %+v", out)
+	}
+}
+
+func TestLicenseInquiryRejectsChangedPublisher(t *testing.T) {
+	user := &model.User{ID: 5, Username: "alice", Role: model.RoleCommon, Status: model.StatusEnabled}
+	engine := licenseInquiryTestEngine(t, user)
+
+	_, body := postInquiry(t, engine, "dipath-2d-unet", map[string]string{
+		"publisher": "SomeoneElse",
+		"contact":   "alice@example.com",
+		"purpose":   "试点",
+	})
+	if body["success"] != false || body["code"] != "CATALOG_CHANGED" {
+		t.Fatalf("body = %v", body)
 	}
 }

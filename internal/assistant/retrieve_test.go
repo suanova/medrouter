@@ -43,6 +43,8 @@ func TestUnrelatedQuestionsAreGated(t *testing.T) {
 		"今天天气怎么样",
 		"为什么我的膝盖疼",
 		"what's the weather like today",
+		"帮我写一份采购合同",
+		"How do I purchase a bicycle?",
 	} {
 		if knowledge.HasDomainSignal(question) {
 			t.Errorf("%q must not pass the domain gate", question)
@@ -73,6 +75,7 @@ func TestCommercialModelQuestionsHitTheTopic(t *testing.T) {
 	for _, question := range []string{
 		"我想获取一个商业授权的模型，怎么联系发布方？",
 		"怎么申请授权",
+		"怎么联系发布方",
 		"How can I buy a commercial model?",
 	} {
 		if !knowledge.HasDomainSignal(question) {

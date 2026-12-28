@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -24,6 +25,10 @@ func NewLicenseInquiryController(inquiries *service.LicenseInquiryService, model
 }
 
 type createLicenseInquiryRequest struct {
+	// Publisher is the publisher shown in the dialog the user submitted from.
+	// Comparing it with the catalog rejects a lead that would be attributed
+	// to a different publisher after an intervening catalog update.
+	Publisher    string `json:"publisher"`
 	Organization string `json:"organization"`
 	Contact      string `json:"contact"`
 	Purpose      string `json:"purpose"`
@@ -55,6 +60,10 @@ func (h *LicenseInquiryController) Create(c *gin.Context) {
 	var req createLicenseInquiryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusBadRequest, "INVALID_REQUEST", "Invalid request body"))
+		return
+	}
+	if strings.TrimSpace(req.Publisher) != detail.Publisher {
+		common.Fail(c, common.NewAPIError("CATALOG_CHANGED", "Model details changed. Please reload the page and submit again."))
 		return
 	}
 	inquiry, apiErr := h.inquiries.Create(service.LicenseInquiryInput{

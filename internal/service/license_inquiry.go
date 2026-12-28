@@ -1,11 +1,17 @@
 package service
 
 import (
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"log"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
+
+	"gorm.io/gorm"
 
 	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
@@ -23,14 +29,29 @@ const (
 // IsCommercialLicense reports whether a catalogue licence value denotes a
 // commercial licence. The catalogue stores publisher-declared values such as
 // "商业化授权" or "Commercial", so the check is a substring match rather than
-// an enum.
+// an enum. Explicit negative labels such as "non-commercial" or "非商业授权"
+// contain the positive substring and must be rejected first.
 func IsCommercialLicense(license string) bool {
 	value := strings.TrimSpace(license)
 	if value == "" {
 		return false
 	}
-	return strings.Contains(value, "商业") || strings.Contains(strings.ToLower(value), "commercial")
+	lower := strings.ToLower(value)
+	if strings.Contains(value, "非商业") ||
+		strings.Contains(lower, "non-commercial") ||
+		strings.Contains(lower, "noncommercial") {
+		return false
+	}
+	return strings.Contains(value, "商业") || strings.Contains(lower, "commercial")
 }
+
+var (
+	errInquiryAlreadySubmitted = errors.New("inquiry already submitted")
+	inquiryLocks               sync.Map
+	inquiryPhoneAllowed        = regexp.MustCompile(`^[0-9+\-().\s]+$`)
+	inquiryDigits              = regexp.MustCompile(`^[0-9]+$`)
+	inquiryMainlandMobile      = regexp.MustCompile(`^1[3-9]\d{9}$`)
+)
 
 // LicenseInquiryService stores "申请授权 / 联系发布方" leads from commercial
 // model detail pages, optionally forwarding them to an operator mailbox.
@@ -97,20 +118,6 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 	if apiErr := validateInquiryRequired(purpose, licenseInquiryPurposeMax, "INVALID_PURPOSE", "Intended use"); apiErr != nil {
 		return nil, apiErr
 	}
-	// One open lead per user and model per day keeps a signed-in account from
-	// flooding the notification mailbox; the submitter already has the
-	// confirmation and can be contacted through the contact left the first time.
-	var recent int64
-	if err := model.DB.Model(&model.LicenseInquiry{}).
-		Where("user_id = ? AND model_name = ? AND created_at > ?", input.UserID, modelName, time.Now().UTC().Add(-24*time.Hour)).
-		Count(&recent).Error; err != nil {
-		log.Printf("ERROR license inquiry: duplicate check failed: %v", err)
-		return nil, common.NewAPIError("INTERNAL_ERROR", "Could not save the request")
-	}
-	if recent > 0 {
-		return nil, common.NewAPIError("INQUIRY_ALREADY_SUBMITTED", "You have already submitted an inquiry for this model recently; we will contact you through the details you left")
-	}
-
 	row := model.LicenseInquiry{
 		ModelName:    modelName,
 		Publisher:    strings.TrimSpace(input.Publisher),
@@ -121,12 +128,45 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 		Purpose:      purpose,
 		Status:       model.LicenseInquiryStatusNew,
 	}
-	if err := model.DB.Create(&row).Error; err != nil {
+
+	// One open lead per user and model per day keeps a signed-in account from
+	// flooding the operator queue. The check and insert run under a per-key
+	// lock: an in-process mutex for one server plus a PostgreSQL advisory lock
+	// for replicas sharing a database.
+	lockKey := fmt.Sprintf("%d:%s", input.UserID, modelName)
+	lock, _ := inquiryLocks.LoadOrStore(lockKey, &sync.Mutex{})
+	mutex := lock.(*sync.Mutex)
+	mutex.Lock()
+	defer mutex.Unlock()
+
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		if tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", inquiryAdvisoryKey(lockKey)).Error; err != nil {
+				return err
+			}
+		}
+		var recent int64
+		if err := tx.Model(&model.LicenseInquiry{}).
+			Where("user_id = ? AND model_name = ? AND created_at > ?", input.UserID, modelName, time.Now().UTC().Add(-24*time.Hour)).
+			Count(&recent).Error; err != nil {
+			return err
+		}
+		if recent > 0 {
+			return errInquiryAlreadySubmitted
+		}
+		return tx.Create(&row).Error
+	})
+	if errors.Is(err, errInquiryAlreadySubmitted) {
+		return nil, common.NewAPIError("INQUIRY_ALREADY_SUBMITTED", "You have already submitted an inquiry for this model recently.")
+	}
+	if err != nil {
 		log.Printf("ERROR license inquiry: store failed: %v", err)
 		return nil, common.NewAPIError("INTERNAL_ERROR", "Could not save the request")
 	}
-	log.Printf("license inquiry: id=%d model=%s publisher=%q user=%d contact=%q",
-		row.ID, row.ModelName, row.Publisher, row.UserID, row.Contact)
+	// Contact details stay out of diagnostic logs: only administrators may
+	// read them through the inquiry API.
+	log.Printf("license inquiry: id=%d model=%s publisher=%q user=%d",
+		row.ID, row.ModelName, row.Publisher, row.UserID)
 	s.notify(row)
 
 	dto := licenseInquiryToDTO(row)
@@ -176,6 +216,10 @@ func (s *LicenseInquiryService) notify(row model.LicenseInquiry) {
 		return
 	}
 	to := s.cfg.LicenseInquiryNotifyEmail
+	if s.cfg.EmailDebugMode {
+		log.Printf("WARN [email-debug] licence inquiry notification suppressed to=%s inquiry=%d model=%s", to, row.ID, row.ModelName)
+		return
+	}
 	subject := fmt.Sprintf("[%s] Commercial licence inquiry: %s", s.cfg.SystemName, row.ModelName)
 	body := fmt.Sprintf(
 		"A user requested a commercial licence for a model listed on %s.\n\n"+
@@ -195,10 +239,56 @@ func validateInquiryContact(contact string) *common.APIError {
 	if apiErr := validateInquiryRequired(contact, licenseInquiryContactMax, "INVALID_CONTACT", "Contact"); apiErr != nil {
 		return apiErr
 	}
-	if common.ValidateEmail(contact) == nil || common.ValidatePhone(contact) == nil {
+	if common.ValidateEmail(contact) == nil || isValidInquiryPhone(contact) {
 		return nil
 	}
 	return common.NewAPIError("INVALID_CONTACT", "Contact must be a valid email address or phone number")
+}
+
+// isValidInquiryPhone is the inquiry-specific phone check. Unlike the SMS
+// destination validator in common it accepts landlines (for example
+// "+86 10 6552 1234"), and it rejects unsupported characters instead of
+// stripping them so "WeChat: alice13800138000" cannot pass as a phone number.
+func isValidInquiryPhone(raw string) bool {
+	value := strings.TrimSpace(raw)
+	if value == "" || !inquiryPhoneAllowed.MatchString(value) {
+		return false
+	}
+	compact := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "", ".", "").Replace(value)
+	if compact == "" {
+		return false
+	}
+	if strings.HasPrefix(compact, "00") {
+		compact = "+" + compact[2:]
+	}
+	if strings.HasPrefix(compact, "+") {
+		digits := compact[1:]
+		if !inquiryDigits.MatchString(digits) {
+			return false
+		}
+		if strings.HasPrefix(digits, "86") {
+			national := digits[2:]
+			return len(national) >= 9 && len(national) <= 12
+		}
+		return len(digits) >= 8 && len(digits) <= 15 && digits[0] != '0'
+	}
+	if !inquiryDigits.MatchString(compact) {
+		return false
+	}
+	if inquiryMainlandMobile.MatchString(compact) {
+		return true
+	}
+	if strings.HasPrefix(compact, "86") && len(compact) == 13 && inquiryMainlandMobile.MatchString(compact[2:]) {
+		return true
+	}
+	// Domestic landline: area code starting with 0 plus a 7-8 digit number.
+	return strings.HasPrefix(compact, "0") && len(compact) >= 10 && len(compact) <= 12
+}
+
+func inquiryAdvisoryKey(key string) int64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(key))
+	return int64(h.Sum64())
 }
 
 func validateInquiryField(value string, max int, label string) *common.APIError {

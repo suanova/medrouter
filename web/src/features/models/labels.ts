@@ -44,18 +44,40 @@ export function formatList(values: string[] | undefined): string {
 // or "Commercial", so a substring match mirrors the server-side check.
 export function isCommercialLicense(license: string | null | undefined): boolean {
   if (!license) return false
-  return license.includes('商业') || license.toLowerCase().includes('commercial')
+  const lower = license.toLowerCase()
+  if (
+    license.includes('非商业') ||
+    lower.includes('non-commercial') ||
+    lower.includes('noncommercial')
+  ) {
+    return false
+  }
+  return license.includes('商业') || lower.includes('commercial')
 }
 
 // isValidInquiryContact mirrors the server's rule: a contact must be a valid
-// email address or phone number so the publisher can actually reach the lead.
+// email address or phone number. The phone branch accepts domestic and
+// international landlines too, and rejects unsupported characters instead of
+// stripping them so "WeChat: alice13800138000" cannot pass.
 export function isValidInquiryContact(value: string | null | undefined): boolean {
   const trimmed = (value ?? '').trim()
   if (!trimmed) return false
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return true
-  const compact = trimmed.replace(/[\s\-()]/g, '')
-  return (
-    /^(?:\+?86)?1[3-9]\d{9}$/.test(compact) ||
-    /^\+[1-9]\d{7,14}$/.test(compact)
-  )
+  if (!/^[0-9+\-().\s]+$/.test(trimmed)) return false
+  let compact = trimmed.replace(/[\s\-().]/g, '')
+  if (!compact) return false
+  if (compact.startsWith('00')) compact = `+${compact.slice(2)}`
+  if (compact.startsWith('+')) {
+    const digits = compact.slice(1)
+    if (!/^\d+$/.test(digits)) return false
+    if (digits.startsWith('86')) {
+      const national = digits.slice(2)
+      return national.length >= 9 && national.length <= 12
+    }
+    return digits.length >= 8 && digits.length <= 15 && digits[0] !== '0'
+  }
+  if (!/^\d+$/.test(compact)) return false
+  if (/^1[3-9]\d{9}$/.test(compact)) return true
+  if (/^861[3-9]\d{9}$/.test(compact)) return true
+  return /^0\d{9,11}$/.test(compact)
 }

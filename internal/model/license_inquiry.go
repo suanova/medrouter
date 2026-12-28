@@ -15,7 +15,7 @@ const (
 // shown publicly.
 type LicenseInquiry struct {
 	ID           int64     `gorm:"primaryKey" json:"id"`
-	ModelName    string    `gorm:"size:128;not null;index" json:"model"`
+	ModelName    string    `gorm:"size:256;not null;index" json:"model"`
 	Publisher    string    `gorm:"size:120" json:"publisher"`
 	UserID       int64     `gorm:"not null;index" json:"user_id"`
 	Username     string    `gorm:"size:32" json:"username"`

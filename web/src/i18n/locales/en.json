@@ -275,13 +275,15 @@
         "contactInvalid": "Enter a valid email address or phone number",
         "purpose": "Intended use (required)",
         "purposePlaceholder": "Where and how you plan to use this model, expected scale, etc.",
-        "note": "Your request is stored and forwarded to the platform operator and the publisher, who will contact you through the details you leave. This site does not support online ordering or payment.",
+        "note": "Your request is stored for the platform operator to review and, when a notification mailbox is configured, the operator is emailed. This site does not support online ordering or payment.",
         "submit": "Submit request",
         "submitting": "Submitting…",
         "cancel": "Cancel",
         "close": "Close",
-        "success": "Request submitted. We will get in touch soon.",
-        "failed": "Could not submit the request. Please try again."
+        "success": "Request submitted. Platform operators can review it.",
+        "failed": "Could not submit the request. Please try again.",
+        "duplicate": "You have already submitted an inquiry for this model. Please do not submit it again.",
+        "catalogChanged": "Model details changed. Please close, reload the page, and submit again."
       },
       "tabs": {
         "aria": "Model details",

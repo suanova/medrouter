@@ -1,9 +1,12 @@
 package service
 
 import (
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/suanova/medrouter/internal/common"
 	"github.com/suanova/medrouter/internal/config"
 	"github.com/suanova/medrouter/internal/model"
 )
@@ -20,6 +23,10 @@ func TestIsCommercialLicense(t *testing.T) {
 		{"Apache-2.0", false},
 		{"MIT", false},
 		{"", false},
+		{"non-commercial", false},
+		{"Non-Commercial", false},
+		{"非商业授权", false},
+		{"非商业化授权", false},
 	}
 	for _, tc := range cases {
 		if got := IsCommercialLicense(tc.license); got != tc.want {
@@ -147,7 +154,10 @@ func TestLicenseInquiryRequiresEmailOrPhoneContact(t *testing.T) {
 	favoriteTestDB(t)
 	svc := NewLicenseInquiryService(&config.Config{}, nil)
 
-	for _, contact := range []string{"abc", "12345", "WeChat: alice"} {
+	for _, contact := range []string{
+		"abc", "12345", "WeChat: alice",
+		"WeChat: alice13800138000", "not-an-email-13800138000@",
+	} {
 		_, apiErr := svc.Create(LicenseInquiryInput{
 			ModelName: "dipath-2d-unet",
 			UserID:    11,
@@ -159,13 +169,62 @@ func TestLicenseInquiryRequiresEmailOrPhoneContact(t *testing.T) {
 		}
 	}
 
-	// A phone number is accepted just like an email address.
-	if _, apiErr := svc.Create(LicenseInquiryInput{
+	// Mobile, landline and international numbers are accepted just like an
+	// email address.
+	for i, contact := range []string{"13800138000", "+86 10 6552 1234", "008613800138000"} {
+		if _, apiErr := svc.Create(LicenseInquiryInput{
+			ModelName: fmt.Sprintf("model-%d", i),
+			UserID:    11,
+			Contact:   contact,
+			Purpose:   "试点",
+		}); apiErr != nil {
+			t.Fatalf("phone contact %q rejected: %v", contact, apiErr)
+		}
+	}
+}
+
+func TestLicenseInquiryDuplicateCheckIsSerialized(t *testing.T) {
+	favoriteTestDB(t)
+	svc := NewLicenseInquiryService(&config.Config{}, nil)
+	input := LicenseInquiryInput{
 		ModelName: "dipath-2d-unet",
-		UserID:    11,
-		Contact:   "13800138000",
+		UserID:    12,
+		Contact:   "alice@example.com",
 		Purpose:   "试点",
-	}); apiErr != nil {
-		t.Fatalf("phone contact rejected: %v", apiErr)
+	}
+
+	var wg sync.WaitGroup
+	results := make(chan *common.APIError, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := svc.Create(input)
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	successes, duplicates := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			successes++
+		case err.Code == "INQUIRY_ALREADY_SUBMITTED":
+			duplicates++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if successes != 1 || duplicates != 1 {
+		t.Fatalf("successes=%d duplicates=%d, want 1 and 1", successes, duplicates)
+	}
+	var count int64
+	if err := model.DB.Model(&model.LicenseInquiry{}).Count(&count).Error; err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("stored rows = %d, want 1", count)
 	}
 }

@@ -30,7 +30,7 @@ cuberouter 的 account-assistant 是「模型 → 工具 → 模型」的循环�
 | `account` | 支持哪些注册和登录方式？ |
 | `limits` | 有哪些使用限制？ |
 
-知识库里另有 `model-detail`、`commercial-models`、`datasets`、`finetune`、`privacy` 五个条目，只能通过自由提问命中。
+知识库里另有 `model-detail`、`datasets`、`finetune`、`privacy` 四个条目，只能通过自由提问命中。
 
 ## 接口
 

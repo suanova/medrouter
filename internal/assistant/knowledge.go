@@ -143,15 +143,15 @@ var topics = []Topic{
 		BodyEN: "Models whose licence is marked as a commercial licence (for example “商业化授权”) cannot be used under an open licence. " +
 			"Open the model's detail page and click “Request a licence / Contact the publisher” next to the model name. " +
 			"After signing in, leave your organization, a contact (email or phone) and the intended use. " +
-			"MedRouter stores the request and forwards it to the platform operator and the publisher, " +
-			"who will get back to you through the contact you provided. " +
+			"MedRouter stores the request for the platform operator to review and notifies the operator mailbox when configured; " +
+			"it does not forward the request to the publisher automatically, and a reply is not guaranteed. " +
 			"This is a licence inquiry, not an online purchase — the site does not take payment or grant licences automatically. " +
-			"You can list every commercial-licensed model in the model library with the licence filter.",
+			"You can list models whose licence is labelled 商业化授权 in the model library with the licence filter.",
 		BodyZH: "许可标注为商业化授权（如“商业化授权”）的模型，不能按开源许可直接使用。" +
 			"打开模型详情页，点击标题旁的“申请授权 / 联系发布方”，登录后填写机构、联系方式（邮箱或手机）和用途说明。" +
-			"MedRouter 会保存这条申请并转交给平台运营方与发布方，对方会通过你留的联系方式对接。" +
+			"MedRouter 会保存这条申请供平台运营方查看，并在配置了通知邮箱时提醒运营方；不会自动转交给发布方，也不保证回复。" +
 			"这是授权咨询申请，不是线上下单——站点不支持在线支付，也不会自动发放授权。" +
-			"可以在模型库用“许可”筛选查看所有商业化授权的模型。",
+			"可以在模型库用“许可”筛选查看许可标注为“商业化授权”的模型。",
 		Links: []Link{
 			{Path: "/models?license=%E5%95%86%E4%B8%9A%E5%8C%96%E6%8E%88%E6%9D%83", LabelEN: "Browse commercial models", LabelZH: "浏览商业化授权模型"},
 			{Path: "/models", LabelEN: "Model library", LabelZH: "模型库"},
@@ -337,11 +337,32 @@ var domainTerms = []string{
 	"medrouter",
 	"模型", "数据集", "数据", "工作室", "对话", "账号", "账户", "登录", "注册", "密码", "验证码",
 	"微调", "部署", "推理", "工作区", "下载", "上传", "预览", "文件", "版本", "许可", "证据",
-	"配额", "限制", "收费", "价格", "隐私", "协议", "商业", "商用", "购买", "采购", "询价", "报价", "商务", "授权", "发布方", "厂商",
+	"配额", "限制", "收费", "价格", "隐私", "协议",
 	"model", "dataset", "studio", "chat", "account", "login", "sign", "password", "code",
 	"finetune", "fine-tune", "deploy", "inference", "workspace", "download", "upload",
 	"preview", "file", "version", "licence", "license", "evidence", "quota", "limit",
-	"price", "privacy", "terms", "commercial", "purchase", "vendor", "licensing",
+	"price", "privacy", "terms",
+}
+
+// commercialTerms describe buying or licensing in general. They only count as
+// a domain signal next to licensing context such as 模型/许可/授权/MedRouter,
+// so questions like "帮我写一份采购合同" or "How do I purchase a bicycle?" stay
+// out of scope and never reach the model provider.
+var commercialTerms = []string{
+	"商业", "商用", "购买", "采购", "询价", "报价", "商务", "发布方", "厂商",
+	"commercial", "purchase", "procure", "quote", "vendor", "licensing", "buy",
+}
+
+var commercialContextTerms = []string{
+	"模型", "许可", "授权", "medrouter", "model", "license", "licence", "平台", "站点", "网站",
+}
+
+// directLicensingTerms are unambiguous licensing questions that need no other
+// context to pass the gate.
+var directLicensingTerms = []string{
+	"申请授权", "授权申请", "商业授权", "商业化授权", "联系发布方",
+	"request a licence", "request a license", "license inquiry", "licence inquiry",
+	"contact publisher", "publisher contact",
 }
 
 // Knowledge is the read-only knowledge base.
