@@ -16,7 +16,7 @@ import { ChatThread } from './components/chat-thread'
 import { ConversationList } from './components/conversation-list'
 import { useChatConversations } from './hooks/use-chat-conversations'
 import { useChatPolling, useChatTask } from './hooks/use-chat-task'
-import { preferredTab } from './search'
+import { needsRunTabRedirect, preferredTab } from './search'
 import type { ChatAttachment } from './types'
 
 export function ChatPage() {
@@ -64,15 +64,16 @@ export function ChatPage() {
       ),
     [workspacesQuery.data]
   )
-  const requestedNative = Boolean(search.model && nativeModels.has(search.model))
+  const redirectToRunTab = needsRunTabRedirect(search, nativeModels)
   const tab = preferredTab(search, nativeModels)
   const launched = useRef('')
   const refetched = useRef('')
 
   // Make the address bar agree with the tab that was chosen, so the URL can be
-  // copied and shared and still land on the same place.
+  // copied and shared and still land on the same place. Only fill in a missing
+  // tab: an explicit tab selection always wins.
   useEffect(() => {
-    if (!requestedNative || search.tab === 'run') {
+    if (!redirectToRunTab) {
       return
     }
     void navigate({
@@ -80,7 +81,7 @@ export function ChatPage() {
       search: { ...search, tab: 'run' },
       replace: true,
     })
-  }, [navigate, requestedNative, search])
+  }, [navigate, redirectToRunTab, search])
 
   // The Studio Open button lands here with model=<inference service> and a
   // unique nonce. Create a fresh conversation once the model list confirms the
