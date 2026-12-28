@@ -8,6 +8,7 @@ import { apiErrorMessage } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { createLicenseInquiry } from '../api'
+import { isValidInquiryContact } from '../labels'
 import type { ModelDetail } from '../types'
 
 const ORG_MAX = 200
@@ -54,7 +55,10 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
     },
   })
 
-  const disabled = !contact.trim() || !purpose.trim() || submit.isPending
+  const contactValue = contact.trim()
+  const contactInvalid = contactValue.length > 0 && !isValidInquiryContact(contactValue)
+  const disabled =
+    !contactValue || contactInvalid || !purpose.trim() || submit.isPending
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -122,7 +126,13 @@ export function LicenseInquiryDialog({ detail, onClose }: LicenseInquiryDialogPr
               maxLength={CONTACT_MAX}
               disabled={submit.isPending}
               required
+              aria-invalid={contactInvalid || undefined}
             />
+            {contactInvalid ? (
+              <span className='ml-inquiry-error' role='alert'>
+                {t('models.detail.inquiry.contactInvalid')}
+              </span>
+            ) : null}
           </label>
           <label className='ml-inquiry-field'>
             <span>{t('models.detail.inquiry.purpose')}</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isCommercialLicense } from './labels'
+import { isCommercialLicense, isValidInquiryContact } from './labels'
 
 describe('isCommercialLicense', () => {
   it('recognises commercial licence values', () => {
@@ -15,5 +15,22 @@ describe('isCommercialLicense', () => {
     expect(isCommercialLicense('MIT')).toBe(false)
     expect(isCommercialLicense('')).toBe(false)
     expect(isCommercialLicense(undefined)).toBe(false)
+  })
+})
+
+describe('isValidInquiryContact', () => {
+  it('accepts email addresses and phone numbers', () => {
+    expect(isValidInquiryContact('alice@example.com')).toBe(true)
+    expect(isValidInquiryContact('13800138000')).toBe(true)
+    expect(isValidInquiryContact('+86 138 0013 8000')).toBe(true)
+    expect(isValidInquiryContact('+1 415 555 0100')).toBe(true)
+  })
+
+  it('rejects arbitrary text and malformed values', () => {
+    expect(isValidInquiryContact('')).toBe(false)
+    expect(isValidInquiryContact('   ')).toBe(false)
+    expect(isValidInquiryContact('WeChat: alice')).toBe(false)
+    expect(isValidInquiryContact('12345')).toBe(false)
+    expect(isValidInquiryContact('alice@')).toBe(false)
   })
 })

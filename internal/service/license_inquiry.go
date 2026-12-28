@@ -91,7 +91,7 @@ func (s *LicenseInquiryService) Create(input LicenseInquiryInput) (*LicenseInqui
 	if apiErr := validateInquiryField(organization, licenseInquiryOrgMax, "Organization"); apiErr != nil {
 		return nil, apiErr
 	}
-	if apiErr := validateInquiryRequired(contact, licenseInquiryContactMax, "INVALID_CONTACT", "Contact"); apiErr != nil {
+	if apiErr := validateInquiryContact(contact); apiErr != nil {
 		return nil, apiErr
 	}
 	if apiErr := validateInquiryRequired(purpose, licenseInquiryPurposeMax, "INVALID_PURPOSE", "Intended use"); apiErr != nil {
@@ -189,6 +189,16 @@ func (s *LicenseInquiryService) notify(row model.LicenseInquiry) {
 			log.Printf("WARN license inquiry: notify email failed: %v", err)
 		}
 	}()
+}
+
+func validateInquiryContact(contact string) *common.APIError {
+	if apiErr := validateInquiryRequired(contact, licenseInquiryContactMax, "INVALID_CONTACT", "Contact"); apiErr != nil {
+		return apiErr
+	}
+	if common.ValidateEmail(contact) == nil || common.ValidatePhone(contact) == nil {
+		return nil
+	}
+	return common.NewAPIError("INVALID_CONTACT", "Contact must be a valid email address or phone number")
 }
 
 func validateInquiryField(value string, max int, label string) *common.APIError {

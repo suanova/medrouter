@@ -142,3 +142,30 @@ func TestLicenseInquiryRejectsDuplicateWithinADay(t *testing.T) {
 		t.Fatalf("other model Create: %v", apiErr)
 	}
 }
+
+func TestLicenseInquiryRequiresEmailOrPhoneContact(t *testing.T) {
+	favoriteTestDB(t)
+	svc := NewLicenseInquiryService(&config.Config{}, nil)
+
+	for _, contact := range []string{"abc", "12345", "WeChat: alice"} {
+		_, apiErr := svc.Create(LicenseInquiryInput{
+			ModelName: "dipath-2d-unet",
+			UserID:    11,
+			Contact:   contact,
+			Purpose:   "试点",
+		})
+		if apiErr == nil || apiErr.Code != "INVALID_CONTACT" {
+			t.Errorf("contact %q: error = %v, want INVALID_CONTACT", contact, apiErr)
+		}
+	}
+
+	// A phone number is accepted just like an email address.
+	if _, apiErr := svc.Create(LicenseInquiryInput{
+		ModelName: "dipath-2d-unet",
+		UserID:    11,
+		Contact:   "13800138000",
+		Purpose:   "试点",
+	}); apiErr != nil {
+		t.Fatalf("phone contact rejected: %v", apiErr)
+	}
+}

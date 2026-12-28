@@ -46,3 +46,16 @@ export function isCommercialLicense(license: string | null | undefined): boolean
   if (!license) return false
   return license.includes('商业') || license.toLowerCase().includes('commercial')
 }
+
+// isValidInquiryContact mirrors the server's rule: a contact must be a valid
+// email address or phone number so the publisher can actually reach the lead.
+export function isValidInquiryContact(value: string | null | undefined): boolean {
+  const trimmed = (value ?? '').trim()
+  if (!trimmed) return false
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return true
+  const compact = trimmed.replace(/[\s\-()]/g, '')
+  return (
+    /^(?:\+?86)?1[3-9]\d{9}$/.test(compact) ||
+    /^\+[1-9]\d{7,14}$/.test(compact)
+  )
+}
