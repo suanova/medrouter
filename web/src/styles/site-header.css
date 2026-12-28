@@ -7,18 +7,18 @@
  */
 
 .site-topbar {
-  --st-bg: #0b1834;
+  --st-bg: #081b40;
   --st-fg: #ffffff;
-  --st-muted: #c3d2ee;
-  --st-border: rgb(255 255 255 / 12%);
-  --st-accent: #3e73f4;
+  --st-muted: #c5d4ef;
+  --st-border: #a9cbff24;
+  --st-accent: #215fe7;
   --st-accent-soft: rgb(91 141 239 / 18%);
   --st-mono: var(--font-mono);
 
   position: sticky;
   top: 0;
   z-index: 50;
-  background: #103a83;
+  background: #081b40;
   border-bottom: 1px solid var(--st-border);
   color: var(--st-fg);
   font-size: 13px;
@@ -35,8 +35,8 @@
 .site-topbar-inner {
   display: flex;
   align-items: center;
-  gap: 28px;
-  min-height: 68px;
+  gap: clamp(20px, 3vw, 44px);
+  min-height: 72px;
 }
 
 .site-brand {
@@ -63,10 +63,10 @@
 }
 
 .site-brand-name {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: normal;
-  line-height: 1.4;
+  font-size: 21px;
+  font-weight: 675;
+  letter-spacing: -0.75px;
+  line-height: 1.15;
   color: #ffffff;
 }
 
@@ -76,7 +76,7 @@
   font-size: 12px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: rgb(190 208 240 / 60%);
+  color: #afc5ed;
 }
 
 .site-mainnav {
@@ -85,7 +85,7 @@
   align-self: stretch;
   justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
   margin-right: auto;
 }
 
@@ -93,33 +93,33 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0 16px;
-  font-size: 14px;
-  font-weight: 500;
+  padding: 0 14px;
+  font-size: 14.5px;
+  font-weight: 470;
   line-height: 1.4;
-  color: var(--st-muted);
+  color: #c5d4ef;
   text-decoration: none;
   white-space: nowrap;
   transition: color 0.15s ease;
 }
 
 .site-mainnav a:hover {
-  color: var(--st-fg);
+  color: #7fc6ff;
 }
 
 .site-mainnav a.is-active {
-  color: #ffffff;
+  color: #7fc6ff;
   font-weight: 600;
 }
 
 .site-mainnav a.is-active::after {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: 14px;
+  right: 14px;
   bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: #6ea8ff;
+  height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: #7fc6ff;
   content: '';
 }
 
@@ -130,29 +130,39 @@
 }
 
 .site-topbar-actions button {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 6%);
-  color: var(--st-muted);
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid #aed1ff3d;
+  border-radius: 22px;
+  background: #78b7ff12;
+  color: #d8ebff;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 540;
+  letter-spacing: -0.18px;
 }
 
 .site-topbar-actions button:hover {
-  border-color: rgb(255 255 255 / 26%);
-  background: rgb(255 255 255 / 12%);
-  color: #ffffff;
+  background: #82bdff24;
+  color: #d8ebff;
 }
 
 .site-topbar-actions .rounded-full {
-  border-radius: 999px;
+  border-radius: 22px;
 }
 
 .site-topbar-actions .site-icon-btn {
-  width: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #d3e2ff;
+}
+
+.site-topbar-actions .site-icon-btn:hover {
+  background: #82bdff24;
+  color: #d3e2ff;
 }
 
 .site-topbar-actions svg {
@@ -163,8 +173,9 @@
 .site-topbar-signin {
   padding: 8px 12px;
   border-radius: 8px;
-  font-size: 13px;
-  color: var(--st-muted);
+  font-size: 13.5px;
+  font-weight: 470;
+  color: #c5d4ef;
   text-decoration: none;
   white-space: nowrap;
   transition:
@@ -173,8 +184,8 @@
 }
 
 .site-topbar-signin:hover {
-  color: #ffffff;
-  background: rgb(255 255 255 / 8%);
+  color: #7fc6ff;
+  background: transparent;
 }
 
 .site-btn {
@@ -183,12 +194,12 @@
   justify-content: center;
   gap: 6px;
   height: 36px;
-  padding: 0 16px;
+  padding: 0 15px;
   white-space: nowrap;
   border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 540;
   line-height: 1.4;
   text-decoration: none;
   transition:
@@ -198,32 +209,32 @@
 }
 
 .site-btn-primary {
-  background: #3e73f4;
+  background: #215fe7;
   border-color: transparent;
   color: #ffffff;
 }
 
 .site-btn-primary:hover {
-  background: #5285ff;
+  background: #174ec7;
 }
 
 .site-avatar {
-  width: 36px;
-  height: 36px;
+  width: 33px;
+  height: 33px;
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 999px;
-  background: #b9d4ff;
-  color: #0b1834;
+  border-radius: 50%;
+  background: #d2e7ff;
+  color: #15478f;
   font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 640;
   text-decoration: none;
 }
 
 .site-avatar:hover {
-  background: #d0e1ff;
+  background: #e3f0ff;
 }
 
 @media (max-width: 960px) {

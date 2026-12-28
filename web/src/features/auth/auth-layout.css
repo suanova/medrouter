@@ -9,8 +9,8 @@
 }
 
 .auth-header {
-  background: #103a83;
-  border-bottom: 1px solid rgb(255 255 255 / 12%);
+  background: #081b40;
+  border-bottom: 1px solid #a9cbff24;
 }
 
 .auth-header .site-brand,
@@ -37,29 +37,39 @@
 }
 
 .auth-header-actions button {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 6%);
-  color: #c3d2ee;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid #aed1ff3d;
+  border-radius: 22px;
+  background: #78b7ff12;
+  color: #d8ebff;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 540;
+  letter-spacing: -0.18px;
 }
 
 .auth-header-actions button:hover {
-  border-color: rgb(255 255 255 / 26%);
-  background: rgb(255 255 255 / 12%);
-  color: #ffffff;
+  background: #82bdff24;
+  color: #d8ebff;
 }
 
 .auth-header-actions .rounded-full {
-  border-radius: 999px;
+  border-radius: 22px;
 }
 
 .auth-header-actions .site-icon-btn {
-  width: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #d3e2ff;
+}
+
+.auth-header-actions .site-icon-btn:hover {
+  background: #82bdff24;
+  color: #d3e2ff;
 }
 
 .auth-header-actions svg {
