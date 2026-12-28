@@ -1770,6 +1770,7 @@
 .ml-scope {
   --ml-container: 1440px;
   --ml-gutter: 48px;
+  --ml-card: var(--card);
   background: var(--ml-bg);
   --ml-accent-soft: var(--accent);
   --ml-accent-strong: var(--primary);

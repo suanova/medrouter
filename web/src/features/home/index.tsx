@@ -44,7 +44,9 @@ export function HomePage() {
         <div className='hm-container hm-footer-inner'>
           <span className='hm-footer-copy'>© 2026 MedRouter</span>
           <nav className='hm-footer-links' aria-label={t('home.footer.linksLabel')}>
-            <Link to='/models'>{t('home.footer.links.catalog')}</Link>
+            <Link to='/models'>{t('home.footer.links.modelCatalog')}</Link>
+            <span aria-hidden='true'>/</span>
+            <Link to='/datasets'>{t('home.footer.links.datasetCatalog')}</Link>
             <span aria-hidden='true'>/</span>
             <Link to='/privacy-policy'>{t('home.footer.links.privacy')}</Link>
             <span aria-hidden='true'>/</span>

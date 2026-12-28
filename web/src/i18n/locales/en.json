@@ -1163,7 +1163,9 @@
         "scenes": "Scenes",
         "privacy": "Privacy policy",
         "terms": "Terms of service",
-        "catalog": "Model & dataset catalogs"
+        "catalog": "Model & dataset catalogs",
+        "modelCatalog": "Model catalog",
+        "datasetCatalog": "Dataset catalog"
       },
       "source": "Model and dataset catalog"
     },
@@ -1541,6 +1543,6 @@
     },
     "signInKicker": "ACCOUNT  /  SIGN IN",
     "signUpKicker": "ACCOUNT  /  SIGN UP",
-    "codeHint": "The code is valid for 5 minutes; staff will never ask you for it."
+    "codeHint": "The verification code is valid for a limited time; staff will never ask you for it."
   }
 }

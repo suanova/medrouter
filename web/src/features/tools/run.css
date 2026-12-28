@@ -365,3 +365,13 @@
 .ml-scope .st-run-mask img {
   border-radius: 10px;
 }
+
+@media (max-width: 860px) {
+  .ml-scope .st-run-body {
+    grid-template-columns: 1fr;
+  }
+
+  .ml-scope .st-run-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

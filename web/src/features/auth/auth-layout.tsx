@@ -55,7 +55,9 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         <div className='auth-footer-inner'>
           <span className='auth-footer-copy'>© 2026 MedRouter</span>
           <nav className='auth-footer-links' aria-label={t('home.footer.linksLabel')}>
-            <Link to='/models'>{t('home.footer.links.catalog')}</Link>
+            <Link to='/models'>{t('home.footer.links.modelCatalog')}</Link>
+            <span aria-hidden='true'>/</span>
+            <Link to='/datasets'>{t('home.footer.links.datasetCatalog')}</Link>
             <span aria-hidden='true'>/</span>
             <Link to='/privacy-policy'>{t('home.footer.links.privacy')}</Link>
             <span aria-hidden='true'>/</span>

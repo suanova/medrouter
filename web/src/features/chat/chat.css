@@ -1060,7 +1060,7 @@
 }
 
 .chat-thread {
-  padding: 20px 21px 150px;
+  padding: 20px 21px 210px;
 }
 
 .chat-thread.is-empty {
@@ -1217,6 +1217,6 @@
   }
 
   .chat-thread {
-    padding-bottom: 190px;
+    padding-bottom: 220px;
   }
 }

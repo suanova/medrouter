@@ -1157,7 +1157,9 @@
         "scenes": "场景包",
         "privacy": "隐私政策",
         "terms": "用户协议",
-        "catalog": "模型与数据集目录"
+        "catalog": "模型与数据集目录",
+        "modelCatalog": "模型目录",
+        "datasetCatalog": "数据集目录"
       },
       "source": "模型与数据集目录"
     },
@@ -1533,6 +1535,6 @@
     },
     "signInKicker": "ACCOUNT  /  SIGN IN",
     "signUpKicker": "ACCOUNT  /  SIGN UP",
-    "codeHint": "验证码 5 分钟内有效；工作人员不会向你索要验证码。"
+    "codeHint": "验证码在有效期内使用；工作人员不会向你索要验证码。"
   }
 }

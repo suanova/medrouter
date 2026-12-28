@@ -57,6 +57,11 @@
   outline-offset: 2px;
 }
 
+.hm-hero :is(a, button):focus-visible {
+  outline: 2px solid #7fc6ff;
+  outline-offset: 2px;
+}
+
 .hm-container {
   width: 100%;
   max-width: 1440px;
@@ -169,13 +174,24 @@
 }
 
 .hm-btn-secondary {
+  background: var(--hm-card);
+  border-color: var(--hm-border);
+  color: var(--hm-fg);
+  font-weight: 400;
+}
+
+.hm-btn-secondary:hover {
+  border-color: color-mix(in oklch, var(--hm-accent) 45%, var(--hm-border));
+}
+
+.hm-hero .hm-btn-secondary {
   background: transparent;
   border-color: #a9cbff3d;
   color: #d8ebff;
   font-weight: 500;
 }
 
-.hm-btn-secondary:hover {
+.hm-hero .hm-btn-secondary:hover {
   border-color: #a9cbff66;
   background: #82bdff24;
 }
