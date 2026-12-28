@@ -25,6 +25,7 @@ import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedInquiriesRouteImport } from './routes/_authenticated/inquiries'
 import { Route as DatasetsIndexRouteImport } from './routes/datasets.index'
 import { Route as DatasetsNameRouteImport } from './routes/datasets.$name'
 import { Route as ModelsIndexRouteImport } from './routes/models.index'
@@ -108,6 +109,11 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedInquiriesRoute = AuthenticatedInquiriesRouteImport.update({
+  id: '/inquiries',
+  path: '/inquiries',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const DatasetsIndexRoute = DatasetsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuthenticatedAuditRoute
   '/chat': typeof AuthenticatedChatRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/inquiries': typeof AuthenticatedInquiriesRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -162,6 +169,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AuthenticatedAuditRoute
   '/chat': typeof AuthenticatedChatRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/inquiries': typeof AuthenticatedInquiriesRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets': typeof DatasetsIndexRoute
@@ -185,6 +193,7 @@ export interface FileRoutesById {
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/chat': typeof AuthenticatedChatRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/inquiries': typeof AuthenticatedInquiriesRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/chat'
     | '/dashboard'
+    | '/inquiries'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets/'
@@ -225,6 +235,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/chat'
     | '/dashboard'
+    | '/inquiries'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets'
@@ -247,6 +258,7 @@ export interface FileRouteTypes {
     | '/_authenticated/audit'
     | '/_authenticated/chat'
     | '/_authenticated/dashboard'
+    | '/_authenticated/inquiries'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets/'
@@ -381,6 +393,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/inquiries': {
+      id: '/_authenticated/inquiries'
+      path: '/inquiries'
+      fullPath: '/inquiries'
+      preLoaderRoute: typeof AuthenticatedInquiriesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/datasets/': {
       id: '/datasets/'
       path: '/'
@@ -430,12 +449,14 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedChatRoute: typeof AuthenticatedChatRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedInquiriesRoute: typeof AuthenticatedInquiriesRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedChatRoute: AuthenticatedChatRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedInquiriesRoute: AuthenticatedInquiriesRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
