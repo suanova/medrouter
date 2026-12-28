@@ -135,25 +135,28 @@ var topics = []Topic{
 		Keywords: []string{
 			"商业", "商用", "购买", "采购", "询价", "报价", "商务", "申请授权", "授权",
 			"联系发布方", "联系方式", "厂商", "发布方", "获取模型", "购买模型",
+			"商业数据集", "数据集授权", "购买数据集", "获取数据集",
 			"commercial", "purchase", "procure", "quote", "vendor", "publisher contact",
 			"licensing", "license inquiry", "buy", "contact publisher",
+			"commercial dataset", "dataset license", "dataset licence", "license a dataset",
 		},
-		TitleEN: "Commercial models and licensing",
-		TitleZH: "商业模型与授权咨询",
-		BodyEN: "Models whose licence is marked as a commercial licence (for example “商业化授权”) cannot be used under an open licence. " +
-			"Open the model's detail page and click “Request a licence / Contact the publisher” next to the model name. " +
+		TitleEN: "Commercial models and datasets",
+		TitleZH: "商业模型、数据集与授权咨询",
+		BodyEN: "Models or datasets whose licence is marked as a commercial licence (for example “商业化授权”) cannot be used under an open licence. " +
+			"Open the model or dataset detail page and click “Request a licence / Contact the publisher” next to the title. " +
 			"After signing in, leave your organization, a contact (email or phone) and the intended use. " +
 			"MedRouter stores the request for the platform operator to review and notifies the operator mailbox when configured; " +
 			"it does not forward the request to the publisher automatically, and a reply is not guaranteed. " +
 			"This is a licence inquiry, not an online purchase — the site does not take payment or grant licences automatically. " +
-			"You can list models whose licence is labelled 商业化授权 in the model library with the licence filter.",
-		BodyZH: "许可标注为商业化授权（如“商业化授权”）的模型，不能按开源许可直接使用。" +
-			"打开模型详情页，点击标题旁的“申请授权 / 联系发布方”，登录后填写机构、联系方式（邮箱或手机）和用途说明。" +
+			"You can list models whose licence is labelled 商业化授权 in the model library with the licence filter; for datasets, check the licence on each dataset detail page.",
+		BodyZH: "许可标注为商业化授权（如“商业化授权”）的模型或数据集，不能按开源许可直接使用。" +
+			"打开模型或数据集详情页，点击标题旁的“申请授权 / 联系发布方”，登录后填写机构、联系方式（邮箱或手机）和用途说明。" +
 			"MedRouter 会保存这条申请供平台运营方查看，并在配置了通知邮箱时提醒运营方；不会自动转交给发布方，也不保证回复。" +
 			"这是授权咨询申请，不是线上下单——站点不支持在线支付，也不会自动发放授权。" +
-			"可以在模型库用“许可”筛选查看许可标注为“商业化授权”的模型。",
+			"可以在模型库用“许可”筛选查看许可标注为“商业化授权”的模型；数据集请在详情页查看许可说明。",
 		Links: []Link{
 			{Path: "/models?license=%E5%95%86%E4%B8%9A%E5%8C%96%E6%8E%88%E6%9D%83", LabelEN: "Browse commercial models", LabelZH: "浏览商业化授权模型"},
+			{Path: "/datasets", LabelEN: "Dataset library", LabelZH: "数据集库"},
 			{Path: "/models", LabelEN: "Model library", LabelZH: "模型库"},
 		},
 	},
@@ -317,7 +320,7 @@ var topics = []Topic{
 var suggestions = []Suggestion{
 	{TopicID: "start", QuestionEN: "How do I get started?", QuestionZH: "如何使用 MedRouter？"},
 	{TopicID: "models-browse", QuestionEN: "How do I find the right model?", QuestionZH: "怎么快速找到我需要的模型？"},
-	{TopicID: "commercial-models", QuestionEN: "How do I license a commercial model?", QuestionZH: "怎么获取商业授权的模型？"},
+	{TopicID: "commercial-models", QuestionEN: "How do I license a commercial model or dataset?", QuestionZH: "怎么获取商业授权的模型或数据集？"},
 	{TopicID: "studio", QuestionEN: "What can Studio do?", QuestionZH: "工作室能做什么？"},
 	{TopicID: "chat", QuestionEN: "How does the Chat page work?", QuestionZH: "对话页怎么用？"},
 	{TopicID: "account", QuestionEN: "Which sign-in methods are supported?", QuestionZH: "支持哪些注册和登录方式？"},
@@ -354,7 +357,7 @@ var commercialTerms = []string{
 }
 
 var commercialContextTerms = []string{
-	"模型", "许可", "授权", "medrouter", "model", "license", "licence", "平台", "站点", "网站",
+	"模型", "数据集", "许可", "授权", "medrouter", "model", "dataset", "license", "licence", "平台", "站点", "网站",
 }
 
 // directLicensingTerms are unambiguous licensing questions that need no other

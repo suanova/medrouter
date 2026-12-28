@@ -74,6 +74,7 @@ func TestCommercialModelQuestionsHitTheTopic(t *testing.T) {
 	knowledge := NewKnowledge()
 	for _, question := range []string{
 		"我想获取一个商业授权的模型，怎么联系发布方？",
+		"商业数据集怎么申请授权？",
 		"怎么申请授权",
 		"怎么联系发布方",
 		"How can I buy a commercial model?",

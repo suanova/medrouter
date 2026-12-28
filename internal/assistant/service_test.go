@@ -280,7 +280,7 @@ func TestAdminIsNotMetered(t *testing.T) {
 func TestCommercialModelAnswerComesFromGuide(t *testing.T) {
 	service := newTestService(t, nil)
 
-	reply, err := service.Ask(context.Background(), Request{Message: "怎么获取商业授权的模型？", Locale: "zh"})
+	reply, err := service.Ask(context.Background(), Request{Message: "怎么获取商业授权的模型或数据集？", Locale: "zh"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}

@@ -1,12 +1,28 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Check, Copy } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Handshake } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StarButton } from '@/features/favorites/star-button'
+import { isCommercialLicense } from '@/features/models/labels'
+import { LicenseInquiryDialog } from '@/features/models/components/license-inquiry-dialog'
 import { formatRelativeTime, initials } from '@/features/models/format'
+import { basePath } from '@/lib/base-path'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { datasetDescription } from '../labels'
 import type { DatasetDetail } from '../types'
+
+// signInReturnPath keeps the current path and query so signing in from the
+// licence button returns to the same dataset page.
+function signInReturnPath(): string {
+  const pathname = window.location.pathname
+  const sitePath =
+    basePath && pathname.startsWith(basePath)
+      ? pathname.slice(basePath.length) || '/'
+      : pathname || '/'
+  return sitePath + window.location.search
+}
 
 interface DatasetDetailHeaderProps {
   detail: DatasetDetail
@@ -23,6 +39,9 @@ export function DatasetDetailHeader({
 }: DatasetDetailHeaderProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
+  const user = useAuthStore((state) => state.user)
+  const [inquiryOpen, setInquiryOpen] = useState(false)
+  const commercial = isCommercialLicense(detail.license)
   const mark =
     detail.publisher_initials || initials(detail.publisher, detail.display_name)
   const meta = [
@@ -80,12 +99,47 @@ export function DatasetDetailHeader({
             {t(mine ? 'datasets.detail.backMine' : 'datasets.detail.back')}
           </Link>
           <StarButton kind='dataset' name={detail.dataset} />
-          <button type='button' className='ml-btn ml-btn-primary' onClick={onCopy}>
+          {commercial ? (
+            user ? (
+              <button
+                type='button'
+                className='ml-btn ml-btn-primary'
+                onClick={() => setInquiryOpen(true)}
+              >
+                <Handshake aria-hidden='true' />
+                {t('licenseInquiry.button')}
+              </button>
+            ) : (
+              <Link
+                to='/sign-in'
+                search={{ redirect: signInReturnPath() }}
+                className='ml-btn ml-btn-primary'
+              >
+                <Handshake aria-hidden='true' />
+                {t('licenseInquiry.button')}
+              </Link>
+            )
+          ) : null}
+          <button
+            type='button'
+            className={commercial ? 'ml-btn ml-btn-secondary' : 'ml-btn ml-btn-primary'}
+            onClick={onCopy}
+          >
             {copied ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
             {copied ? t('datasets.detail.copied') : t('datasets.detail.copy')}
           </button>
         </div>
       </div>
+
+      {inquiryOpen ? (
+        <LicenseInquiryDialog
+          kind='dataset'
+          name={detail.dataset}
+          displayName={detail.display_name}
+          publisher={detail.publisher}
+          onClose={() => setInquiryOpen(false)}
+        />
+      ) : null}
     </>
   )
 }

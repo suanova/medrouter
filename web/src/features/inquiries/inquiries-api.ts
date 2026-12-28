@@ -2,7 +2,8 @@ import { api, type ApiEnvelope } from '@/lib/api'
 
 export interface LicenseInquiryItem {
   id: number
-  model: string
+  resource_type: 'model' | 'dataset'
+  name: string
   publisher: string
   user_id: number
   username: string

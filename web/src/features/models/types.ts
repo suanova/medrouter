@@ -180,7 +180,8 @@ export interface LicenseInquiryInput {
 
 export interface LicenseInquiry {
   id: number
-  model: string
+  resource_type: DiscussionKind
+  name: string
   publisher: string
   organization: string
   contact: string

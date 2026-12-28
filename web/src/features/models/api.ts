@@ -178,11 +178,13 @@ export async function deleteDiscussion(
 }
 
 export async function createLicenseInquiry(
+  kind: DiscussionKind,
   name: string,
   input: LicenseInquiryInput
 ): Promise<LicenseInquiry> {
+  const segment = kind === 'model' ? 'models' : 'datasets'
   const response = await api.post<ApiEnvelope<LicenseInquiry>>(
-    `/models/${encodeURIComponent(name)}/license-inquiries`,
+    `/${segment}/${encodeURIComponent(name)}/license-inquiries`,
     input
   )
   return unwrap(response.data)

@@ -40,7 +40,7 @@ func TestLicenseInquiryCreateAndList(t *testing.T) {
 	svc := NewLicenseInquiryService(&config.Config{SystemName: "MedRouter"}, nil)
 
 	inquiry, apiErr := svc.Create(LicenseInquiryInput{
-		ModelName:    " dipath-2d-unet ",
+		ResourceName: " dipath-2d-unet ",
 		Publisher:    "Dipath",
 		UserID:       7,
 		Username:     "alice",
@@ -51,7 +51,7 @@ func TestLicenseInquiryCreateAndList(t *testing.T) {
 	if apiErr != nil {
 		t.Fatalf("Create: %v", apiErr)
 	}
-	if inquiry.ModelName != "dipath-2d-unet" || inquiry.Publisher != "Dipath" {
+	if inquiry.Name != "dipath-2d-unet" || inquiry.Publisher != "Dipath" {
 		t.Fatalf("inquiry = %+v", inquiry)
 	}
 	if inquiry.Organization != "西安某医院信息科" || inquiry.Contact != "alice@example.com" ||
@@ -82,6 +82,35 @@ func TestLicenseInquiryCreateAndList(t *testing.T) {
 	}
 }
 
+func TestLicenseInquiryDatasetAndModelWithSameNameAreIndependent(t *testing.T) {
+	favoriteTestDB(t)
+	svc := NewLicenseInquiryService(&config.Config{}, nil)
+	modelInput := LicenseInquiryInput{
+		ResourceType: model.LicenseInquiryResourceModel,
+		ResourceName: "shared-name",
+		UserID:       7,
+		Contact:      "alice@example.com",
+		Purpose:      "模型试点",
+	}
+	if _, apiErr := svc.Create(modelInput); apiErr != nil {
+		t.Fatalf("model Create: %v", apiErr)
+	}
+	datasetInput := modelInput
+	datasetInput.ResourceType = model.LicenseInquiryResourceDataset
+	datasetInput.Purpose = "数据集试点"
+	inquiry, apiErr := svc.Create(datasetInput)
+	if apiErr != nil {
+		t.Fatalf("dataset Create: %v", apiErr)
+	}
+	if inquiry.ResourceType != model.LicenseInquiryResourceDataset || inquiry.Name != "shared-name" {
+		t.Fatalf("dataset inquiry = %+v", inquiry)
+	}
+	// Repeating the dataset inquiry on the same day is still deduplicated.
+	if _, apiErr := svc.Create(datasetInput); apiErr == nil || apiErr.Code != "INQUIRY_ALREADY_SUBMITTED" {
+		t.Fatalf("duplicate dataset error = %v", apiErr)
+	}
+}
+
 func TestLicenseInquiryValidation(t *testing.T) {
 	favoriteTestDB(t)
 	svc := NewLicenseInquiryService(&config.Config{}, nil)
@@ -93,17 +122,17 @@ func TestLicenseInquiryValidation(t *testing.T) {
 	}{
 		{
 			name:  "missing contact",
-			input: LicenseInquiryInput{ModelName: "m", UserID: 1, Purpose: "use"},
+			input: LicenseInquiryInput{ResourceName: "m", UserID: 1, Purpose: "use"},
 			code:  "INVALID_CONTACT",
 		},
 		{
 			name:  "missing purpose",
-			input: LicenseInquiryInput{ModelName: "m", UserID: 1, Contact: "a@b.c"},
+			input: LicenseInquiryInput{ResourceName: "m", UserID: 1, Contact: "a@b.c"},
 			code:  "INVALID_PURPOSE",
 		},
 		{
 			name:  "overlong organization",
-			input: LicenseInquiryInput{ModelName: "m", UserID: 1, Contact: "a@b.c", Purpose: "use", Organization: strings.Repeat("x", 201)},
+			input: LicenseInquiryInput{ResourceName: "m", UserID: 1, Contact: "a@b.c", Purpose: "use", Organization: strings.Repeat("x", 201)},
 			code:  "INVALID_REQUEST",
 		},
 	}
@@ -131,10 +160,10 @@ func TestLicenseInquiryRejectsDuplicateWithinADay(t *testing.T) {
 	favoriteTestDB(t)
 	svc := NewLicenseInquiryService(&config.Config{}, nil)
 	input := LicenseInquiryInput{
-		ModelName: "dipath-2d-unet",
-		UserID:    9,
-		Contact:   "alice@example.com",
-		Purpose:   "试点",
+		ResourceName: "dipath-2d-unet",
+		UserID:       9,
+		Contact:      "alice@example.com",
+		Purpose:      "试点",
 	}
 	if _, apiErr := svc.Create(input); apiErr != nil {
 		t.Fatalf("first Create: %v", apiErr)
@@ -144,7 +173,7 @@ func TestLicenseInquiryRejectsDuplicateWithinADay(t *testing.T) {
 		t.Fatalf("duplicate error = %v", apiErr)
 	}
 	// Another model is a separate inquiry.
-	input.ModelName = "dayi-284b"
+	input.ResourceName = "dayi-284b"
 	if _, apiErr := svc.Create(input); apiErr != nil {
 		t.Fatalf("other model Create: %v", apiErr)
 	}
@@ -159,10 +188,10 @@ func TestLicenseInquiryRequiresEmailOrPhoneContact(t *testing.T) {
 		"WeChat: alice13800138000", "not-an-email-13800138000@",
 	} {
 		_, apiErr := svc.Create(LicenseInquiryInput{
-			ModelName: "dipath-2d-unet",
-			UserID:    11,
-			Contact:   contact,
-			Purpose:   "试点",
+			ResourceName: "dipath-2d-unet",
+			UserID:       11,
+			Contact:      contact,
+			Purpose:      "试点",
 		})
 		if apiErr == nil || apiErr.Code != "INVALID_CONTACT" {
 			t.Errorf("contact %q: error = %v, want INVALID_CONTACT", contact, apiErr)
@@ -173,10 +202,10 @@ func TestLicenseInquiryRequiresEmailOrPhoneContact(t *testing.T) {
 	// email address.
 	for i, contact := range []string{"13800138000", "+86 10 6552 1234", "008613800138000"} {
 		if _, apiErr := svc.Create(LicenseInquiryInput{
-			ModelName: fmt.Sprintf("model-%d", i),
-			UserID:    11,
-			Contact:   contact,
-			Purpose:   "试点",
+			ResourceName: fmt.Sprintf("model-%d", i),
+			UserID:       11,
+			Contact:      contact,
+			Purpose:      "试点",
 		}); apiErr != nil {
 			t.Fatalf("phone contact %q rejected: %v", contact, apiErr)
 		}
@@ -187,10 +216,10 @@ func TestLicenseInquiryDuplicateCheckIsSerialized(t *testing.T) {
 	favoriteTestDB(t)
 	svc := NewLicenseInquiryService(&config.Config{}, nil)
 	input := LicenseInquiryInput{
-		ModelName: "dipath-2d-unet",
-		UserID:    12,
-		Contact:   "alice@example.com",
-		Purpose:   "试点",
+		ResourceName: "dipath-2d-unet",
+		UserID:       12,
+		Contact:      "alice@example.com",
+		Purpose:      "试点",
 	}
 
 	var wg sync.WaitGroup
