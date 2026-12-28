@@ -10,8 +10,8 @@ interface SectionHeadProps {
 export function SectionHead({ kicker, title, lead, action }: SectionHeadProps) {
   return (
     <div className='hm-section-head'>
-      <div>
-        {kicker ? <p className='hm-kicker'>{kicker}</p> : null}
+      <div className='hm-section-head-copy'>
+        {kicker ? <p className='hm-section-kicker'>{kicker}</p> : null}
         <h2 className='hm-section-title'>{title}</h2>
         {lead ? <p className='hm-section-lead'>{lead}</p> : null}
       </div>

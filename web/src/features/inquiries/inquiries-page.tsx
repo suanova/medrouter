@@ -56,16 +56,16 @@ export function LicenseInquiriesPage() {
   return (
     <div className='min-h-svh bg-background'>
       <SiteHeader />
-      <main className='mx-auto w-full max-w-7xl px-6 pb-24 pt-14 sm:pt-16'>
-        <h1 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
+      <main className='mx-auto w-full max-w-[1440px] px-[18px] pb-16 pt-8 sm:px-12'>
+        <h1 className='text-3xl font-bold tracking-tight sm:text-[40px]'>
           {t('licenseInquiries.title')}
         </h1>
-        <p className='mt-2 text-sm text-muted-foreground'>
+        <p className='mt-3 text-sm text-muted-foreground'>
           {t('licenseInquiries.lead')}
         </p>
 
         {!isAdmin ? (
-          <p className='mt-8 rounded-xl border p-6 text-sm text-muted-foreground'>
+          <p className='mt-8 rounded-[14px] border bg-card p-6 text-sm text-muted-foreground'>
             {t('licenseInquiries.forbidden')}
           </p>
         ) : (
@@ -75,7 +75,7 @@ export function LicenseInquiriesPage() {
                 type='button'
                 onClick={() => void inquiriesQuery.refetch()}
                 disabled={inquiriesQuery.isFetching}
-                className='inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent disabled:opacity-50'
+                className='inline-flex h-10 items-center gap-2 rounded-lg border bg-card px-4 text-sm hover:bg-muted disabled:opacity-50'
               >
                 <RefreshCw
                   aria-hidden='true'
@@ -88,9 +88,9 @@ export function LicenseInquiriesPage() {
               </span>
             </div>
 
-            <div className='mt-4 overflow-x-auto rounded-2xl border bg-card'>
+            <div className='mt-4 overflow-x-auto rounded-[14px] border bg-card'>
               <table className='w-full min-w-[1140px] text-left text-sm'>
-                <thead className='border-b text-xs uppercase text-muted-foreground'>
+                <thead className='border-b bg-secondary/70 text-xs text-secondary-foreground'>
                   <tr>
                     <th className='px-4 py-3 font-medium'>
                       {t('licenseInquiries.columns.time')}

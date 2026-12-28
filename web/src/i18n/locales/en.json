@@ -111,7 +111,7 @@
   "Send code": "Send code",
   "Sending...": "Sending...",
   "Sign in": "Sign in",
-  "Sign in to continue to MedRouter": "Sign in to continue to MedRouter",
+  "Sign in to continue to MedRouter": "Sign in to continue to MedRouter.",
   "Sign in to your account": "Sign in to your account",
   "Sign out": "Sign out",
   "Sign up": "Sign up",
@@ -906,14 +906,14 @@
   },
   "home": {
     "hero": {
-      "kicker": "MEDICAL AI MODEL CATALOG",
+      "kicker": "MEDROUTER  /  MEDICAL AI CATALOG",
       "titlePrefix": "Find medical AI",
       "titleMark": "by use case.",
-      "subtitle": "Browse models and datasets, with version, intended-use and access details.",
-      "primaryAction": "Start calling for free",
-      "secondaryAction": "Browse models",
+      "subtitle": "Discover models by department, modality or task, then check evidence, source and usage terms.",
+      "primaryAction": "Browse models",
+      "secondaryAction": "Start calling for free",
       "preview": {
-        "label": "Illustration of model catalog filters",
+        "label": "Illustration of model catalog route",
         "badge": "CATALOG PREVIEW",
         "requestLabel": "FILTER BY",
         "request": "Find models for lung imaging",
@@ -1002,7 +1002,12 @@
             "review": "Does not replace genetic counseling"
           }
         },
-        "footnote": "Illustrative request and output · Not a diagnosis"
+        "footnote": "Illustrative match · L0 is for research; professional review required.",
+        "routeKicker": "ROUTE MAP   /   CATALOG GUIDE",
+        "routeTitle": "From task to candidate resources",
+        "chip1": "Respiratory",
+        "chip2": "Chest X-ray",
+        "chip3": "Imaging QA"
       },
       "lead": "Browse models and datasets, review the details provided, and check access terms before you decide what to explore.",
       "searchPlaceholder": "Search models, diseases, departments or vendors",
@@ -1032,36 +1037,36 @@
       "download": "Download listed"
     },
     "scenes": {
-      "kicker": "SCENES",
+      "kicker": "01 / SCENARIOS",
       "title": "Browse by use case",
       "lead": "Use a scenario to narrow the list. Check each model's details before making a decision.",
       "models": "{{n}} models",
-      "bestEvidence": "Highest listed evidence {{level}}",
+      "bestEvidence": "Best {{level}}",
       "enter": "Enter scene",
       "items": {
         "lung": {
           "title": "Lung nodule screening",
-          "description": "Browse model listings tagged for imaging and respiratory care."
+          "description": "Imaging & respiratory"
         },
         "pathology": {
           "title": "Pathology assistance",
-          "description": "Browse pathology-related models and their listed modalities."
+          "description": "Pathology & modality"
         },
         "chart": {
           "title": "Chart generation & QA",
-          "description": "Browse models tagged for clinical text and records."
+          "description": "Clinical text"
         },
         "admet": {
           "title": "Pharma ADMET",
-          "description": "Browse models tagged for pharma ADMET tasks."
+          "description": "Drug discovery"
         }
       }
     },
     "models": {
-      "kicker": "FEATURED MODELS",
-      "title": "Browse medical AI models",
+      "kicker": "02 / MODEL HUB",
+      "title": "Featured medical AI models",
       "lead": "Each listing shows the model details available in the catalog. Check the source, license and intended use before relying on it.",
-      "viewAll": "View all models",
+      "viewAll": "All models",
       "empty": "The model catalog is temporarily unavailable.",
       "retry": "Retry"
     },
@@ -1083,10 +1088,10 @@
       }
     },
     "datasets": {
-      "kicker": "DATASETS",
-      "title": "Medical datasets",
+      "kicker": "03 / DATA HUB",
+      "title": "Find medical datasets",
       "lead": "Check each dataset's access terms and any de-identification or ethics information provided.",
-      "viewAll": "Browse datasets",
+      "viewAll": "All datasets",
       "access": {
         "public": "Public",
         "request": "Request",
@@ -1157,9 +1162,16 @@
         "evaluations": "Evaluations",
         "scenes": "Scenes",
         "privacy": "Privacy policy",
-        "terms": "Terms of service"
+        "terms": "Terms of service",
+        "catalog": "Model & dataset catalogs",
+        "modelCatalog": "Model catalog",
+        "datasetCatalog": "Dataset catalog"
       },
       "source": "Model and dataset catalog"
+    },
+    "note": {
+      "title": "Check four things before using the catalog",
+      "body": "Filter by scenario  →  Review versions and evidence  →  Check source and license  →  Assess intended use. Catalog content is not medical advice."
     }
   },
   "favorites": {
@@ -1354,7 +1366,11 @@
       "createModel": "Create model",
       "createDataset": "Create dataset",
       "description": "Fill in the basic information and choose files. The entry will appear in My Models / My Datasets; public entries are visible to everyone, private entries only to you.",
-      "close": "Close"
+      "close": "Close",
+      "formDescriptionModel": "My models / Fill in the basic details, then upload files.",
+      "formDescriptionDataset": "My datasets / Fill in the basic details, then upload files.",
+      "cancel": "Cancel",
+      "requiredHint": "Fields marked * and uploaded files are required."
     },
     "privateDone": "Uploaded to My Uploads."
   },
@@ -1514,5 +1530,19 @@
     "failed": "Could not submit the request. Please try again.",
     "duplicate": "You have already submitted an inquiry for this {{kind}}. Please do not submit it again.",
     "catalogChanged": "The {{kind}} details changed. Please close, reload the page, and submit again."
+  },
+  "auth": {
+    "panel": {
+      "kicker": "MEDROUTER  /  WORKSPACE",
+      "titleLine1": "From discovery",
+      "titleLine2": "to verified use.",
+      "subtitle": "Save medical AI models and datasets, launch workbenches and manage tasks in one place.",
+      "step1": "Discover models and datasets",
+      "step2": "Check licenses and usage terms",
+      "step3": "Launch a workbench or try a model"
+    },
+    "signInKicker": "ACCOUNT  /  SIGN IN",
+    "signUpKicker": "ACCOUNT  /  SIGN UP",
+    "codeHint": "The verification code is valid for a limited time; staff will never ask you for it."
   }
 }

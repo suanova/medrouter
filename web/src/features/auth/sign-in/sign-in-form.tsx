@@ -70,8 +70,9 @@ export function SignInForm({ redirectTo, oauthError }: SignInFormProps) {
 
   return (
     <div className='space-y-6'>
-      <div className='space-y-1.5 text-center'>
-        <h1 className='text-2xl font-semibold tracking-tight'>{t('Welcome back')}</h1>
+      <div className='space-y-1.5'>
+        <p className='auth-form-kicker'>{t('auth.signInKicker')}</p>
+        <h1 className='text-[28px] font-bold tracking-tight'>{t('Welcome back')}</h1>
         <p className='text-sm text-muted-foreground'>
           {t('Sign in to continue to MedRouter')}
         </p>
@@ -119,7 +120,7 @@ export function SignInForm({ redirectTo, oauthError }: SignInFormProps) {
           </p>
         ) : null}
 
-        <Button className='h-11 w-full rounded-lg' type='submit' disabled={form.formState.isSubmitting}>
+        <Button className='h-11 w-full rounded-lg font-semibold' type='submit' disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? t('Signing in...') : t('Sign in')}
         </Button>
       </form>
@@ -128,12 +129,12 @@ export function SignInForm({ redirectTo, oauthError }: SignInFormProps) {
         <OAuthButtons providers={status.oauth_providers} redirectTo={redirectTo} />
       ) : null}
 
-      <p className='text-center text-sm text-muted-foreground'>
+      <p className='flex h-10 items-center justify-center gap-1 rounded-lg bg-secondary text-sm font-medium text-primary'>
         {t("Don't have an account?")}{' '}
         <Link
           to='/sign-up'
           search={{ redirect: redirectTo }}
-          className='font-medium text-foreground underline-offset-4 hover:underline'
+          className='font-semibold text-primary hover:underline'
         >
           {t('Sign up')}
         </Link>

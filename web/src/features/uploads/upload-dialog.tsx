@@ -18,13 +18,17 @@ export function UploadDialog({ open, kind, onClose }: UploadDialogProps) {
     kind === 'model'
       ? t('uploads.dialog.createModel')
       : t('uploads.dialog.createDataset')
+  const description =
+    kind === 'model'
+      ? t('uploads.dialog.formDescriptionModel')
+      : t('uploads.dialog.formDescriptionDataset')
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={title}
-      description={t('uploads.dialog.description')}
+      description={description}
       closeLabel={t('uploads.dialog.close')}
     >
       <UploadCreatePanel

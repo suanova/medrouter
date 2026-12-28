@@ -304,8 +304,6 @@ export function DatasetLibraryPage() {
                   onReset={resetFilters}
                 />
               )}
-
-              <p className='ml-grid-note'>{t('datasets.gridNote')}</p>
             </>
           ) : null}
         </div>

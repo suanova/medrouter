@@ -81,7 +81,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className='fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-[1px] sm:items-center sm:p-6'
+      className='fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-secondary/85 p-4 backdrop-blur-[2px] sm:items-center sm:p-6'
       role='presentation'
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
@@ -94,17 +94,17 @@ export function Dialog({
         aria-modal='true'
         aria-labelledby={titleId}
         className={cn(
-          'relative my-auto flex max-h-[calc(100svh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-2xl sm:max-h-[calc(100svh-3rem)]',
+          'relative my-auto flex max-h-[calc(100svh-2rem)] w-full max-w-[720px] flex-col overflow-hidden rounded-[14px] border bg-card text-card-foreground shadow-xl sm:max-h-[calc(100svh-3rem)]',
           className
         )}
       >
-        <div className='flex shrink-0 items-start justify-between gap-4 border-b px-6 py-4'>
+        <div className='flex shrink-0 items-start justify-between gap-4 border-b px-6 pb-4 pt-5'>
           <div>
-            <h2 id={titleId} className='text-lg font-semibold'>
+            <h2 id={titleId} className='text-[26px] font-bold leading-tight tracking-tight'>
               {title}
             </h2>
             {description ? (
-              <p className='mt-1 text-sm text-muted-foreground'>{description}</p>
+              <p className='mt-2 text-[13px] text-muted-foreground'>{description}</p>
             ) : null}
           </div>
           <button
@@ -112,9 +112,9 @@ export function Dialog({
             onClick={onClose}
             aria-label={closeLabel}
             title={closeLabel}
-            className='rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground'
+            className='grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground'
           >
-            <X aria-hidden='true' className='h-5 w-5' />
+            <X aria-hidden='true' className='h-4 w-4' />
           </button>
         </div>
         <div className='min-h-0 flex-1 overflow-y-auto px-6 py-5'>{children}</div>

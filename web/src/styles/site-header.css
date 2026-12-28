@@ -1,60 +1,46 @@
 /*
  * Site top bar.
  *
- * Ported from the StarStack model-hub mockup so every MedRouter page shares the
- * same branding: a full-width sticky bar with a boxed logo mark, a mono
- * subtitle, an underlined active nav item and a square account chip.
- * Tokens map onto the MedRouter theme, so light/dark both work.
+ * Dark navy branding bar modeled on the CubeStack workspace header: deep blue
+ * gradient, white brand and nav text, bright active underline, and glassy
+ * rounded action buttons. It stays dark in both light and dark themes.
  */
 
 .site-topbar {
-  --st-bg: var(--background);
-  --st-surface: var(--muted);
-  --st-fg: var(--foreground);
-  --st-muted: var(--muted-foreground);
-  --st-border: var(--border);
-  --st-accent: var(--primary);
-  --st-accent-strong: color-mix(in oklch, var(--primary) 82%, var(--foreground));
-  --st-accent-hover: color-mix(in oklch, var(--primary) 70%, var(--foreground));
+  --st-bg: #081b40;
+  --st-fg: #ffffff;
+  --st-muted: #c5d4ef;
+  --st-border: #a9cbff24;
+  --st-accent: #215fe7;
+  --st-accent-soft: rgb(91 141 239 / 18%);
   --st-mono: var(--font-mono);
-  --st-radius: 8px;
 
   position: sticky;
   top: 0;
   z-index: 50;
-  background: color-mix(in oklch, var(--st-bg) 90%, transparent);
-  backdrop-filter: blur(14px);
+  background: #081b40;
   border-bottom: 1px solid var(--st-border);
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.dark .site-topbar {
-  --st-surface: var(--card);
+  color: var(--st-fg);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .site-container {
   width: 100%;
-  max-width: 1360px;
+  max-width: 1440px;
   margin-inline: auto;
-  padding-inline: 28px;
+  padding-inline: 48px;
 }
 
 .site-topbar-inner {
   display: flex;
   align-items: center;
-  gap: 26px;
-  min-height: 60px;
+  gap: clamp(20px, 3vw, 44px);
+  min-height: 72px;
 }
 
 .site-brand {
-  --st-fg: var(--foreground);
-  --st-surface: var(--muted);
-  --st-muted: var(--muted-foreground);
-  --st-border: var(--border);
-  --st-mono: var(--font-mono);
-  --st-radius: 8px;
-
+  justify-self: start;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -64,22 +50,24 @@
 }
 
 .site-brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
 }
 
 .site-brand-mark img {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
 }
 
 .site-brand-name {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: 21px;
+  font-weight: 675;
+  letter-spacing: -0.75px;
+  line-height: 1.15;
+  color: #ffffff;
 }
 
 .site-brand-sub {
@@ -88,71 +76,116 @@
   font-size: 12px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--st-muted);
+  color: #afc5ed;
 }
 
 .site-mainnav {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   align-self: stretch;
-  gap: 2px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-right: auto;
 }
 
 .site-mainnav a {
   position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  align-self: stretch;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--st-muted);
+  padding: 0 14px;
+  font-size: 14.5px;
+  font-weight: 470;
+  line-height: 1.4;
+  color: #c5d4ef;
   text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease;
 }
 
 .site-mainnav a:hover {
-  color: var(--st-fg);
+  color: #7fc6ff;
 }
 
 .site-mainnav a.is-active {
-  color: var(--st-fg);
+  color: #7fc6ff;
+  font-weight: 600;
 }
 
 .site-mainnav a.is-active::after {
-  content: '';
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 14px;
+  right: 14px;
   bottom: -1px;
-  height: 2px;
-  background: var(--st-fg);
+  height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: #7fc6ff;
+  content: '';
 }
 
 .site-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
+  gap: 8px;
 }
 
 .site-topbar-actions button {
-  height: 32px;
-  border-radius: var(--st-radius);
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid #aed1ff3d;
+  border-radius: 22px;
+  background: #78b7ff12;
+  color: #d8ebff;
+  font-size: 13px;
+  font-weight: 540;
+  letter-spacing: -0.18px;
+}
+
+.site-topbar-actions button:hover {
+  background: #82bdff24;
+  color: #d8ebff;
 }
 
 .site-topbar-actions .rounded-full {
-  border-radius: var(--st-radius);
+  border-radius: 22px;
+}
+
+.site-topbar-actions .site-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #d3e2ff;
+}
+
+.site-topbar-actions .site-icon-btn:hover {
+  background: #82bdff24;
+  color: #d3e2ff;
+}
+
+.site-topbar-actions svg {
+  width: 16px;
+  height: 16px;
 }
 
 .site-topbar-signin {
-  padding: 0 10px;
-  font-size: 14px;
-  color: var(--st-muted);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 470;
+  color: #c5d4ef;
   text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .site-topbar-signin:hover {
-  color: var(--st-fg);
+  color: #7fc6ff;
+  background: transparent;
 }
 
 .site-btn {
@@ -160,55 +193,57 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 11px;
+  height: 36px;
+  padding: 0 15px;
   white-space: nowrap;
   border: 1px solid transparent;
-  border-radius: var(--st-radius);
-  font-size: 14px;
-  font-weight: 500;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 540;
+  line-height: 1.4;
   text-decoration: none;
   transition:
-    background 0.15s ease,
+    background-color 0.15s ease,
     border-color 0.15s ease,
     color 0.15s ease;
 }
 
 .site-btn-primary {
-  background: var(--st-accent-strong);
-  border-color: var(--st-accent-strong);
-  color: var(--st-bg);
+  background: #215fe7;
+  border-color: transparent;
+  color: #ffffff;
 }
 
 .site-btn-primary:hover {
-  background: var(--st-accent-hover);
-  border-color: var(--st-accent-hover);
+  background: #174ec7;
 }
 
 .site-avatar {
-  width: 32px;
-  height: 32px;
+  width: 33px;
+  height: 33px;
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: var(--st-radius);
-  background: var(--st-fg);
-  color: var(--st-bg);
-  font-family: var(--st-mono);
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: 50%;
+  background: #d2e7ff;
+  color: #15478f;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 640;
   text-decoration: none;
 }
 
 .site-avatar:hover {
-  background: color-mix(in oklab, var(--st-fg) 86%, var(--st-bg));
+  background: #e3f0ff;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .site-topbar-inner {
+    display: flex;
     flex-wrap: wrap;
     gap: 10px 14px;
     padding-block: 9px;
+    min-height: 0;
   }
 
   .site-brand {
@@ -223,20 +258,22 @@
   .site-mainnav {
     order: 4;
     width: 100%;
-    min-height: 37px;
+    align-self: auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    padding-top: 2px;
     border-top: 1px solid var(--st-border);
-    gap: 10px;
+    overflow-x: auto;
   }
 
   .site-mainnav a {
-    min-height: 37px;
-    padding: 0;
+    padding: 9px 12px;
   }
 
   .site-mainnav a.is-active::after {
-    left: 0;
-    right: auto;
-    width: 20px;
+    left: 12px;
+    right: 12px;
     bottom: 0;
   }
 }
@@ -250,4 +287,19 @@
   .site-topbar-signin {
     display: none;
   }
+}
+
+/* Dashboard: the welcome band continues the dark branding bar. */
+.dashboard-page .site-topbar {
+  border-bottom-color: #a9cbff24;
+}
+
+.dash-hero {
+  background: #081b40;
+  color: #ffffff;
+}
+
+.site-topbar :is(a, button):focus-visible {
+  outline: 2px solid #7fc6ff;
+  outline-offset: 2px;
 }

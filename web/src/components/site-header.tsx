@@ -7,11 +7,11 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { useAuthStore } from '@/stores/auth-store'
 
 const NAV = [
-  { to: '/models' as const, label: 'Models' },
-  { to: '/datasets' as const, label: 'Datasets' },
-  { to: '/studio' as const, label: 'Studio' },
-  { to: '/chat' as const, label: 'Chat' },
-]
+  { to: '/models', label: 'Models' },
+  { to: '/datasets', label: 'Datasets' },
+  { to: '/studio', label: 'Studio' },
+  { to: '/chat', label: 'Chat' },
+] as const
 
 function userInitials(name: string): string {
   const parts = name.trim().split(/[\s._-]+/).filter(Boolean)
@@ -38,7 +38,7 @@ export function SiteHeader() {
         <nav className='site-mainnav' aria-label={t('Main navigation')}>
           {NAV.map((item) => (
             <Link
-              key={item.to}
+              key={item.label}
               to={item.to}
               activeProps={{ className: 'is-active' }}
             >

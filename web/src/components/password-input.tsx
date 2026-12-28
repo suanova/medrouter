@@ -20,7 +20,7 @@ export const PasswordInput = forwardRef<
       <button
         type='button'
         onClick={() => setVisible((value) => !value)}
-        className='absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground'
+        className='absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground'
         aria-label={visible ? 'Hide password' : 'Show password'}
         tabIndex={-1}
       >

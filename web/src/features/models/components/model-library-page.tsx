@@ -28,16 +28,9 @@ import { FilterSidebar } from './filter-sidebar'
 import { ModelCard } from './model-card'
 import { NoticeBar } from './notice-bar'
 import { PageHead } from './page-head'
-import { Spotlight } from './spotlight'
 import { UnavailableState } from './unavailable-state'
 
 const routeApi = getRouteApi('/models/')
-
-function newestModel<T extends { updated_at: string }>(models: T[]): T {
-  return [...models].sort(
-    (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)
-  )[0]
-}
 
 export function ModelLibraryPage() {
   const { t, i18n } = useTranslation()
@@ -145,11 +138,6 @@ export function ModelLibraryPage() {
     updateSearch({ mine: search.mine ? undefined : true })
   }
 
-  const spotlight = useMemo(() => {
-    if (!data || scopedModels.length === 0) return null
-    return scopedModels.find((model) => model.featured) ?? newestModel(scopedModels)
-  }, [data, scopedModels])
-
   return (
     <div className='ml-scope'>
       <SiteHeader />
@@ -184,7 +172,7 @@ export function ModelLibraryPage() {
                 {!search.mine ? (
                   <button
                     type='button'
-                    className='ml-btn ml-btn-secondary'
+                    className='ml-btn ml-btn-primary'
                     onClick={toggleMine}
                   >
                     <User aria-hidden='true' />
@@ -240,8 +228,6 @@ export function ModelLibraryPage() {
 
           {data?.available ? (
             <>
-              {spotlight ? <Spotlight model={spotlight} /> : null}
-
               {data.stale ? (
                 <NoticeBar label={t('models.states.warning')} warning>
                   {t('models.states.stale', {

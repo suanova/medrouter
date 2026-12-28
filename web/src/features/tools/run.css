@@ -225,3 +225,153 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Figma 08 · 模型试用 design pass ------------------------------------------ */
+
+.ml-scope .st-run-body {
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.ml-scope .st-run-list {
+  gap: 8px;
+  padding: 15px;
+  border: 1px solid var(--ml-border);
+  border-radius: 14px;
+  background: var(--ml-card);
+}
+
+.ml-scope .st-run-item {
+  gap: 4px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.ml-scope .st-run-item:hover {
+  border-color: transparent;
+  background: color-mix(in oklch, var(--muted) 70%, var(--ml-accent-soft));
+}
+
+.ml-scope .st-run-item.is-active {
+  border-color: transparent;
+  background: var(--ml-accent-soft);
+}
+
+.ml-scope .st-run-item.is-active strong {
+  color: var(--ml-accent);
+}
+
+.ml-scope .st-run-item strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ml-scope .st-run-item span {
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.ml-scope .st-run-form {
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--ml-border);
+  border-radius: 14px;
+  background: var(--ml-card);
+}
+
+.ml-scope .st-run-hint {
+  font-size: 14px;
+  line-height: 1.52;
+}
+
+.ml-scope .st-run-field {
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ml-fg);
+}
+
+.ml-scope .st-run-field input,
+.ml-scope .st-run-field textarea,
+.ml-scope .st-run-field select {
+  min-height: 46px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--ml-card);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.ml-scope .st-run-field textarea {
+  min-height: 96px;
+}
+
+.ml-scope .st-run-field input[type='file'] {
+  min-height: 0;
+  font-family: var(--font-mono);
+}
+
+.ml-scope .st-run-field small {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.ml-scope .st-run-actions .ml-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+.ml-scope .st-run-table {
+  border: 1px solid var(--ml-border);
+  border-radius: 10px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.ml-scope .st-run-table th {
+  padding: 12px 16px;
+  border-bottom: 0;
+  background: var(--ml-accent-soft);
+  color: var(--ml-muted-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ml-scope .st-run-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ml-border);
+}
+
+.ml-scope .st-run-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ml-scope .st-run-scores li {
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.ml-scope .st-run-mask img {
+  border-radius: 10px;
+}
+
+@media (max-width: 860px) {
+  .ml-scope .st-run-body {
+    grid-template-columns: 1fr;
+  }
+
+  .ml-scope .st-run-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

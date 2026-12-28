@@ -1,0 +1,104 @@
+/* Create model / dataset dialog form styling (matches the 创建模型 mockup). */
+
+.upload-panel .upload-basic-title {
+  margin: 0 0 4px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.upload-panel .upload-fields {
+  margin-top: 16px;
+  gap: 16px;
+}
+
+.upload-panel label {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.upload-panel input:not([type='file']),
+.upload-panel select {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-color: var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  font-size: 13px;
+}
+
+.upload-panel textarea {
+  min-height: 88px;
+  padding: 10px 12px;
+  border-color: var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  font-size: 13px;
+}
+
+.upload-panel input:focus-visible,
+.upload-panel textarea:focus-visible,
+.upload-panel select:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 16%, transparent);
+}
+
+.upload-panel .upload-vis-card {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.upload-panel .upload-vis-card:hover {
+  border-color: color-mix(in oklch, var(--primary) 40%, var(--border));
+}
+
+.upload-panel .upload-vis-card.is-active {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.upload-panel .upload-vis-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.upload-panel .upload-files-box {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.upload-panel .upload-files-box button[type='button'] {
+  height: 36px;
+  border-radius: 8px;
+}
+
+.upload-panel .upload-footer {
+  margin-top: 20px;
+}
+
+.upload-panel .upload-submit {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.upload-panel .upload-submit:disabled {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  opacity: 1;
+}

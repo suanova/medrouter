@@ -14,11 +14,11 @@ export function PlaceholderPage({ title, description }: PlaceholderPageProps) {
   return (
     <div className='min-h-svh bg-background'>
       <SiteHeader />
-      <main className='mx-auto flex min-h-[calc(100svh-60px)] max-w-3xl flex-col items-start justify-center px-6 py-24'>
+      <main className='mx-auto flex min-h-[calc(100svh-68px)] max-w-[1440px] flex-col items-start justify-center px-[18px] py-24 sm:px-12'>
         <span className='mb-5 inline-flex items-center rounded-full border border-border bg-muted px-3 py-1 font-mono text-xs uppercase tracking-widest text-muted-foreground'>
           {t('Coming soon')}
         </span>
-        <h1 className='text-4xl font-semibold tracking-tight sm:text-5xl'>{t(title)}</h1>
+        <h1 className='text-4xl font-bold tracking-tight sm:text-5xl'>{t(title)}</h1>
         <p className='mt-4 max-w-xl text-lg text-muted-foreground'>
           {description ? t(description) : t('This page is not built yet.')}
         </p>
