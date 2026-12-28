@@ -131,6 +131,33 @@ var topics = []Topic{
 		},
 	},
 	{
+		ID: "commercial-models",
+		Keywords: []string{
+			"商业", "商用", "购买", "采购", "询价", "报价", "商务", "申请授权", "授权",
+			"联系发布方", "联系方式", "厂商", "发布方", "获取模型", "购买模型",
+			"commercial", "purchase", "procure", "quote", "vendor", "publisher contact",
+			"licensing", "license inquiry", "buy", "contact publisher",
+		},
+		TitleEN: "Commercial models and licensing",
+		TitleZH: "商业模型与授权咨询",
+		BodyEN: "Models whose licence is marked as a commercial licence (for example “商业化授权”) cannot be used under an open licence. " +
+			"Open the model's detail page and click “Request a licence / Contact the publisher” next to the model name. " +
+			"After signing in, leave your organization, a contact (email or phone) and the intended use. " +
+			"MedRouter stores the request and forwards it to the platform operator and the publisher, " +
+			"who will get back to you through the contact you provided. " +
+			"This is a licence inquiry, not an online purchase — the site does not take payment or grant licences automatically. " +
+			"You can list every commercial-licensed model in the model library with the licence filter.",
+		BodyZH: "许可标注为商业化授权（如“商业化授权”）的模型，不能按开源许可直接使用。" +
+			"打开模型详情页，点击标题旁的“申请授权 / 联系发布方”，登录后填写机构、联系方式（邮箱或手机）和用途说明。" +
+			"MedRouter 会保存这条申请并转交给平台运营方与发布方，对方会通过你留的联系方式对接。" +
+			"这是授权咨询申请，不是线上下单——站点不支持在线支付，也不会自动发放授权。" +
+			"可以在模型库用“许可”筛选查看所有商业化授权的模型。",
+		Links: []Link{
+			{Path: "/models?license=%E5%95%86%E4%B8%9A%E5%8C%96%E6%8E%88%E6%9D%83", LabelEN: "Browse commercial models", LabelZH: "浏览商业化授权模型"},
+			{Path: "/models", LabelEN: "Model library", LabelZH: "模型库"},
+		},
+	},
+	{
 		ID: "datasets",
 		Keywords: []string{
 			"数据集", "数据", "样本", "标注", "语料", "去标识化", "伦理", "记录数",
@@ -290,6 +317,7 @@ var topics = []Topic{
 var suggestions = []Suggestion{
 	{TopicID: "start", QuestionEN: "How do I get started?", QuestionZH: "如何使用 MedRouter？"},
 	{TopicID: "models-browse", QuestionEN: "How do I find the right model?", QuestionZH: "怎么快速找到我需要的模型？"},
+	{TopicID: "commercial-models", QuestionEN: "How do I license a commercial model?", QuestionZH: "怎么获取商业授权的模型？"},
 	{TopicID: "studio", QuestionEN: "What can Studio do?", QuestionZH: "工作室能做什么？"},
 	{TopicID: "chat", QuestionEN: "How does the Chat page work?", QuestionZH: "对话页怎么用？"},
 	{TopicID: "account", QuestionEN: "Which sign-in methods are supported?", QuestionZH: "支持哪些注册和登录方式？"},
@@ -309,11 +337,11 @@ var domainTerms = []string{
 	"medrouter",
 	"模型", "数据集", "数据", "工作室", "对话", "账号", "账户", "登录", "注册", "密码", "验证码",
 	"微调", "部署", "推理", "工作区", "下载", "上传", "预览", "文件", "版本", "许可", "证据",
-	"配额", "限制", "收费", "价格", "隐私", "协议",
+	"配额", "限制", "收费", "价格", "隐私", "协议", "商业", "商用", "购买", "采购", "询价", "报价", "商务", "授权", "发布方", "厂商",
 	"model", "dataset", "studio", "chat", "account", "login", "sign", "password", "code",
 	"finetune", "fine-tune", "deploy", "inference", "workspace", "download", "upload",
 	"preview", "file", "version", "licence", "license", "evidence", "quota", "limit",
-	"price", "privacy", "terms",
+	"price", "privacy", "terms", "commercial", "purchase", "vendor", "licensing",
 }
 
 // Knowledge is the read-only knowledge base.

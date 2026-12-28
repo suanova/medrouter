@@ -263,6 +263,25 @@
         "versions": "{{count}} 个版本"
       },
       "studioNotReady": "该数据集尚未在共享存储中准备完成，暂不能启动 Studio 开发环境。",
+      "inquiry": {
+        "button": "申请授权 / 联系发布方",
+        "kicker": "商业授权咨询",
+        "title": "申请授权 / 联系发布方",
+        "subtitle": "{{model}} · {{publisher}}",
+        "organization": "机构 / 单位（选填）",
+        "organizationPlaceholder": "例如：XX 医院信息科",
+        "contact": "联系方式（必填）",
+        "contactPlaceholder": "邮箱或手机号",
+        "purpose": "用途说明（必填）",
+        "purposePlaceholder": "打算在什么场景使用该模型、预计规模等",
+        "note": "提交后将保存并转交平台运营方与发布方，对方会通过你留下的联系方式对接。本站不支持在线下单或支付。",
+        "submit": "提交申请",
+        "submitting": "提交中…",
+        "cancel": "取消",
+        "close": "关闭",
+        "success": "申请已提交，我们会尽快联系你",
+        "failed": "提交失败，请稍后重试。"
+      },
       "tabs": {
         "aria": "模型详情",
         "overview": "概览",

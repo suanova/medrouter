@@ -68,6 +68,23 @@ func TestDomainGateAcceptsFeatureQuestions(t *testing.T) {
 	}
 }
 
+func TestCommercialModelQuestionsHitTheTopic(t *testing.T) {
+	knowledge := NewKnowledge()
+	for _, question := range []string{
+		"我想获取一个商业授权的模型，怎么联系发布方？",
+		"怎么申请授权",
+		"How can I buy a commercial model?",
+	} {
+		if !knowledge.HasDomainSignal(question) {
+			t.Errorf("%q should pass the domain gate", question)
+		}
+		matches := knowledge.Search(question, 3)
+		if len(matches) == 0 || matches[0].Topic.ID != "commercial-models" {
+			t.Errorf("%q: expected commercial-models first, got %v", question, topicIDs(matches))
+		}
+	}
+}
+
 func TestCollectLinksDeduplicatesAndKeepsOrder(t *testing.T) {
 	knowledge := NewKnowledge()
 	studio, _ := knowledge.Topic("studio")

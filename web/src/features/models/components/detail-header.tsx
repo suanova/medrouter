@@ -1,12 +1,27 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Check, Copy } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Handshake } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StarButton } from '@/features/favorites/star-button'
+import { basePath } from '@/lib/base-path'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { formatRelativeTime, initials } from '../format'
-import { modelDescription } from '../labels'
+import { isCommercialLicense, modelDescription } from '../labels'
 import type { ModelDetail } from '../types'
+import { LicenseInquiryDialog } from './license-inquiry-dialog'
+
+// signInReturnPath keeps the current path and query so signing in from the
+// licence button returns to the same model page.
+function signInReturnPath(): string {
+  const pathname = window.location.pathname
+  const sitePath =
+    basePath && pathname.startsWith(basePath)
+      ? pathname.slice(basePath.length) || '/'
+      : pathname || '/'
+  return sitePath + window.location.search
+}
 
 interface DetailHeaderProps {
   detail: ModelDetail
@@ -18,6 +33,9 @@ interface DetailHeaderProps {
 export function DetailHeader({ detail, copied, onCopy, mine }: DetailHeaderProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
+  const user = useAuthStore((state) => state.user)
+  const [inquiryOpen, setInquiryOpen] = useState(false)
+  const commercial = isCommercialLicense(detail.license)
   const mark =
     detail.publisher_initials || initials(detail.publisher, detail.display_name)
   const meta = [
@@ -72,12 +90,41 @@ export function DetailHeader({ detail, copied, onCopy, mine }: DetailHeaderProps
             {t(mine ? 'models.detail.backMine' : 'models.detail.back')}
           </Link>
           <StarButton kind='model' name={detail.model} />
-          <button type='button' className='ml-btn ml-btn-primary' onClick={onCopy}>
+          {commercial ? (
+            user ? (
+              <button
+                type='button'
+                className='ml-btn ml-btn-primary'
+                onClick={() => setInquiryOpen(true)}
+              >
+                <Handshake aria-hidden='true' />
+                {t('models.detail.inquiry.button')}
+              </button>
+            ) : (
+              <Link
+                to='/sign-in'
+                search={{ redirect: signInReturnPath() }}
+                className='ml-btn ml-btn-primary'
+              >
+                <Handshake aria-hidden='true' />
+                {t('models.detail.inquiry.button')}
+              </Link>
+            )
+          ) : null}
+          <button
+            type='button'
+            className={commercial ? 'ml-btn ml-btn-secondary' : 'ml-btn ml-btn-primary'}
+            onClick={onCopy}
+          >
             {copied ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
             {copied ? t('models.detail.copied') : t('models.detail.copy')}
           </button>
         </div>
       </div>
+
+      {inquiryOpen ? (
+        <LicenseInquiryDialog detail={detail} onClose={() => setInquiryOpen(false)} />
+      ) : null}
     </>
   )
 }

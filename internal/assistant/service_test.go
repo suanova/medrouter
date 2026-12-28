@@ -276,3 +276,27 @@ func TestAdminIsNotMetered(t *testing.T) {
 		t.Fatalf("a normal account should still be limited, got %v", err)
 	}
 }
+
+func TestCommercialModelAnswerComesFromGuide(t *testing.T) {
+	service := newTestService(t, nil)
+
+	reply, err := service.Ask(context.Background(), Request{Message: "怎么获取商业授权的模型？", Locale: "zh"})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if reply.Source != "guide" {
+		t.Fatalf("source = %q, want guide", reply.Source)
+	}
+	if !strings.Contains(reply.Answer, "申请授权") {
+		t.Fatalf("answer should mention the licence entry, got %q", reply.Answer)
+	}
+	found := false
+	for _, link := range reply.Links {
+		if strings.HasPrefix(link.Path, "/models?license=") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("links should include the commercial licence filter, got %v", reply.Links)
+	}
+}

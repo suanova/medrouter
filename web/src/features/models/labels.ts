@@ -39,3 +39,10 @@ export function triStateLabel(value: boolean | null, t: TFunction): string {
 export function formatList(values: string[] | undefined): string {
   return values && values.length > 0 ? values.join(', ') : '—'
 }
+
+// The catalogue stores publisher-declared licence text such as "商业化授权"
+// or "Commercial", so a substring match mirrors the server-side check.
+export function isCommercialLicense(license: string | null | undefined): boolean {
+  if (!license) return false
+  return license.includes('商业') || license.toLowerCase().includes('commercial')
+}

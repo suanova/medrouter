@@ -16,6 +16,8 @@ import type {
   DiscussionReplyList,
   DiscussionThread,
   DiscussionThreadList,
+  LicenseInquiry,
+  LicenseInquiryInput,
   ModelDetail,
   ModelList,
 } from './types'
@@ -158,6 +160,17 @@ export async function deleteDiscussion(
     `${discussionBase(kind, name)}/${threadId}`
   )
   unwrap(response.data)
+}
+
+export async function createLicenseInquiry(
+  name: string,
+  input: LicenseInquiryInput
+): Promise<LicenseInquiry> {
+  const response = await api.post<ApiEnvelope<LicenseInquiry>>(
+    `/models/${encodeURIComponent(name)}/license-inquiries`,
+    input
+  )
+  return unwrap(response.data)
 }
 
 export async function deleteDiscussionReply(

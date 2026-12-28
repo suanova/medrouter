@@ -263,6 +263,25 @@
         "versions": "{{count}} versions"
       },
       "studioNotReady": "This dataset has not been staged on the shared volume, so a Studio environment cannot be started yet.",
+      "inquiry": {
+        "button": "Request licence / Contact publisher",
+        "kicker": "Commercial licensing",
+        "title": "Request a licence / Contact the publisher",
+        "subtitle": "{{model}} · {{publisher}}",
+        "organization": "Organization (optional)",
+        "organizationPlaceholder": "e.g. XX Hospital IT department",
+        "contact": "Contact (required)",
+        "contactPlaceholder": "Email or phone",
+        "purpose": "Intended use (required)",
+        "purposePlaceholder": "Where and how you plan to use this model, expected scale, etc.",
+        "note": "Your request is stored and forwarded to the platform operator and the publisher, who will contact you through the details you leave. This site does not support online ordering or payment.",
+        "submit": "Submit request",
+        "submitting": "Submitting…",
+        "cancel": "Cancel",
+        "close": "Close",
+        "success": "Request submitted. We will get in touch soon.",
+        "failed": "Could not submit the request. Please try again."
+      },
       "tabs": {
         "aria": "Model details",
         "overview": "Overview",

@@ -2404,3 +2404,137 @@
   justify-content: center;
   margin-top: 12px;
 }
+
+/* Commercial licence inquiry dialog --------------------------------------- */
+
+.ml-inquiry-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(12 16 22 / 55%);
+}
+
+.ml-inquiry-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  padding: 22px;
+  border: 1px solid var(--ml-border);
+  border-radius: 12px;
+  background: var(--ml-bg);
+  box-shadow: var(--ml-shadow);
+  overflow: auto;
+}
+
+.ml-inquiry-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ml-inquiry-kicker {
+  margin: 0 0 4px;
+  font-family: var(--ml-mono);
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ml-muted);
+}
+
+.ml-inquiry-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ml-inquiry-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ml-muted);
+}
+
+.ml-inquiry-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: transparent;
+  color: var(--ml-muted);
+  cursor: pointer;
+}
+
+.ml-inquiry-close:hover {
+  color: var(--ml-fg);
+  border-color: var(--ml-muted);
+}
+
+.ml-inquiry-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ml-inquiry-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ml-inquiry-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ml-inquiry-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ml-muted-ink);
+}
+
+.ml-inquiry-field > span {
+  font-weight: 500;
+  color: var(--ml-fg);
+}
+
+.ml-inquiry-note {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px dashed var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: var(--ml-surface);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ml-muted);
+}
+
+.ml-inquiry-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .ml-inquiry-backdrop {
+    padding: 12px;
+  }
+
+  .ml-inquiry-foot .ml-btn {
+    flex: 1;
+    justify-content: center;
+  }
+}

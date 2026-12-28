@@ -24,12 +24,13 @@ cuberouter 的 account-assistant 是「模型 → 工具 → 模型」的循环�
 | --- | --- |
 | `start` | 如何使用 MedRouter？ |
 | `models-browse` | 怎么快速找到我需要的模型？ |
+| `commercial-models` | 怎么获取商业授权的模型？ |
 | `studio` | 工作室能做什么？ |
 | `chat` | 对话页怎么用？ |
 | `account` | 支持哪些注册和登录方式？ |
 | `limits` | 有哪些使用限制？ |
 
-知识库里另有 `model-detail`、`datasets`、`finetune`、`privacy` 四个条目，只能通过自由提问命中。
+知识库里另有 `model-detail`、`commercial-models`、`datasets`、`finetune`、`privacy` 五个条目，只能通过自由提问命中。
 
 ## 接口
 

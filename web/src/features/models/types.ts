@@ -171,6 +171,23 @@ export interface ModelDetail extends CatalogStatus, ModelSummary {
   overview?: ModelOverview | null
 }
 
+export interface LicenseInquiryInput {
+  organization: string
+  contact: string
+  purpose: string
+}
+
+export interface LicenseInquiry {
+  id: number
+  model: string
+  publisher: string
+  organization: string
+  contact: string
+  purpose: string
+  status: string
+  created_at: string
+}
+
 export interface DiscussionAuthor {
   username: string
   display_name: string
