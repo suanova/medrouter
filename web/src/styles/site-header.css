@@ -18,7 +18,7 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background: linear-gradient(90deg, #0a142c 0%, #0e1e40 55%, #12284f 100%);
+  background: #103a83;
   border-bottom: 1px solid var(--st-border);
   color: var(--st-fg);
   font-size: 13px;
