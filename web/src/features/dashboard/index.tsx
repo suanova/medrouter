@@ -139,8 +139,8 @@ export function DashboardPage() {
   const chatModels = chatQuery.data?.models ?? []
   const chatEnabled = chatQuery.data?.enabled === true
 
-  const catalogTotal = modelsQuery.data?.total ?? models.length
-  const datasetTotal = datasetsQuery.data?.total ?? datasets.length
+  const favoriteModels = favorites.filter((favorite) => favorite.kind === 'model').length
+  const favoriteDatasets = favorites.filter((favorite) => favorite.kind === 'dataset').length
   const runningWorkspaces = workspaces.filter(
     (workspace) => workspace.phase === 'running'
   ).length
@@ -154,7 +154,6 @@ export function DashboardPage() {
     done: boolean
     to?: QuickTarget
   }> = [
-    { key: 'email', label: t('dashboard.start.email'), done: user.email_verified },
     {
       key: 'favorite',
       label: t('dashboard.start.favorite'),
@@ -249,17 +248,18 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className='mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-          <StatCard icon={Boxes} label={t('dashboard.stats.models')} value={catalogTotal} />
+        <div className='mt-8 grid gap-4 sm:grid-cols-3'>
+          <StatCard
+            icon={Boxes}
+            label={t('dashboard.stats.models')}
+            value={favoriteModels}
+            hint={t('dashboard.stats.favorited')}
+          />
           <StatCard
             icon={Database}
             label={t('dashboard.stats.datasets')}
-            value={datasetTotal}
-          />
-          <StatCard
-            icon={Star}
-            label={t('dashboard.stats.favorites')}
-            value={favorites.length}
+            value={favoriteDatasets}
+            hint={t('dashboard.stats.favorited')}
           />
           <StatCard
             icon={Server}
@@ -613,13 +613,8 @@ export function DashboardPage() {
                   <dt className='text-xs uppercase tracking-wide text-muted-foreground'>
                     {t('Email')}
                   </dt>
-                  <dd className='mt-1 flex min-w-0 flex-col items-start gap-1 text-sm font-medium'>
-                    <span className='max-w-full break-all'>{user.email || '—'}</span>
-                    {user.email ? (
-                      <span className='shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] font-normal text-muted-foreground'>
-                        {user.email_verified ? t('Email verified') : t('Not verified')}
-                      </span>
-                    ) : null}
+                  <dd className='mt-1 max-w-full break-all text-sm font-medium'>
+                    {user.email || '—'}
                   </dd>
                 </div>
                 <div>

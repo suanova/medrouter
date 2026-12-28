@@ -40,7 +40,6 @@
   "Domestic Open-source AI Providers · Unified API": "国产开源 AI Providers · Unified API",
   "Don't have an account?": "还没有账号？",
   "Email": "邮箱",
-  "Email verified": "邮箱已验证",
   "Enter your email": "请输入邮箱",
   "Enter your password": "请输入密码",
   "Enter your username": "请输入用户名",
@@ -81,7 +80,6 @@
   "Monthly Tokens": "月 Token",
   "Need a new verification code? Create your account again with the same email.": "需要新的验证码？请使用同一邮箱重新注册。",
   "New account registration is currently disabled.": "当前已关闭新账号注册。",
-  "Not verified": "未验证",
   "One interface to access DeepSeek, GLM (Zhipu), MiniMax, Qwen, and Kimi models. Powered by MedRouter enterprise computing — better pricing, more stable service, no subscription limits.": "一个接口即可访问 DeepSeek、GLM（智谱）、MiniMax、Qwen 与 Kimi 模型。由 MedRouter 企业级算力驱动——更优的价格、更稳定的服务，无订阅限制。",
   "Or continue with": "或使用以下方式",
   "Page not found": "页面不存在",
@@ -1403,13 +1401,12 @@
     "stats": {
       "models": "模型",
       "datasets": "数据集",
-      "favorites": "收藏",
+      "favorited": "已收藏",
       "workbenches": "工作台",
       "runningOf": "{{running}} 个运行中 / 共 {{total}} 个"
     },
     "start": {
       "title": "快速开始",
-      "email": "验证邮箱",
       "favorite": "收藏模型或数据集",
       "workspace": "启动工作台",
       "chat": "开始对话",
