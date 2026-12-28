@@ -560,6 +560,9 @@ config:
   SMTP_TLS_MODE: implicit # implicit | starttls | none
   SMTP_FROM: "MedRouter <no-reply@medrouter.local>"
   SMTP_USERNAME: ""
+  # Receives a notification when a user submits a licence inquiry for a
+  # commercially licensed model. Empty disables the notification email.
+  LICENSE_INQUIRY_NOTIFY_EMAIL: ""
 
   # OAuth providers appear on the sign-in page only when their client ID and
   # secret are both set. Callback URL:

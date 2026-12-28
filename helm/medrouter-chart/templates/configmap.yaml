@@ -37,6 +37,7 @@ data:
   SMTP_TLS_MODE: {{ .Values.config.SMTP_TLS_MODE | quote }}
   SMTP_FROM: {{ .Values.config.SMTP_FROM | quote }}
   SMTP_USERNAME: {{ .Values.config.SMTP_USERNAME | quote }}
+  LICENSE_INQUIRY_NOTIFY_EMAIL: {{ .Values.config.LICENSE_INQUIRY_NOTIFY_EMAIL | quote }}
   GITHUB_CLIENT_ID: {{ .Values.config.GITHUB_CLIENT_ID | quote }}
   GOOGLE_CLIENT_ID: {{ .Values.config.GOOGLE_CLIENT_ID | quote }}
   OIDC_ISSUER_URL: {{ .Values.config.OIDC_ISSUER_URL | quote }}

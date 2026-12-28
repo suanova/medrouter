@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Circle,
   Database,
+  Handshake,
   LogOut,
   MessageSquare,
   ScrollText,
@@ -233,13 +234,22 @@ export function DashboardPage() {
               {t('dashboard.actions.models')}
             </Link>
             {user.role >= 100 ? (
-              <Link
-                to='/audit'
-                className={buttonVariants({ variant: 'outline', size: 'sm' })}
-              >
-                <ScrollText aria-hidden='true' className='h-4 w-4' />
-                {t('dashboard.actions.audit')}
-              </Link>
+              <>
+                <Link
+                  to='/audit'
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  <ScrollText aria-hidden='true' className='h-4 w-4' />
+                  {t('dashboard.actions.audit')}
+                </Link>
+                <Link
+                  to='/inquiries'
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  <Handshake aria-hidden='true' className='h-4 w-4' />
+                  {t('dashboard.actions.inquiries')}
+                </Link>
+              </>
             ) : null}
             <Button variant='ghost' size='sm' onClick={() => void onSignOut()}>
               <LogOut aria-hidden='true' className='h-4 w-4' />

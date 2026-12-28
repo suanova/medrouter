@@ -262,7 +262,6 @@
         "license": "License · {{license}}",
         "versions": "{{count}} versions"
       },
-      "studioNotReady": "This dataset has not been staged on the shared volume, so a Studio environment cannot be started yet.",
       "inquiry": {
         "button": "Request licence / Contact publisher",
         "kicker": "Commercial licensing",
@@ -573,6 +572,7 @@
         "versions_one": "{{count}} version",
         "versions_other": "{{count}} versions"
       },
+      "studioNotReady": "This dataset has not been staged on the shared volume, so a Studio environment cannot be started yet.",
       "tabs": {
         "aria": "Dataset details",
         "overview": "Overview",
@@ -1426,7 +1426,8 @@
       "chat": "Open chat",
       "studio": "Go to Studio",
       "models": "Browse models",
-      "audit": "Audit logs"
+      "audit": "Audit logs",
+      "inquiries": "Licence inquiries"
     },
     "stats": {
       "models": "Models",
@@ -1477,6 +1478,33 @@
     },
     "account": {
       "lastSignIn": "Last sign-in"
+    }
+  },
+  "licenseInquiries": {
+    "title": "Licence inquiries",
+    "lead": "Requests submitted from the “Request licence / Contact publisher” form on commercial-licensed models, newest first.",
+    "forbidden": "Only administrators can view licence inquiries.",
+    "total": "{{count}} total",
+    "refresh": "Refresh",
+    "loading": "Loading…",
+    "empty": "No licence inquiries yet.",
+    "loadFailed": "Could not load licence inquiries.",
+    "columns": {
+      "time": "Time",
+      "model": "Model / Publisher",
+      "user": "Submitted by",
+      "organization": "Organization",
+      "contact": "Contact",
+      "purpose": "Intended use",
+      "status": "Status"
+    },
+    "status": {
+      "new": "New"
+    },
+    "pagination": {
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {{page}} / {{total}}"
     }
   }
 }
