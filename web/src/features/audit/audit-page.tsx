@@ -89,20 +89,20 @@ export function AuditPage() {
   return (
     <div className='min-h-svh bg-background'>
       <SiteHeader />
-      <main className='mx-auto w-full max-w-7xl px-6 pb-24 pt-14 sm:pt-16'>
-        <h1 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
+      <main className='mx-auto w-full max-w-[1440px] px-[18px] pb-16 pt-8 sm:px-8'>
+        <h1 className='text-3xl font-bold tracking-tight sm:text-[40px]'>
           {t('audit.title')}
         </h1>
-        <p className='mt-2 text-sm text-muted-foreground'>{t('audit.lead')}</p>
+        <p className='mt-3 text-sm text-muted-foreground'>{t('audit.lead')}</p>
 
         {!isAdmin ? (
-          <p className='mt-8 rounded-xl border p-6 text-sm text-muted-foreground'>
+          <p className='mt-8 rounded-[14px] border bg-card p-6 text-sm text-muted-foreground'>
             {t('audit.forbidden')}
           </p>
         ) : (
           <>
             <form
-              className='mt-6 flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4'
+              className='mt-6 flex flex-wrap items-end gap-3 rounded-[14px] border bg-card p-4'
               onSubmit={(event) => {
                 event.preventDefault()
                 applyFilters()
@@ -170,9 +170,9 @@ export function AuditPage() {
               </span>
             </form>
 
-            <div className='mt-4 overflow-x-auto rounded-2xl border bg-card'>
+            <div className='mt-4 overflow-x-auto rounded-[14px] border bg-card'>
               <table className='w-full min-w-[960px] text-left text-sm'>
-                <thead className='border-b text-xs uppercase text-muted-foreground'>
+                <thead className='border-b bg-secondary/70 text-xs text-secondary-foreground'>
                   <tr>
                     <th className='px-4 py-3 font-medium'>{t('audit.columns.time')}</th>
                     <th className='px-4 py-3 font-medium'>{t('audit.columns.user')}</th>

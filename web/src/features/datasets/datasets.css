@@ -205,6 +205,174 @@
   overflow-wrap: anywhere;
 }
 
+/* Figma 04 · 数据集 design pass ------------------------------------------- */
+
+.ml-scope .ds-chiprow {
+  gap: 6px;
+  margin: 0 0 24px;
+}
+
+.ml-scope .ds-chip {
+  height: 26px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ml-muted);
+  font-size: 12px;
+  line-height: 1.52;
+}
+
+.ml-scope .ds-chip:hover {
+  color: var(--ml-fg);
+  border-color: transparent;
+}
+
+.ml-scope .ds-chip[aria-pressed='true'] {
+  background: var(--ml-accent-soft);
+  border-color: transparent;
+  color: var(--ml-accent);
+  font-weight: 500;
+}
+
+.ml-scope .ds-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 8px;
+  margin-bottom: 12px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.ml-scope .ds-toolbar .ml-toolbar-left {
+  display: contents;
+}
+
+.ml-scope .ds-toolbar .ml-search {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.ml-scope .ds-toolbar .ml-toolbar-actions {
+  grid-column: 2;
+  grid-row: 1;
+  margin-left: 0;
+}
+
+.ml-scope .ds-toolbar .ml-result-line {
+  grid-column: 1;
+  grid-row: 2;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--ml-muted);
+}
+
+.ml-scope .ds-toolbar .ml-filter-reset {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ml-accent);
+  font-size: 12px;
+}
+
+.ml-scope .ds-list {
+  margin-bottom: 0;
+  border: 1px solid var(--ml-border);
+  border-radius: 14px;
+  background: var(--ml-card);
+  overflow: hidden;
+}
+
+.ml-scope .ds-row {
+  grid-template-columns: 34px minmax(0, 1fr) 160px 108px auto;
+  gap: 20px;
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--ml-border);
+}
+
+.ml-scope .ds-row:last-child {
+  border-bottom: 0;
+}
+
+.ml-scope .ds-row:hover {
+  background: color-mix(in oklab, var(--ml-accent) 4%, var(--ml-card));
+}
+
+.ml-scope .ds-name {
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.ml-scope .ds-desc {
+  -webkit-line-clamp: 1;
+  font-size: 12px;
+  line-height: 1.52;
+  color: var(--ml-muted);
+}
+
+.ml-scope .ds-meta {
+  gap: 3px;
+  text-align: left;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--ml-muted);
+}
+
+.ml-scope .ds-meta b {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ml-scope .ds-open {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--ml-accent-soft);
+  color: var(--ml-accent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.52;
+}
+
+.ml-scope .ds-row:hover .ds-open {
+  background: color-mix(in oklch, var(--ml-accent) 16%, transparent);
+  color: var(--ml-accent);
+}
+
+.ml-scope .ds-open svg {
+  width: 13px;
+  height: 13px;
+}
+
+@media (max-width: 760px) {
+  .ml-scope .ds-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .ml-scope .ds-toolbar .ml-toolbar-left {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .ml-scope .ds-toolbar .ml-toolbar-actions {
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 1000px) {
   .ml-scope .ds-row {
     grid-template-columns: 24px minmax(0, 1fr) 132px 100px 74px;

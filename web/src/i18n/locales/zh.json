@@ -10,7 +10,7 @@
   "Active Providers": "活跃供应商",
   "Administrator": "管理员",
   "Advanced Analytics": "高级分析",
-  "Already have an account?": "已经有账号了？",
+  "Already have an account?": "已有账号？",
   "Back to home": "返回首页",
   "Back to sign in": "返回登录",
   "Built for Large Organizations": "为大型组织而生",
@@ -26,7 +26,7 @@
   "Create Account": "创建帐户",
   "Create account": "创建账号",
   "Create an API Key, replace the base_url, and start calling all supported models.": "创建 API Key，替换 base_url 即可开始调用全部国产开源模型。",
-  "Create an account": "创建一个账户",
+  "Create an account": "创建账号",
   "Create your MedRouter account": "创建你的 MedRouter 账号",
   "Creating account...": "正在创建账号…",
   "MedRouter": "MedRouter",
@@ -62,7 +62,7 @@
   "Global Users": "全球用户",
   "Guest": "访客",
   "Intelligently select the best model and channel with load balancing and failover for stable, efficient service.": "智能选择最优模型和渠道，支持负载均衡、故障转移，确保服务稳定高效。",
-  "Join MedRouter to publish and discover models": "创建账号以浏览模型和数据集",
+  "Join MedRouter to publish and discover models": "加入 MedRouter，发布与发现模型。",
   "Joined": "加入时间",
   "Legal": "法律",
   "Light": "浅色",
@@ -111,7 +111,7 @@
   "Send code": "发送验证码",
   "Sending...": "发送中...",
   "Sign in": "登录",
-  "Sign in to continue to MedRouter": "登录以继续使用 MedRouter",
+  "Sign in to continue to MedRouter": "登录以继续使用 MedRouter。",
   "Sign in to your account": "登录你的账号",
   "Sign out": "退出登录",
   "Sign up": "注册",
@@ -900,12 +900,12 @@
   },
   "home": {
     "hero": {
-      "kicker": "医疗 AI 模型目录",
+      "kicker": "MEDROUTER  /  MEDICAL AI CATALOG",
       "titlePrefix": "医疗模型怎么选？",
       "titleMark": "先从应用场景开始。",
-      "subtitle": "按科室、模态或任务浏览模型，再查看版本、来源与使用条件。",
-      "primaryAction": "免费开始调用",
-      "secondaryAction": "浏览模型库",
+      "subtitle": "按科室、模态或任务发现模型，再核对证据、来源和使用条件。",
+      "primaryAction": "浏览模型库",
+      "secondaryAction": "免费开始调用",
       "preview": {
         "label": "模型目录筛选示意",
         "badge": "目录示意",
@@ -996,7 +996,12 @@
             "review": "不替代遗传咨询"
           }
         },
-        "footnote": "示意请求与输出 · 不构成诊断建议"
+        "footnote": "匹配示意 · L0 仅供研究，需专业人员复核。",
+        "routeKicker": "ROUTE MAP   /   目录示意",
+        "routeTitle": "从任务定位到候选资源",
+        "chip1": "呼吸科",
+        "chip2": "胸片",
+        "chip3": "影像问答"
       },
       "lead": "浏览模型和数据集，查看条目提供的信息与访问条件，再决定下一步。",
       "searchPlaceholder": "搜索模型、疾病、科室或厂商",
@@ -1026,36 +1031,36 @@
       "download": "标注为下载"
     },
     "scenes": {
-      "kicker": "SCENES",
+      "kicker": "01 / SCENARIOS",
       "title": "按应用场景浏览",
       "lead": "应用场景可以帮助缩小范围，具体模型信息请以各条目为准。",
       "models": "{{n}} 个模型",
-      "bestEvidence": "已标注最高证据等级 {{level}}",
+      "bestEvidence": "最高 {{level}}",
       "enter": "进入场景",
       "items": {
         "lung": {
           "title": "肺结节筛查",
-          "description": "浏览相关影像与呼吸科模型条目。"
+          "description": "影像与呼吸科"
         },
         "pathology": {
           "title": "病理辅助诊断",
-          "description": "浏览病理相关模型条目及其模态信息。"
+          "description": "病理与模态"
         },
         "chart": {
           "title": "病历生成与质控",
-          "description": "浏览病历文本相关模型条目。"
+          "description": "病历文本"
         },
         "admet": {
           "title": "药企 ADMET",
-          "description": "浏览药物 ADMET 相关模型条目。"
+          "description": "药物研发"
         }
       }
     },
     "models": {
-      "kicker": "精选模型",
-      "title": "浏览医疗 AI 模型",
+      "kicker": "02 / MODEL HUB",
+      "title": "精选医疗 AI 模型",
       "lead": "模型条目会展示目录中已有的信息。使用前请查看来源、许可和适用范围。",
-      "viewAll": "查看全部模型",
+      "viewAll": "全部模型",
       "empty": "模型目录暂不可用。",
       "retry": "重试"
     },
@@ -1077,10 +1082,10 @@
       }
     },
     "datasets": {
-      "kicker": "数据集",
-      "title": "医疗数据集",
+      "kicker": "03 / DATA HUB",
+      "title": "查找医疗数据集",
       "lead": "查看数据集的访问条件，以及已提供的去标识化和伦理信息。",
-      "viewAll": "浏览数据集",
+      "viewAll": "全部数据集",
       "access": {
         "public": "公开",
         "request": "申请",
@@ -1151,9 +1156,14 @@
         "evaluations": "评测",
         "scenes": "场景包",
         "privacy": "隐私政策",
-        "terms": "用户协议"
+        "terms": "用户协议",
+        "catalog": "模型与数据集目录"
       },
       "source": "模型与数据集目录"
+    },
+    "note": {
+      "title": "使用目录前，先核对四件事",
+      "body": "按场景筛选  →  查看版本与证据  →  核对来源和许可  →  评估适用范围。目录内容不构成医疗建议。"
     }
   },
   "favorites": {
@@ -1506,5 +1516,19 @@
     "failed": "提交失败，请稍后重试。",
     "duplicate": "你已提交过该{{kind}}的授权申请，请勿重复提交。",
     "catalogChanged": "{{kind}}信息已更新，请关闭后刷新页面再提交。"
+  },
+  "auth": {
+    "panel": {
+      "kicker": "MEDROUTER  /  WORKSPACE",
+      "titleLine1": "从发现资源，",
+      "titleLine2": "到开始验证。",
+      "subtitle": "在同一处收藏医疗 AI 模型和数据集、启动工作台，并管理任务。",
+      "step1": "发现模型和数据集",
+      "step2": "核对许可与使用条件",
+      "step3": "启动工作台或试用"
+    },
+    "signInKicker": "ACCOUNT  /  SIGN IN",
+    "signUpKicker": "ACCOUNT  /  SIGN UP",
+    "codeHint": "验证码 5 分钟内有效；工作人员不会向你索要验证码。"
   }
 }

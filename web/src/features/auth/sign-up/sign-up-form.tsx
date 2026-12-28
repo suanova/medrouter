@@ -95,7 +95,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
     return (
       <div className='space-y-6 text-center'>
         <div className='space-y-1.5'>
-          <h1 className='text-2xl font-semibold tracking-tight'>{t('Registration closed')}</h1>
+          <h1 className='text-[28px] font-bold tracking-tight'>{t('Registration closed')}</h1>
           <p className='text-sm text-muted-foreground'>
             {t('New account registration is currently disabled.')}
           </p>
@@ -112,8 +112,9 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
 
   return (
     <div className='space-y-6'>
-      <div className='space-y-1.5 text-center'>
-        <h1 className='text-2xl font-semibold tracking-tight'>{t('Create an account')}</h1>
+      <div className='space-y-1.5'>
+        <p className='auth-form-kicker'>{t('auth.signUpKicker')}</p>
+        <h1 className='text-[28px] font-bold tracking-tight'>{t('Create an account')}</h1>
         <p className='text-sm text-muted-foreground'>
           {t('Join MedRouter to publish and discover models')}
         </p>
@@ -121,7 +122,8 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
 
       <form className='space-y-4' onSubmit={onSubmit} noValidate>
         {emailEnabled && smsEnabled ? (
-          <div className='grid grid-cols-2 gap-2' role='tablist' aria-label={t('Verification method')}>
+          <div className='flex items-center gap-2' role='tablist' aria-label={t('Verification method')}>
+            <span className='text-[13px] font-bold'>{t('Verification method')}</span>
             {(['email', 'sms'] as const).map((value) => (
               <Button
                 key={value}
@@ -129,7 +131,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
                 role='tab'
                 aria-selected={channel === value}
                 variant={channel === value ? 'default' : 'outline'}
-                className='h-10'
+                className='h-8 px-3'
                 onClick={() => {
                   channelTouched.current = true
                   form.setValue('channel', value, { shouldValidate: false })
@@ -212,7 +214,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
               <Button
                 type='button'
                 variant='outline'
-                className='h-10 shrink-0 px-3'
+                className='h-11 shrink-0 rounded-lg px-3'
                 disabled={isSending || isActive}
                 onClick={() => {
                   void sendCode(channel, identifier ?? '')
@@ -230,6 +232,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
                 {t(form.formState.errors.verificationCode.message ?? '')}
               </p>
             ) : null}
+            <p className='text-xs text-muted-foreground'>{t('auth.codeHint')}</p>
           </div>
         ) : null}
 
@@ -269,7 +272,7 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
           ) : null}
         </div>
 
-        <Button className='h-11 w-full rounded-lg' type='submit' disabled={form.formState.isSubmitting}>
+        <Button className='h-11 w-full rounded-lg font-semibold' type='submit' disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? t('Creating account...') : t('Create account')}
         </Button>
       </form>
@@ -278,12 +281,12 @@ export function SignUpForm({ redirectTo }: SignUpFormProps) {
         <OAuthButtons providers={status.oauth_providers} redirectTo={redirectTo} />
       ) : null}
 
-      <p className='text-center text-sm text-muted-foreground'>
+      <p className='flex h-10 items-center justify-center gap-1 rounded-lg bg-secondary text-sm font-medium text-primary'>
         {t('Already have an account?')}{' '}
         <Link
           to='/sign-in'
           search={{ redirect: redirectTo }}
-          className='font-medium text-foreground underline-offset-4 hover:underline'
+          className='font-semibold text-primary hover:underline'
         >
           {t('Sign in')}
         </Link>

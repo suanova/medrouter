@@ -49,9 +49,9 @@ function SectionCard({
   children: ReactNode
 }) {
   return (
-    <section className='rounded-2xl border bg-card p-6 text-card-foreground shadow-sm'>
+    <section className='rounded-[14px] border bg-card p-5 text-card-foreground'>
       <div className='flex flex-wrap items-center justify-between gap-3'>
-        <h2 className='text-lg font-semibold'>{title}</h2>
+        <h2 className='text-[17px] font-bold'>{title}</h2>
         {action}
       </div>
       <div className='mt-4'>{children}</div>
@@ -71,13 +71,13 @@ function StatCard({
   hint?: string
 }) {
   return (
-    <div className='rounded-2xl border bg-card p-5 text-card-foreground shadow-sm'>
+    <div className='rounded-[14px] border bg-card p-5 text-card-foreground'>
       <div className='flex items-center justify-between gap-3'>
-        <p className='text-xs uppercase tracking-wide text-muted-foreground'>{label}</p>
+        <p className='text-sm font-semibold'>{label}</p>
         <Icon className='h-4 w-4 shrink-0 text-muted-foreground' aria-hidden='true' />
       </div>
-      <p className='mt-3 text-2xl font-semibold tracking-tight'>{value}</p>
-      {hint ? <p className='mt-1 text-xs text-muted-foreground'>{hint}</p> : null}
+      <p className='mt-3 text-[40px] font-bold leading-none tracking-tight'>{value}</p>
+      {hint ? <p className='mt-2 text-xs text-muted-foreground'>{hint}</p> : null}
     </div>
   )
 }
@@ -204,31 +204,37 @@ export function DashboardPage() {
   return (
     <div className='min-h-svh bg-background'>
       <SiteHeader />
-      <main className='mx-auto w-full max-w-6xl px-6 pb-24 pt-14 sm:pt-16'>
-        <div className='flex flex-wrap items-start justify-between gap-6'>
+      <main className='mx-auto w-full max-w-[1440px] px-[18px] pb-16 pt-8 sm:px-8'>
+        <div className='flex flex-wrap items-start justify-between gap-6 rounded-[14px] bg-[#201636] px-7 py-7 text-white'>
           <div>
-            <h1 className='text-3xl font-semibold tracking-tight sm:text-4xl'>
+            <h1 className='text-3xl font-bold tracking-tight text-white sm:text-[40px]'>
               {t('Welcome, {{name}}', { name: user.display_name || user.username })}
             </h1>
-            <p className='mt-3 max-w-2xl text-sm text-muted-foreground'>
+            <p className='mt-3 max-w-2xl text-sm text-[#dcd3f6]'>
               {t('dashboard.subtitle')}
             </p>
           </div>
           <div className='flex flex-wrap items-center gap-2'>
-            <Link to='/chat' className={buttonVariants({ size: 'sm' })}>
+            <Link to='/chat' className={cn(buttonVariants({ size: 'sm' }), 'rounded-lg')}>
               <MessageSquare aria-hidden='true' className='h-4 w-4' />
               {t('dashboard.actions.chat')}
             </Link>
             <Link
               to='/studio'
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              className={cn(
+                buttonVariants({ variant: 'outline', size: 'sm' }),
+                'rounded-lg border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white dark:bg-white/10 dark:hover:bg-white/15'
+              )}
             >
               <Workflow aria-hidden='true' className='h-4 w-4' />
               {t('dashboard.actions.studio')}
             </Link>
             <Link
               to='/models'
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              className={cn(
+                buttonVariants({ variant: 'outline', size: 'sm' }),
+                'rounded-lg border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white dark:bg-white/10 dark:hover:bg-white/15'
+              )}
             >
               <Boxes aria-hidden='true' className='h-4 w-4' />
               {t('dashboard.actions.models')}
@@ -237,28 +243,39 @@ export function DashboardPage() {
               <>
                 <Link
                   to='/audit'
-                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  className={cn(
+                    buttonVariants({ variant: 'outline', size: 'sm' }),
+                    'rounded-lg border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white dark:bg-white/10 dark:hover:bg-white/15'
+                  )}
                 >
                   <ScrollText aria-hidden='true' className='h-4 w-4' />
                   {t('dashboard.actions.audit')}
                 </Link>
                 <Link
                   to='/inquiries'
-                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  className={cn(
+                    buttonVariants({ variant: 'outline', size: 'sm' }),
+                    'rounded-lg border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white dark:bg-white/10 dark:hover:bg-white/15'
+                  )}
                 >
                   <Handshake aria-hidden='true' className='h-4 w-4' />
                   {t('dashboard.actions.inquiries')}
                 </Link>
               </>
             ) : null}
-            <Button variant='ghost' size='sm' onClick={() => void onSignOut()}>
+            <Button
+              variant='ghost'
+              size='sm'
+              className='rounded-lg text-[#dcd3f6] hover:bg-white/10 hover:text-white'
+              onClick={() => void onSignOut()}
+            >
               <LogOut aria-hidden='true' className='h-4 w-4' />
               {t('Sign out')}
             </Button>
           </div>
         </div>
 
-        <div className='mt-8 grid gap-4 sm:grid-cols-3'>
+        <div className='mt-4 grid gap-4 sm:grid-cols-3'>
           <StatCard
             icon={Boxes}
             label={t('dashboard.stats.models')}
@@ -286,8 +303,8 @@ export function DashboardPage() {
           />
         </div>
 
-        <div className='mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.9fr]'>
-          <div className='space-y-6'>
+        <div className='mt-4 grid gap-4 lg:grid-cols-[1.35fr_0.9fr]'>
+          <div className='space-y-4'>
             <SectionCard title={t('dashboard.start.title')}>
               <ul className='space-y-3'>
                 {quickStart.map((item) => (
@@ -319,7 +336,7 @@ export function DashboardPage() {
                     {!item.done && item.to ? (
                       <Link
                         to={item.to}
-                        className='inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline'
+                        className='inline-flex shrink-0 items-center gap-1 rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-secondary/80'
                       >
                         {t('dashboard.start.open')}
                         <ArrowRight aria-hidden='true' className='h-3 w-3' />
@@ -340,7 +357,7 @@ export function DashboardPage() {
               action={
                 <Link
                   to='/studio'
-                  className='inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground'
+                  className='inline-flex items-center gap-1 rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-secondary/80'
                 >
                   {t('dashboard.workspaces.open')}
                   <ArrowRight aria-hidden='true' className='h-3 w-3' />
@@ -391,7 +408,7 @@ export function DashboardPage() {
               action={
                 <Link
                   to='/models'
-                  className='inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground'
+                  className='inline-flex items-center gap-1 rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-secondary/80'
                 >
                   {t('dashboard.catalog.allModels')}
                   <ArrowRight aria-hidden='true' className='h-3 w-3' />
@@ -449,7 +466,7 @@ export function DashboardPage() {
                         </h3>
                         <Link
                           to='/datasets'
-                          className='text-xs font-medium text-muted-foreground hover:text-foreground'
+                          className='text-xs font-medium text-primary hover:underline'
                         >
                           {t('dashboard.catalog.allDatasets')}
                         </Link>
@@ -496,7 +513,7 @@ export function DashboardPage() {
             </SectionCard>
           </div>
 
-          <div className='space-y-6'>
+          <div className='space-y-4'>
             <SectionCard
               title={t('dashboard.chat.title')}
               action={
@@ -548,7 +565,7 @@ export function DashboardPage() {
               action={
                 <Link
                   to='/models'
-                  className='inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground'
+                  className='inline-flex items-center gap-1 rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-secondary/80'
                 >
                   {t('dashboard.favorites.browse')}
                   <ArrowRight aria-hidden='true' className='h-3 w-3' />

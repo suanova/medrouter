@@ -21,7 +21,7 @@ export function ThemeToggle() {
     <Button
       variant='ghost'
       size='icon'
-      className='h-9 w-9 rounded-full'
+      className='site-icon-btn h-9 w-9 rounded-full'
       onClick={() => setTheme(next)}
       aria-label={label}
       title={label}

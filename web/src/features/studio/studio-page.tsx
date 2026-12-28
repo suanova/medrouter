@@ -211,7 +211,7 @@ export function StudioPage() {
   return (
     <div className='ml-scope'>
       <SiteHeader />
-      <main className='ml-main'>
+      <main className='ml-main st-page'>
         <div className='ml-container'>
           <PageHead
             kicker={t('studio.kicker')}
