@@ -23,8 +23,8 @@ export function HomePage() {
     <div className='hm-scope'>
       <SiteHeader />
       <main className='hm-main'>
+        <Hero />
         <div className='hm-container hm-stack'>
-          <Hero />
           <SceneGrid models={models} />
           <FeaturedModels
             models={models}
