@@ -16,7 +16,7 @@ export function ChatThread({ conversation, enabled }: ChatThreadProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const turns = conversation?.turns ?? []
   const last = turns[turns.length - 1]
-  const activity = `${turns.length}:${last?.reply.length ?? 0}:${last?.state ?? ''}`
+  const activity = `${turns.length}:${last?.reply.length ?? 0}:${last?.state ?? ''}:${last?.pendingQuestions?.length ?? 0}`
 
   useEffect(() => {
     const node = scrollRef.current

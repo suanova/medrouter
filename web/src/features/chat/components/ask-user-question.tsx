@@ -1,5 +1,5 @@
 import { CheckCircle2, MessageCircleQuestion, Send } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { apiErrorMessage } from '@/lib/api'
@@ -19,6 +19,7 @@ interface AskUserQuestionProps {
  */
 export function AskUserQuestion({ taskId, batch }: AskUserQuestionProps) {
   const { t } = useTranslation()
+  const idBase = useId()
   const [selected, setSelected] = useState<Record<string, string[]>>({})
   const [custom, setCustom] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -95,14 +96,16 @@ export function AskUserQuestion({ taskId, batch }: AskUserQuestionProps) {
         <MessageCircleQuestion aria-hidden='true' />
         <strong>{t('chat.questionTitle')}</strong>
       </div>
-      {batch.questions.map((question) => {
+      {batch.questions.map((question, index) => {
         const picked = selected[question.id] ?? []
+        const questionDomId = `${idBase}-question-${index}`
+        const optionName = `${questionDomId}-options`
         return (
           <div key={question.id} className='chat-question-item'>
             {question.header ? (
               <p className='chat-question-kicker'>{question.header}</p>
             ) : null}
-            <p className='chat-question-text'>{question.question}</p>
+            <p id={questionDomId} className='chat-question-text'>{question.question}</p>
             {question.detail ? (
               <p className='chat-question-detail'>{question.detail}</p>
             ) : null}
@@ -110,23 +113,29 @@ export function AskUserQuestion({ taskId, batch }: AskUserQuestionProps) {
               <div
                 className='chat-question-options'
                 role={question.multiSelect ? 'group' : 'radiogroup'}
+                aria-labelledby={questionDomId}
               >
                 {question.options.map((option) => {
                   const active = picked.includes(option.label)
                   return (
-                    <button
+                    <label
                       key={option.label}
-                      type='button'
-                      role={question.multiSelect ? 'checkbox' : 'radio'}
-                      aria-checked={active}
-                      className={active ? 'is-selected' : ''}
-                      onClick={() => toggleOption(question, option.label)}
+                      className={`chat-question-option${active ? ' is-selected' : ''}`}
                     >
-                      <span className='chat-question-option-label'>{option.label}</span>
-                      {option.description ? (
-                        <span className='chat-question-option-desc'>{option.description}</span>
-                      ) : null}
-                    </button>
+                      <input
+                        type={question.multiSelect ? 'checkbox' : 'radio'}
+                        name={optionName}
+                        value={option.label}
+                        checked={active}
+                        onChange={() => toggleOption(question, option.label)}
+                      />
+                      <span className='chat-question-option-copy'>
+                        <span className='chat-question-option-label'>{option.label}</span>
+                        {option.description ? (
+                          <span className='chat-question-option-desc'>{option.description}</span>
+                        ) : null}
+                      </span>
+                    </label>
                   )
                 })}
               </div>
@@ -144,7 +153,7 @@ export function AskUserQuestion({ taskId, batch }: AskUserQuestionProps) {
                   ? t('chat.questionOther')
                   : t('chat.questionAnswer')
               }
-              aria-label={t('chat.questionAnswer')}
+              aria-labelledby={questionDomId}
             />
           </div>
         )

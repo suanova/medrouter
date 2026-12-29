@@ -301,6 +301,29 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	if answerCall != "call-1" || !strings.Contains(answerBody, `"selected":["技术"]`) {
 		t.Fatalf("answer forward = %q %s", answerCall, answerBody)
 	}
+
+	// The route callId is authoritative: a mismatched body is rejected, and
+	// the body field is optional for clients that only send answers.
+	fake.mu.Lock()
+	fake.answerCall, fake.answerBody = "", ""
+	fake.mu.Unlock()
+	_, mismatchEnv := app.request(http.MethodPost, "/api/chat/tasks/task-1/questions/call-1/answer", map[string]any{
+		"callId":  "call-2",
+		"answers": []map[string]any{{"id": "q1", "selected": []string{"技术"}}},
+	})
+	if mismatchEnv.Success || mismatchEnv.Code != "INVALID_REQUEST" {
+		t.Fatalf("mismatched callId: %+v", mismatchEnv)
+	}
+	_, routeOnlyEnv := app.request(http.MethodPost, "/api/chat/tasks/task-1/questions/call-1/answer", map[string]any{
+		"answers": []map[string]any{{"id": "q1", "selected": []string{"技术"}}},
+	})
+	app.mustSuccess(routeOnlyEnv, "answer without body callId")
+	fake.mu.Lock()
+	answerCall, answerBody = fake.answerCall, fake.answerBody
+	fake.mu.Unlock()
+	if answerCall != "call-1" || strings.Contains(answerBody, `"callId"`) || !strings.Contains(answerBody, `"selected":["技术"]`) {
+		t.Fatalf("route-only answer forward = %q %s", answerCall, answerBody)
+	}
 	resp, err := app.client.Get(app.server.URL + app.apiPath("/api/chat/tasks/task-1/files/report.pdf"))
 	if err != nil {
 		t.Fatalf("artifact: %v", err)

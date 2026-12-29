@@ -249,11 +249,20 @@ func (cc *ChatController) AnswerQuestion(c *gin.Context) {
 		CallID  string          `json:"callId"`
 		Answers json.RawMessage `json:"answers"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil || strings.TrimSpace(body.CallID) == "" || len(body.Answers) == 0 {
-		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "callId and answers are required"))
+	if err := c.ShouldBindJSON(&body); err != nil || len(body.Answers) == 0 {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "answers are required"))
 		return
 	}
-	if err := cc.dsh.AnswerQuestion(c.Request.Context(), user.ID, c.Param("id"), body.CallID, body.Answers); err != nil {
+	callID := c.Param("callId")
+	if strings.TrimSpace(callID) == "" {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "callId is required"))
+		return
+	}
+	if strings.TrimSpace(body.CallID) != "" && body.CallID != callID {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "callId must match the route"))
+		return
+	}
+	if err := cc.dsh.AnswerQuestion(c.Request.Context(), user.ID, c.Param("id"), callID, body.Answers); err != nil {
 		writeChatError(c, err)
 		return
 	}
