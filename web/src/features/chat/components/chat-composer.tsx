@@ -1,6 +1,7 @@
 import {
   ArrowUp,
   ChevronDown,
+  FolderPlus,
   Loader2,
   Paperclip,
   Plus,
@@ -28,6 +29,11 @@ interface PendingAttachment {
   error?: string
 }
 
+interface UploadCandidate {
+  file: File
+  relativePath?: string
+}
+
 interface ChatComposerProps {
   disabled: boolean
   sending: boolean
@@ -38,6 +44,7 @@ interface ChatComposerProps {
   presetLocked: boolean
   onPresetChange: (preset: string) => void
   showPreset?: boolean
+  allowFolderUpload?: boolean
   apiBase?: string
   placeholder?: string
   models: ChatModel[]
@@ -64,6 +71,7 @@ export function ChatComposer({
   presetLocked,
   onPresetChange,
   showPreset = true,
+  allowFolderUpload = false,
   apiBase = '/chat',
   placeholder,
   models,
@@ -78,6 +86,7 @@ export function ChatComposer({
   const [pending, setPending] = useState<PendingAttachment[]>([])
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const folderInput = useRef<HTMLInputElement | null>(null)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
 
   const uploading = pending.some((item) => item.state === 'uploading')
@@ -98,25 +107,27 @@ export function ChatComposer({
     node.style.height = `${Math.min(node.scrollHeight, 168)}px`
   }, [prompt])
 
-  const addFiles = async (files: FileList) => {
+  const addFiles = async (candidates: UploadCandidate[]) => {
     if (!uploads?.enabled) {
       return
     }
     setError('')
     const room = uploads.max_files - pending.length
-    const selected = Array.from(files).slice(0, Math.max(0, room))
-    if (Array.from(files).length > room) {
+    const selected = candidates.slice(0, Math.max(0, room))
+    if (candidates.length > room) {
       setError(t('chat.tooManyFiles', { count: uploads.max_files }))
     }
-    for (const file of selected) {
+    for (const candidate of selected) {
+      const { file, relativePath } = candidate
+      const name = relativePath || file.name
       if (file.size > uploads.max_bytes) {
         setError(t('chat.fileTooLarge', { mb: Math.floor(uploads.max_bytes / (1 << 20)) }))
         continue
       }
-      const id = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`
-      setPending((current) => [...current, { id, name: file.name, state: 'uploading' }])
+      const id = `${name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`
+      setPending((current) => [...current, { id, name, state: 'uploading' }])
       try {
-        const attachment = await uploadAttachment(file, apiBase)
+        const attachment = await uploadAttachment(file, apiBase, relativePath)
         setPending((current) =>
           current.map((item) =>
             item.id === id ? { ...item, state: 'ready', attachment } : item
@@ -229,11 +240,49 @@ export function ChatComposer({
               accept={uploads?.accept.join(',')}
               onChange={(event) => {
                 if (event.target.files) {
-                  void addFiles(event.target.files)
+                  void addFiles(Array.from(event.target.files).map((file) => ({ file })))
                 }
                 event.target.value = ''
               }}
             />
+            {allowFolderUpload ? (
+              <>
+                <button
+                  type='button'
+                  className='chat-round-btn'
+                  onClick={() => folderInput.current?.click()}
+                  disabled={
+                    disabled || !uploads?.enabled || pending.length >= (uploads?.max_files ?? 0)
+                  }
+                  title={uploads?.enabled ? t('chat.attachFolder') : t('chat.uploadsDisabled')}
+                  aria-label={t('chat.attachFolder')}
+                >
+                  <FolderPlus aria-hidden='true' />
+                </button>
+                <input
+                  ref={(node) => {
+                    folderInput.current = node
+                    if (node) {
+                      node.setAttribute('webkitdirectory', '')
+                      node.setAttribute('directory', '')
+                    }
+                  }}
+                  type='file'
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    if (event.target.files) {
+                      const files = Array.from(event.target.files).map((file) => ({
+                        file,
+                        relativePath: file.webkitRelativePath || file.name,
+                      }))
+                      void addFiles(files)
+                    }
+                    event.target.value = ''
+                  }}
+                />
+              </>
+            ) : null}
             {showPreset ? (
               <label
                 className={`chat-pill${presetLocked ? ' is-locked' : ''}`}

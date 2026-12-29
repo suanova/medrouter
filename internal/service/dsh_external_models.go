@@ -136,6 +136,42 @@ func validateExternalAgentModel(entry ExternalAgentModel) error {
 	return nil
 }
 
+func externalPickerModels(external []ExternalAgentModel) []AgentModel {
+	models := make([]AgentModel, 0, len(external))
+	for _, entry := range external {
+		models = append(models, AgentModel{ID: entry.ID, Name: entry.Name})
+	}
+	return models
+}
+
+func externalRuntimeModels(external []ExternalAgentModel, externalPrefix string) []RuntimeAgentModel {
+	models := make([]RuntimeAgentModel, 0, len(external))
+	for _, entry := range external {
+		models = append(models, RuntimeAgentModel{
+			ID:            entry.ID,
+			Name:          entry.Name,
+			Provider:      externalPrefix + entry.ID,
+			Model:         entry.UpstreamModel(),
+			BaseURL:       entry.BaseURL,
+			APIKey:        entry.APIKey,
+			ContextWindow: entry.ContextWindow,
+			MaxTokens:     entry.MaxTokens,
+		})
+	}
+	return models
+}
+
+// ListExternalAgentModels is the Science page's picker: only the platform's
+// configured external endpoints (for example CubeRouter), never deployments
+// started inside MedRouter.
+func ListExternalAgentModels(externalFile string) ([]AgentModel, error) {
+	external, err := LoadExternalAgentModels(externalFile)
+	if err != nil {
+		return nil, err
+	}
+	return externalPickerModels(external), nil
+}
+
 // ListChatAgentModels is the Chat page's picker: external models first, then
 // the caller's own running deployments, skipping ids already listed. Only
 // deployments whose serving engine offers a chat API are included; custom NER,
@@ -153,8 +189,8 @@ func ListChatAgentModels(ownerID int64, externalFile string) ([]AgentModel, erro
 	}
 	models := make([]AgentModel, 0, len(external)+len(running))
 	seen := make(map[string]struct{}, len(external)+len(running))
-	for _, entry := range external {
-		models = append(models, AgentModel{ID: entry.ID, Name: entry.Name})
+	for _, entry := range externalPickerModels(external) {
+		models = append(models, entry)
 		seen[entry.ID] = struct{}{}
 	}
 	for _, entry := range running {
@@ -168,6 +204,17 @@ func ListChatAgentModels(ownerID int64, externalFile string) ([]AgentModel, erro
 		seen[entry.ID] = struct{}{}
 	}
 	return models, nil
+}
+
+// RuntimeExternalAgentModels is the Science runtime's startup catalog: only
+// configured external endpoints, matching the Science picker and submit
+// validation.
+func RuntimeExternalAgentModels(externalFile, externalPrefix string) ([]RuntimeAgentModel, error) {
+	external, err := LoadExternalAgentModels(externalFile)
+	if err != nil {
+		return nil, err
+	}
+	return externalRuntimeModels(external, externalPrefix), nil
 }
 
 // RuntimeAgentModels is the dsh container's startup catalog: external models
@@ -185,17 +232,8 @@ func RuntimeAgentModels(externalFile, externalPrefix string) ([]RuntimeAgentMode
 	}
 	models := make([]RuntimeAgentModel, 0, len(external)+len(running))
 	seen := make(map[string]struct{}, len(external)+len(running))
-	for _, entry := range external {
-		models = append(models, RuntimeAgentModel{
-			ID:            entry.ID,
-			Name:          entry.Name,
-			Provider:      externalPrefix + entry.ID,
-			Model:         entry.UpstreamModel(),
-			BaseURL:       entry.BaseURL,
-			APIKey:        entry.APIKey,
-			ContextWindow: entry.ContextWindow,
-			MaxTokens:     entry.MaxTokens,
-		})
+	for _, entry := range externalRuntimeModels(external, externalPrefix) {
+		models = append(models, entry)
 		seen[entry.ID] = struct{}{}
 	}
 	for _, entry := range running {
@@ -206,6 +244,34 @@ func RuntimeAgentModels(externalFile, externalPrefix string) ([]RuntimeAgentMode
 		seen[entry.ID] = struct{}{}
 	}
 	return models, nil
+}
+
+func resolveExternalAgentModelRoute(external []ExternalAgentModel, externalPrefix, selectionID string) (AgentModelRoute, bool) {
+	for _, entry := range external {
+		if entry.ID == selectionID {
+			return AgentModelRoute{
+				Provider: externalPrefix + entry.ID,
+				Model:    entry.UpstreamModel(),
+			}, true
+		}
+	}
+	return AgentModelRoute{}, false
+}
+
+// ResolveExternalAgentModelRoute maps a Science page selection to the provider
+// and model ids dsh-api receives. Unlike Chat it only accepts configured
+// external models and never falls back to MedRouter deployments.
+func ResolveExternalAgentModelRoute(externalFile, externalPrefix, selectionID string) (AgentModelRoute, bool, error) {
+	selectionID = strings.TrimSpace(selectionID)
+	if selectionID == "" {
+		return AgentModelRoute{}, false, nil
+	}
+	external, err := LoadExternalAgentModels(externalFile)
+	if err != nil {
+		return AgentModelRoute{}, false, err
+	}
+	route, allowed := resolveExternalAgentModelRoute(external, externalPrefix, selectionID)
+	return route, allowed, nil
 }
 
 // ResolveAgentModelRoute maps a Chat page selection to the provider and model
@@ -221,13 +287,8 @@ func ResolveAgentModelRoute(ownerID int64, externalFile, externalPrefix, provide
 	if err != nil {
 		return AgentModelRoute{}, false, err
 	}
-	for _, entry := range external {
-		if entry.ID == selectionID {
-			return AgentModelRoute{
-				Provider: externalPrefix + entry.ID,
-				Model:    entry.UpstreamModel(),
-			}, true, nil
-		}
+	if route, allowed := resolveExternalAgentModelRoute(external, externalPrefix, selectionID); allowed {
+		return route, true, nil
 	}
 	allowed, err := UserCanUseAgentModel(ownerID, selectionID)
 	if err != nil {

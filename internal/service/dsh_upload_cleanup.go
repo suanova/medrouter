@@ -108,21 +108,27 @@ func CleanupDshUploads(root string, retention DshUploadRetention, now time.Time)
 }
 
 func cleanupDshUserDir(dir string, retention DshUploadRetention, now time.Time) (int, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return 0, err
-	}
 	type fileInfo struct {
-		name    string
+		path    string
 		modTime time.Time
 	}
-	files := make([]fileInfo, 0, len(entries))
-	for _, entry := range entries {
+	var files []fileInfo
+	err := filepath.WalkDir(dir, func(currentPath string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
 		info, infoErr := entry.Info()
 		if infoErr != nil || !info.Mode().IsRegular() {
-			continue
+			return nil
 		}
-		files = append(files, fileInfo{name: entry.Name(), modTime: info.ModTime()})
+		files = append(files, fileInfo{path: currentPath, modTime: info.ModTime()})
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
 	sort.Slice(files, func(i, j int) bool {
 		return files[i].modTime.After(files[j].modTime)
@@ -135,9 +141,24 @@ func cleanupDshUserDir(dir string, retention DshUploadRetention, now time.Time) 
 		if !expired && !overCap {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, file.name)); err == nil {
+		if err := os.Remove(file.path); err == nil {
 			removed++
 		}
+	}
+	// Folder uploads leave nested directories behind; prune the ones that are
+	// now empty without touching the per-user root itself.
+	var dirs []string
+	_ = filepath.WalkDir(dir, func(currentPath string, entry os.DirEntry, walkErr error) error {
+		if walkErr == nil && entry.IsDir() && currentPath != dir {
+			dirs = append(dirs, currentPath)
+		}
+		return nil
+	})
+	sort.Slice(dirs, func(i, j int) bool {
+		return len(dirs[i]) > len(dirs[j])
+	})
+	for _, currentPath := range dirs {
+		_ = os.Remove(currentPath)
 	}
 	return removed, nil
 }

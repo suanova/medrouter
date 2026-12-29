@@ -147,8 +147,18 @@ func (a *testApp) upload(filename, content string) (*http.Response, envelope) {
 
 func (a *testApp) uploadAt(endpoint, filename, content string) (*http.Response, envelope) {
 	a.t.Helper()
+	return a.uploadAtWithPath(endpoint, filename, content, "")
+}
+
+func (a *testApp) uploadAtWithPath(endpoint, filename, content, relativePath string) (*http.Response, envelope) {
+	a.t.Helper()
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
+	if relativePath != "" {
+		if err := writer.WriteField("path", relativePath); err != nil {
+			a.t.Fatalf("WriteField path: %v", err)
+		}
+	}
 	part, err := writer.CreateFormFile("file", filename)
 	if err != nil {
 		a.t.Fatalf("CreateFormFile: %v", err)
@@ -579,6 +589,10 @@ func newScienceTestApp(t *testing.T, fake *dshFake) *testApp {
 	t.Helper()
 	server := httptest.NewServer(fake.handler())
 	t.Cleanup(server.Close)
+	modelsPath := filepath.Join(t.TempDir(), "models.json")
+	if err := os.WriteFile(modelsPath, []byte(`{"models":[{"id":"cuberouter-chat","name":"CubeRouter Chat","model":"deepseek-v4.1-flash","baseURL":"https://cuberouter.cn/v1","apiKey":"sk-cube"}]}`), 0o600); err != nil {
+		t.Fatalf("write science external models: %v", err)
+	}
 	return newTestApp(t, func(cfg *config.Config) {
 		cfg.DshEnabled = true
 		cfg.DshBaseURL = server.URL
@@ -586,6 +600,8 @@ func newScienceTestApp(t *testing.T, fake *dshFake) *testApp {
 		cfg.DshUploadMount = "/data/uploads"
 		cfg.DshUploadMaxBytes = 1 << 20
 		cfg.DshUploadMaxFiles = 5
+		cfg.DshExternalModelsFile = modelsPath
+		cfg.DshExternalProviderPrefix = "mr-ext-"
 		cfg.ScienceEnabled = true
 		cfg.ScienceBaseURL = server.URL
 		cfg.ScienceDefaultPreset = "science"
@@ -615,7 +631,12 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	var status struct {
 		Enabled       bool   `json:"enabled"`
 		DefaultPreset string `json:"default_preset"`
-		Uploads       struct {
+		DefaultModel  string `json:"default_model"`
+		Models        []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"models"`
+		Uploads struct {
 			Enabled bool     `json:"enabled"`
 			Accept  []string `json:"accept"`
 		} `json:"uploads"`
@@ -625,6 +646,10 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	}
 	if !status.Enabled || status.DefaultPreset != "science" || !status.Uploads.Enabled {
 		t.Fatalf("science status = %+v", status)
+	}
+	if len(status.Models) != 1 || status.Models[0].ID != "cuberouter-chat" ||
+		status.Models[0].Name != "CubeRouter Chat" || status.DefaultModel != "cuberouter-chat" {
+		t.Fatalf("science models must contain only CubeRouter external models: %+v", status)
 	}
 	acceptsFastq := false
 	for _, extension := range status.Uploads.Accept {
@@ -637,25 +662,36 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 		t.Fatalf("science accept list is missing .fastq: %v", status.Uploads.Accept)
 	}
 
-	_, uploadEnv := app.uploadAt("/api/science/uploads", "reads.fastq", "@read\nACGT\n+\nIIII\n")
-	app.mustSuccess(uploadEnv, "science upload")
+	_, uploadEnv := app.uploadAtWithPath("/api/science/uploads", "reads.fastq", "@read\nACGT\n+\nIIII\n", "study/sub/reads.fastq")
+	app.mustSuccess(uploadEnv, "science folder upload")
 	var uploaded struct {
 		Attachment service.DshAttachment `json:"attachment"`
 	}
 	if err := json.Unmarshal(uploadEnv.Data, &uploaded); err != nil {
 		t.Fatalf("decode science upload: %v", err)
 	}
-	if uploaded.Attachment.Size == 0 || !strings.HasSuffix(uploaded.Attachment.Name, "reads.fastq") {
-		t.Fatalf("science attachment = %+v", uploaded.Attachment)
+	if uploaded.Attachment.Size == 0 || uploaded.Attachment.Name != "study/sub/reads.fastq" ||
+		!strings.Contains(uploaded.Attachment.Path, "/study/sub/") {
+		t.Fatalf("science folder attachment = %+v", uploaded.Attachment)
 	}
 	if _, chatUploadEnv := app.upload("chat.fastq", "@read\nACGT\n"); chatUploadEnv.Success || chatUploadEnv.Code != "INVALID_ATTACHMENT" {
 		t.Fatalf("chat upload should keep its own allowlist: %+v", chatUploadEnv)
 	}
+	if _, chatFolderEnv := app.uploadAtWithPath("/api/chat/uploads", "notes.txt", "hi", "folder/notes.txt"); chatFolderEnv.Success || chatFolderEnv.Code != "INVALID_ATTACHMENT" {
+		t.Fatalf("chat upload should reject folder paths: %+v", chatFolderEnv)
+	}
+
+	// MedRouter deployments are not selectable from the Science page.
+	rejectedHTTP, rejectedEnv := app.request(http.MethodPost, "/api/science/tasks", map[string]any{
+		"prompt": "compare the reads",
+		"model":  serviceName,
+	})
+	app.mustCode(rejectedHTTP, rejectedEnv, http.StatusOK, "MODEL_NOT_AVAILABLE", "service model on science")
 
 	_, submitEnv := app.request(http.MethodPost, "/api/science/tasks", map[string]any{
 		"prompt":      "compare the reads",
 		"preset":      "chat",
-		"model":       serviceName,
+		"model":       "cuberouter-chat",
 		"attachments": []map[string]any{{"name": uploaded.Attachment.Name, "path": uploaded.Attachment.Path}},
 	})
 	app.mustSuccess(submitEnv, "science submit")
@@ -663,7 +699,7 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	if user != jsonNumber(decodeUser(t, selfEnv).ID) || preset != "science" {
 		t.Fatalf("science submit forwarded user/preset = %q/%q", user, preset)
 	}
-	if modelName != serviceName || provider != "mr-"+serviceName {
+	if modelName != "deepseek-v4.1-flash" || provider != "mr-ext-cuberouter-chat" {
 		t.Fatalf("science model/provider = %q/%q", modelName, provider)
 	}
 	if !strings.Contains(prompt, "[Uploaded files]") || !strings.Contains(prompt, uploaded.Attachment.Path) {
@@ -689,4 +725,21 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer secret")
 	})
 	app.mustSuccess(catalogEnv, "science runtime catalog")
+	var catalog struct {
+		Models []struct {
+			ID       string `json:"id"`
+			Provider string `json:"provider"`
+			Model    string `json:"model"`
+			BaseURL  string `json:"baseURL"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(catalogEnv.Data, &catalog); err != nil {
+		t.Fatalf("decode science catalog: %v", err)
+	}
+	if len(catalog.Models) != 1 || catalog.Models[0].ID != "cuberouter-chat" ||
+		catalog.Models[0].Provider != "mr-ext-cuberouter-chat" ||
+		catalog.Models[0].Model != "deepseek-v4.1-flash" ||
+		catalog.Models[0].BaseURL != "https://cuberouter.cn/v1" {
+		t.Fatalf("science runtime catalog must only contain external models: %+v", catalog.Models)
+	}
 }
