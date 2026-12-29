@@ -442,18 +442,15 @@ still works on a bare clone.
 DSH runtime resource names.
 */}}
 {{- define "medrouter.dshName" -}}
-{{- $base := include "medrouter.fullname" . | trunc 59 | trimSuffix "-" -}}
-{{- printf "%s-dsh" $base -}}
+{{- printf "%s-dsh" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{- define "medrouter.dshHeadlessName" -}}
-{{- $base := include "medrouter.fullname" . | trunc 50 | trimSuffix "-" -}}
-{{- printf "%s-dsh-headless" $base -}}
+{{- printf "%s-dsh-headless" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{- define "medrouter.dshPVCName" -}}
-{{- $base := include "medrouter.fullname" . | trunc 54 | trimSuffix "-" -}}
-{{- printf "%s-dsh-data" $base -}}
+{{- printf "%s-dsh-data" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 {{- define "medrouter.scienceDshName" -}}
 {{- $base := include "medrouter.fullname" . | trunc 51 | trimSuffix "-" -}}
