@@ -133,7 +133,7 @@ type WorkspaceService struct {
 	scienceDshDeployment string
 	scienceDshNamespace  string
 	catalogMu            sync.Mutex
-	catalogHash          string
+	catalogHashes        map[string]string
 	catalogWarned        bool
 	externalWarned       bool
 }

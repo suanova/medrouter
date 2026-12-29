@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { loadConversations, newChatId, saveConversations, trimConversations } from '../lib/conversations'
 import type { ChatConversation } from '../types'
@@ -14,30 +14,46 @@ export function useChatConversations(
   defaultModel: string,
   scope = 'chat'
 ) {
-  const [conversations, setConversations] = useState<ChatConversation[]>([])
+  // Keep the owner, storage scope and list together. A render that happens
+  // before the load effect finishes still carries the previous owner/scope, so
+  // it cannot persist an empty or stale list under the new key.
+  const [history, setHistory] = useState<{
+    userId: number | null
+    scope: string
+    conversations: ChatConversation[]
+  }>({ userId: null, scope, conversations: [] })
   const [activeId, setActiveId] = useState<string | null>(null)
-  const loadedFor = useRef<number | null>(null)
+  const conversations = history.conversations
 
   useEffect(() => {
     if (userId === null || userId <= 0) {
-      loadedFor.current = null
-      setConversations([])
+      setHistory({ userId: null, scope, conversations: [] })
       setActiveId(null)
       return
     }
     const loaded = loadConversations(userId, scope)
-    loadedFor.current = userId
-    setConversations(loaded)
+    setHistory({ userId, scope, conversations: loaded })
     setActiveId(loaded[0]?.id ?? null)
   }, [userId, scope])
 
   useEffect(() => {
-    // Only persist after the load effect for this user has run; otherwise the
-    // previous account's list would be written under the new key.
-    if (userId !== null && loadedFor.current === userId) {
-      saveConversations(userId, trimConversations(conversations), scope)
+    if (
+      userId === null ||
+      userId <= 0 ||
+      history.userId !== userId ||
+      history.scope !== scope
+    ) {
+      return
     }
-  }, [conversations, scope, userId])
+    saveConversations(history.userId, trimConversations(history.conversations), history.scope)
+  }, [history, scope, userId])
+
+  const updateConversations = useCallback(
+    (updater: (current: ChatConversation[]) => ChatConversation[]) => {
+      setHistory((current) => ({ ...current, conversations: updater(current.conversations) }))
+    },
+    []
+  )
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
@@ -57,27 +73,27 @@ export function useChatConversations(
         createdAt: now,
         updatedAt: now,
       }
-      setConversations((current) => [conversation, ...current])
+      updateConversations((current) => [conversation, ...current])
       setActiveId(conversation.id)
       return conversation
     },
-    [defaultPreset, defaultModel]
+    [defaultPreset, defaultModel, updateConversations]
   )
 
   const updateConversation = useCallback(
     (conversationId: string, update: (conversation: ChatConversation) => ChatConversation) => {
-      setConversations((current) =>
+      updateConversations((current) =>
         current.map((conversation) =>
           conversation.id === conversationId ? update(conversation) : conversation
         )
       )
     },
-    []
+    [updateConversations]
   )
 
   const removeConversation = useCallback(
     (conversationId: string) => {
-      setConversations((current) => {
+      updateConversations((current) => {
         const next = current.filter((conversation) => conversation.id !== conversationId)
         setActiveId((selected) =>
           selected === conversationId ? (next[0]?.id ?? null) : selected
@@ -85,7 +101,7 @@ export function useChatConversations(
         return next
       })
     },
-    []
+    [updateConversations]
   )
 
   return {

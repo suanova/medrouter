@@ -117,11 +117,6 @@ data:
   DSH_HEADLESS_HOST: {{ printf "%s.%s.svc.cluster.local:3080" (include "medrouter.dshHeadlessName" .) .Release.Namespace | quote }}
   DSH_DEFAULT_PRESET: {{ .Values.dsh.agent.defaultPreset | quote }}
   DSH_MAX_PROMPT_CHARS: {{ .Values.dsh.maxPromptChars | quote }}
-  {{- if .Values.dsh.externalModels.existingSecret }}
-  # External model catalog, mounted from the same Secret in the Deployment.
-  DSH_EXTERNAL_MODELS_FILE: {{ printf "/etc/medrouter/dsh-external-models/%s" .Values.dsh.externalModels.key | quote }}
-  DSH_EXTERNAL_PROVIDER_PREFIX: {{ .Values.dsh.externalModels.providerPrefix | quote }}
-  {{- end }}
   {{- if .Values.dsh.uploads.enabled }}
   DSH_UPLOAD_ROOT: "/data/dsh"
   DSH_UPLOAD_MOUNT: {{ .Values.dsh.uploads.mount | quote }}
@@ -130,6 +125,11 @@ data:
   DSH_UPLOAD_RETENTION_DAYS: {{ .Values.dsh.uploads.retentionDays | quote }}
   DSH_UPLOAD_MAX_FILES_PER_USER: {{ .Values.dsh.uploads.maxFilesPerUser | quote }}
   {{- end }}
+  {{- end }}
+  {{- if and (or .Values.dsh.enabled .Values.science.enabled) .Values.dsh.externalModels.existingSecret }}
+  # External model catalog, mounted from the same Secret in the Deployment.
+  DSH_EXTERNAL_MODELS_FILE: {{ printf "/etc/medrouter/dsh-external-models/%s" .Values.dsh.externalModels.key | quote }}
+  DSH_EXTERNAL_PROVIDER_PREFIX: {{ .Values.dsh.externalModels.providerPrefix | quote }}
   {{- end }}
   SCIENCE_ENABLED: {{ .Values.science.enabled | quote }}
   {{- if .Values.science.enabled }}

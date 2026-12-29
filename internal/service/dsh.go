@@ -37,6 +37,11 @@ const (
 	dshEndpointTTL    = 30 * time.Second
 	dshDefaultPort    = "3080"
 	dshMaxAttachments = 10
+	// Artifact transfers stream file bodies and can far outlast the JSON API
+	// timeout (the handler allows a five-minute response). Keep the short
+	// timeout for task calls and give downloads their own bounded client.
+	dshArtifactDownloadTimeout = 10 * time.Minute
+	dshArtifactHeaderTimeout   = 30 * time.Second
 )
 
 // dshIdentifierPattern is the alphabet dsh-api uses for task ids and artifact
@@ -162,10 +167,11 @@ type dshEnvelope struct {
 // agents in memory, so without this a turn polled through a Service load
 // balancer could reach a pod that never saw the submit.
 type DshClient struct {
-	baseURL string
-	apiKey  string
-	http    *http.Client
-	pods    *dshPodResolver
+	baseURL      string
+	apiKey       string
+	http         *http.Client
+	downloadHTTP *http.Client
+	pods         *dshPodResolver
 }
 
 func NewDshClient(cfg *config.Config) *DshClient {
@@ -180,11 +186,20 @@ func NewScienceDshClient(cfg *config.Config) *DshClient {
 }
 
 func newDshClient(baseURL, headlessHost, apiKey string, timeout time.Duration) *DshClient {
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = base.Clone()
+		transport.ResponseHeaderTimeout = dshArtifactHeaderTimeout
+	}
 	return &DshClient{
 		baseURL: baseURL,
 		apiKey:  apiKey,
 		http: &http.Client{
 			Timeout: timeout,
+		},
+		downloadHTTP: &http.Client{
+			Timeout:   dshArtifactDownloadTimeout,
+			Transport: transport,
 		},
 		pods: newDshPodResolver(headlessHost, dshEndpointTTL),
 	}
@@ -277,7 +292,11 @@ func (c *DshClient) DownloadArtifact(ctx context.Context, userID int64, taskID, 
 		return nil, err
 	}
 	c.authenticate(req, userID)
-	resp, err := c.http.Do(req)
+	httpClient := c.downloadHTTP
+	if httpClient == nil {
+		httpClient = c.http
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, &DshUnavailableError{Err: err}
 	}

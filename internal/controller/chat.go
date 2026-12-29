@@ -361,6 +361,10 @@ func (cc *ChatController) Upload(c *gin.Context) {
 	// this one request room to finish on a slow link.
 	responseController := http.NewResponseController(c.Writer)
 	_ = responseController.SetReadDeadline(time.Now().Add(5 * time.Minute))
+	// The response is tiny, but it is written after the slow body has been
+	// received; the server's global 60s write deadline would otherwise expire
+	// before the saved attachment receipt can be sent.
+	_ = responseController.SetWriteDeadline(time.Now().Add(5 * time.Minute))
 	// Leave 1 MiB for the multipart envelope; SaveDshAttachment enforces the
 	// real file size again after writing.
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, upload.MaxBytes+(1<<20))

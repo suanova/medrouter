@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AlertTriangle, Database, Loader2 } from 'lucide-react'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
@@ -48,6 +48,7 @@ export function SciencePage() {
   } = useChatConversations(user?.id ?? null, defaultPreset, defaultModel, 'science')
   const { sendPrompt, cancel, sending, canceling } = useChatTask(updateConversation, API_BASE)
   useChatPolling(activeConversation, updateConversation, API_BASE)
+  const [actionError, setActionError] = useState('')
 
   useEffect(() => {
     if (!activeConversation || !defaultModel) {
@@ -81,11 +82,15 @@ export function SciencePage() {
 
   const handleSend = useCallback(
     async (prompt: string, attachments: ChatAttachment[]): Promise<string | null> => {
+      if (running) {
+        return null
+      }
+      setActionError('')
       const conversation =
         activeConversation ?? createConversation({ preset: defaultPreset, model: defaultModel })
       return sendPrompt(conversation, prompt, attachments)
     },
-    [activeConversation, createConversation, defaultModel, defaultPreset, sendPrompt]
+    [activeConversation, createConversation, defaultModel, defaultPreset, running, sendPrompt]
   )
 
   const handleModelChange = useCallback(
@@ -99,9 +104,14 @@ export function SciencePage() {
     [activeConversation, createConversation, defaultPreset, updateConversation]
   )
 
-  const handleCancel = useCallback(() => {
-    if (activeConversation) {
-      void cancel(activeConversation)
+  const handleCancel = useCallback(async () => {
+    if (!activeConversation) {
+      return
+    }
+    setActionError('')
+    const error = await cancel(activeConversation)
+    if (error) {
+      setActionError(error)
     }
   }, [activeConversation, cancel])
 
@@ -158,6 +168,12 @@ export function SciencePage() {
               </span>
             </div>
           ) : null}
+          {actionError ? (
+            <div className='chat-banner is-error' role='alert'>
+              <AlertTriangle aria-hidden='true' />
+              {actionError}
+            </div>
+          ) : null}
 
           <div className='chat-shell'>
             <ConversationList
@@ -183,7 +199,7 @@ export function SciencePage() {
                 emptyText={t('science.emptyText')}
               />
               <ChatComposer
-                disabled={!enabled || statusQuery.isPending || !hasModels}
+                disabled={!enabled || statusQuery.isPending || !hasModels || running}
                 sending={sending}
                 canceling={canceling}
                 running={running}
@@ -199,7 +215,9 @@ export function SciencePage() {
                 onModelChange={handleModelChange}
                 maxPromptChars={status?.max_prompt_chars ?? 100000}
                 onSend={handleSend}
-                onCancel={handleCancel}
+                onCancel={() => {
+                  void handleCancel()
+                }}
               />
             </section>
           </div>

@@ -442,26 +442,32 @@ still works on a bare clone.
 DSH runtime resource names.
 */}}
 {{- define "medrouter.dshName" -}}
-{{- printf "%s-dsh" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $base := include "medrouter.fullname" . | trunc 59 | trimSuffix "-" -}}
+{{- printf "%s-dsh" $base -}}
 {{- end -}}
 
 {{- define "medrouter.dshHeadlessName" -}}
-{{- printf "%s-dsh-headless" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $base := include "medrouter.fullname" . | trunc 50 | trimSuffix "-" -}}
+{{- printf "%s-dsh-headless" $base -}}
 {{- end -}}
 
 {{- define "medrouter.dshPVCName" -}}
-{{- printf "%s-dsh-data" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $base := include "medrouter.fullname" . | trunc 54 | trimSuffix "-" -}}
+{{- printf "%s-dsh-data" $base -}}
 {{- end -}}
 {{- define "medrouter.scienceDshName" -}}
-{{- printf "%s-dsh-science" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $base := include "medrouter.fullname" . | trunc 51 | trimSuffix "-" -}}
+{{- printf "%s-dsh-science" $base -}}
 {{- end -}}
 
 {{- define "medrouter.scienceDshHeadlessName" -}}
-{{- printf "%s-dsh-science-headless" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $base := include "medrouter.fullname" . | trunc 42 | trimSuffix "-" -}}
+{{- printf "%s-dsh-science-headless" $base -}}
 {{- end -}}
 
 {{- define "medrouter.scienceDshPVCName" -}}
-{{- printf "%s-dsh-science-data" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $base := include "medrouter.fullname" . | trunc 46 | trimSuffix "-" -}}
+{{- printf "%s-dsh-science-data" $base -}}
 {{- end -}}
 
 
@@ -592,8 +598,8 @@ Render-time validation for the isolated dsh-science runtime.
 {{- if lt (int (default 0 .Values.science.uploads.maxFiles)) 1 -}}
 {{- fail "science.uploads.maxFiles must be at least 1" -}}
 {{- end -}}
-{{- if not (hasPrefix "/" (toString .Values.science.uploads.mount)) -}}
-{{- fail "science.uploads.mount must be an absolute path inside the dsh-science container (for example /data/uploads)" -}}
+{{- if ne (trim (toString .Values.science.uploads.mount)) "/data/uploads" -}}
+{{- fail "science.uploads.mount must be /data/uploads: the dsh-science container mounts its shared volume at /data, so uploads are available at /data/uploads" -}}
 {{- end -}}
 {{- end -}}
 
