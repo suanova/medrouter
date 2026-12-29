@@ -9,8 +9,8 @@ const STORAGE_VERSION = 'v1'
 const MAX_CONVERSATIONS = 50
 const MAX_TURNS = 100
 
-export function chatStorageKey(userId: number): string {
-  return `medrouter.chat.${STORAGE_VERSION}.${userId}`
+export function chatStorageKey(userId: number, scope = 'chat'): string {
+  return `medrouter.${scope}.${STORAGE_VERSION}.${userId}`
 }
 
 /**
@@ -29,9 +29,9 @@ export function titleFromPrompt(prompt: string): string {
   return first.length > 42 ? `${first.slice(0, 41)}…` : first
 }
 
-export function loadConversations(userId: number): ChatConversation[] {
+export function loadConversations(userId: number, scope = 'chat'): ChatConversation[] {
   try {
-    const raw = window.localStorage.getItem(chatStorageKey(userId))
+    const raw = window.localStorage.getItem(chatStorageKey(userId, scope))
     if (!raw) {
       return []
     }
@@ -67,10 +67,14 @@ function recoverInterruptedTurns(conversation: ChatConversation): ChatConversati
   }
 }
 
-export function saveConversations(userId: number, conversations: ChatConversation[]): void {
+export function saveConversations(
+  userId: number,
+  conversations: ChatConversation[],
+  scope = 'chat'
+): void {
   try {
     window.localStorage.setItem(
-      chatStorageKey(userId),
+      chatStorageKey(userId, scope),
       JSON.stringify(conversations.slice(0, MAX_CONVERSATIONS))
     )
   } catch {

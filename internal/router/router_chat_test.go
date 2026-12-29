@@ -142,6 +142,11 @@ func seedInference(t *testing.T, ownerID int64, name, source, phase string) {
 // upload posts one multipart file through the authenticated session.
 func (a *testApp) upload(filename, content string) (*http.Response, envelope) {
 	a.t.Helper()
+	return a.uploadAt("/api/chat/uploads", filename, content)
+}
+
+func (a *testApp) uploadAt(endpoint, filename, content string) (*http.Response, envelope) {
+	a.t.Helper()
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 	part, err := writer.CreateFormFile("file", filename)
@@ -152,7 +157,7 @@ func (a *testApp) upload(filename, content string) (*http.Response, envelope) {
 	if err := writer.Close(); err != nil {
 		a.t.Fatalf("close writer: %v", err)
 	}
-	req, err := http.NewRequest(http.MethodPost, a.server.URL+a.apiPath("/api/chat/uploads"), body)
+	req, err := http.NewRequest(http.MethodPost, a.server.URL+a.apiPath(endpoint), body)
 	if err != nil {
 		a.t.Fatalf("new upload request: %v", err)
 	}
@@ -568,4 +573,120 @@ func TestChatExternalModels(t *testing.T) {
 func jsonNumber(id int64) string {
 	raw, _ := json.Marshal(id)
 	return string(raw)
+}
+
+func newScienceTestApp(t *testing.T, fake *dshFake) *testApp {
+	t.Helper()
+	server := httptest.NewServer(fake.handler())
+	t.Cleanup(server.Close)
+	return newTestApp(t, func(cfg *config.Config) {
+		cfg.DshEnabled = true
+		cfg.DshBaseURL = server.URL
+		cfg.DshUploadRoot = filepath.Join(t.TempDir(), "chat")
+		cfg.DshUploadMount = "/data/uploads"
+		cfg.DshUploadMaxBytes = 1 << 20
+		cfg.DshUploadMaxFiles = 5
+		cfg.ScienceEnabled = true
+		cfg.ScienceBaseURL = server.URL
+		cfg.ScienceDefaultPreset = "science"
+		cfg.ScienceMaxPromptChars = 10000
+		cfg.DshAPIKey = "secret"
+		cfg.DshProviderPrefix = "mr-"
+		cfg.ScienceUploadRoot = filepath.Join(t.TempDir(), "science")
+		cfg.ScienceUploadMount = "/data/uploads"
+		cfg.ScienceUploadMaxBytes = 1 << 20
+		cfg.ScienceUploadMaxFiles = 5
+	})
+}
+
+func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
+	fake := &dshFake{}
+	app := newScienceTestApp(t, fake)
+	app.registerOrFail("alice", "alice@example.com", "Password1abc")
+	if _, env := app.login("alice", "Password1abc"); !env.Success {
+		t.Fatalf("login alice: %+v", env)
+	}
+	_, selfEnv := app.self()
+	const serviceName = "alice-science-svc"
+	seedInference(t, decodeUser(t, selfEnv).ID, serviceName, "science-model", model.WorkspaceRunning)
+
+	_, statusEnv := app.request(http.MethodGet, "/api/science/status", nil)
+	app.mustSuccess(statusEnv, "science status")
+	var status struct {
+		Enabled       bool   `json:"enabled"`
+		DefaultPreset string `json:"default_preset"`
+		Uploads       struct {
+			Enabled bool     `json:"enabled"`
+			Accept  []string `json:"accept"`
+		} `json:"uploads"`
+	}
+	if err := json.Unmarshal(statusEnv.Data, &status); err != nil {
+		t.Fatalf("decode science status: %v", err)
+	}
+	if !status.Enabled || status.DefaultPreset != "science" || !status.Uploads.Enabled {
+		t.Fatalf("science status = %+v", status)
+	}
+	acceptsFastq := false
+	for _, extension := range status.Uploads.Accept {
+		if extension == ".fastq" {
+			acceptsFastq = true
+			break
+		}
+	}
+	if !acceptsFastq {
+		t.Fatalf("science accept list is missing .fastq: %v", status.Uploads.Accept)
+	}
+
+	_, uploadEnv := app.uploadAt("/api/science/uploads", "reads.fastq", "@read\nACGT\n+\nIIII\n")
+	app.mustSuccess(uploadEnv, "science upload")
+	var uploaded struct {
+		Attachment service.DshAttachment `json:"attachment"`
+	}
+	if err := json.Unmarshal(uploadEnv.Data, &uploaded); err != nil {
+		t.Fatalf("decode science upload: %v", err)
+	}
+	if uploaded.Attachment.Size == 0 || !strings.HasSuffix(uploaded.Attachment.Name, "reads.fastq") {
+		t.Fatalf("science attachment = %+v", uploaded.Attachment)
+	}
+	if _, chatUploadEnv := app.upload("chat.fastq", "@read\nACGT\n"); chatUploadEnv.Success || chatUploadEnv.Code != "INVALID_ATTACHMENT" {
+		t.Fatalf("chat upload should keep its own allowlist: %+v", chatUploadEnv)
+	}
+
+	_, submitEnv := app.request(http.MethodPost, "/api/science/tasks", map[string]any{
+		"prompt":      "compare the reads",
+		"preset":      "chat",
+		"model":       serviceName,
+		"attachments": []map[string]any{{"name": uploaded.Attachment.Name, "path": uploaded.Attachment.Path}},
+	})
+	app.mustSuccess(submitEnv, "science submit")
+	user, prompt, _, preset, modelName, provider, _ := fake.snapshot()
+	if user != jsonNumber(decodeUser(t, selfEnv).ID) || preset != "science" {
+		t.Fatalf("science submit forwarded user/preset = %q/%q", user, preset)
+	}
+	if modelName != serviceName || provider != "mr-"+serviceName {
+		t.Fatalf("science model/provider = %q/%q", modelName, provider)
+	}
+	if !strings.Contains(prompt, "[Uploaded files]") || !strings.Contains(prompt, uploaded.Attachment.Path) {
+		t.Fatalf("science prompt = %q", prompt)
+	}
+
+	_, answerEnv := app.request(http.MethodPost, "/api/science/tasks/task-1/questions/call-1/answer", map[string]any{
+		"answers": []map[string]any{{"id": "q1", "selected": []string{"继续"}}},
+	})
+	app.mustSuccess(answerEnv, "science answer")
+
+	resp, err := app.client.Get(app.server.URL + app.apiPath("/api/science/tasks/task-1/files/report.pdf"))
+	if err != nil {
+		t.Fatalf("science artifact download: %v", err)
+	}
+	defer resp.Body.Close()
+	artifactBody, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || string(artifactBody) != "pdf-bytes" {
+		t.Fatalf("science artifact: %d %s", resp.StatusCode, artifactBody)
+	}
+
+	_, catalogEnv := app.request(http.MethodGet, "/api/science/runtime/models", nil, func(req *http.Request) {
+		req.Header.Set("Authorization", "Bearer secret")
+	})
+	app.mustSuccess(catalogEnv, "science runtime catalog")
 }

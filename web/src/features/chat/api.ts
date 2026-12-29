@@ -10,8 +10,8 @@ function unwrap<T>(envelope: ApiEnvelope<T>): T {
   return envelope.data
 }
 
-export async function fetchChatStatus(): Promise<ChatStatus> {
-  const response = await api.get<ApiEnvelope<ChatStatus>>('/chat/status')
+export async function fetchChatStatus(basePath = '/chat'): Promise<ChatStatus> {
+  const response = await api.get<ApiEnvelope<ChatStatus>>(`${basePath}/status`)
   return unwrap(response.data)
 }
 
@@ -23,23 +23,23 @@ export interface SubmitTurnInput {
   attachments?: ChatAttachment[]
 }
 
-export async function submitTurn(input: SubmitTurnInput): Promise<ChatTask> {
-  const response = await api.post<ApiEnvelope<{ task: ChatTask }>>('/chat/tasks', input)
+export async function submitTurn(input: SubmitTurnInput, basePath = '/chat'): Promise<ChatTask> {
+  const response = await api.post<ApiEnvelope<{ task: ChatTask }>>(`${basePath}/tasks`, input)
   return unwrap(response.data).task
 }
 
-export async function fetchTurn(taskId: string): Promise<ChatTask> {
+export async function fetchTurn(taskId: string, basePath = '/chat'): Promise<ChatTask> {
   const response = await api.get<ApiEnvelope<{ task: ChatTask }>>(
-    `/chat/tasks/${encodeURIComponent(taskId)}`
+    `${basePath}/tasks/${encodeURIComponent(taskId)}`
   )
   return unwrap(response.data).task
 }
 
-export async function cancelTurn(taskId: string): Promise<void> {
-  await api.delete(`/chat/tasks/${encodeURIComponent(taskId)}`)
+export async function cancelTurn(taskId: string, basePath = '/chat'): Promise<void> {
+  await api.delete(`${basePath}/tasks/${encodeURIComponent(taskId)}`)
 }
 
-export async function uploadAttachment(file: File): Promise<ChatAttachment> {
+export async function uploadAttachment(file: File, basePath = '/chat'): Promise<ChatAttachment> {
   const form = new FormData()
   form.append('file', file)
   // No explicit Content-Type: the browser must add the multipart boundary.
@@ -47,7 +47,7 @@ export async function uploadAttachment(file: File): Promise<ChatAttachment> {
   // body into JSON when that header is present, so clear it for this request
   // and let the browser add the multipart boundary.
   const response = await api.post<ApiEnvelope<{ attachment: ChatAttachment }>>(
-    '/chat/uploads',
+    `${basePath}/uploads`,
     form,
     { headers: { 'Content-Type': null } }
   )
@@ -57,10 +57,11 @@ export async function uploadAttachment(file: File): Promise<ChatAttachment> {
 export async function answerQuestion(
   taskId: string,
   callId: string,
-  answers: ChatQuestionAnswer[]
+  answers: ChatQuestionAnswer[],
+  basePath = '/chat'
 ): Promise<void> {
   const response = await api.post<ApiEnvelope<unknown>>(
-    `/chat/tasks/${encodeURIComponent(taskId)}/questions/${encodeURIComponent(callId)}/answer`,
+    `${basePath}/tasks/${encodeURIComponent(taskId)}/questions/${encodeURIComponent(callId)}/answer`,
     { callId, answers }
   )
   unwrap(response.data)
@@ -70,6 +71,6 @@ export async function answerQuestion(
  * Same-origin download URL. The browser follows it with the session cookie and
  * receives the filename through Content-Disposition.
  */
-export function artifactUrl(taskId: string, key: string): string {
-  return withApiBase(`/chat/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(key)}`)
+export function artifactUrl(taskId: string, key: string, basePath = '/chat'): string {
+  return withApiBase(`${basePath}/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(key)}`)
 }

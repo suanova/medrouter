@@ -211,22 +211,30 @@ spec:
                   key: {{ .Values.datasetFiles.credentials.sessionTokenKey | quote }}
                   optional: true
             {{- end }}
-            {{- if .Values.dsh.enabled }}
+            {{- if or .Values.dsh.enabled .Values.science.enabled }}
             - name: DSH_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ $secretName }}
                   key: DSH_API_KEY
+            {{- end }}
+            {{- if .Values.dsh.enabled }}
             # Rolling the dsh deployment when the running inference set changes.
             - name: DSH_DEPLOYMENT_NAME
               value: {{ include "medrouter.dshName" . | quote }}
             - name: DSH_DEPLOYMENT_NAMESPACE
               value: {{ .Release.Namespace | quote }}
             {{- end }}
+            {{- if .Values.science.enabled }}
+            - name: SCIENCE_DEPLOYMENT_NAME
+              value: {{ include "medrouter.scienceDshName" . | quote }}
+            - name: SCIENCE_DEPLOYMENT_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            {{- end }}
             {{- with .Values.envVars }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- if or $isSQLite .Values.extraVolumeMounts (and .Values.dsh.enabled .Values.dsh.uploads.enabled) (and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret) }}
+          {{- if or $isSQLite .Values.extraVolumeMounts (and .Values.dsh.enabled .Values.dsh.uploads.enabled) (and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret) (and .Values.science.enabled .Values.science.uploads.enabled) }}
           volumeMounts:
             {{- if $isSQLite }}
             - name: data
@@ -245,6 +253,12 @@ spec:
             - name: dsh-external-models
               mountPath: /etc/medrouter/dsh-external-models
               readOnly: true
+            {{- end }}
+            {{- if and .Values.science.enabled .Values.science.uploads.enabled }}
+            # Dedicated science volume. Never shares capacity or directories
+            # with the Chat volume above.
+            - name: science-data
+              mountPath: /data/dsh-science
             {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -278,7 +292,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
       terminationGracePeriodSeconds: 30
-      {{- if or $isSQLite .Values.extraVolumes (and .Values.dsh.enabled .Values.dsh.uploads.enabled) (and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret) }}
+      {{- if or $isSQLite .Values.extraVolumes (and .Values.dsh.enabled .Values.dsh.uploads.enabled) (and .Values.dsh.enabled .Values.dsh.externalModels.existingSecret) (and .Values.science.enabled .Values.science.uploads.enabled) }}
       volumes:
         {{- if $isSQLite }}
         - name: data
@@ -299,6 +313,11 @@ spec:
           secret:
             secretName: {{ .Values.dsh.externalModels.existingSecret | quote }}
             defaultMode: 0444
+        {{- end }}
+        {{- if and .Values.science.enabled .Values.science.uploads.enabled }}
+        - name: science-data
+          persistentVolumeClaim:
+            claimName: {{ .Values.science.persistence.existingClaim | default (include "medrouter.scienceDshPVCName" .) }}
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

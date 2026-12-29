@@ -25,7 +25,7 @@ export function ChatPage() {
 
   const statusQuery = useQuery({
     queryKey: ['chat', 'status'],
-    queryFn: fetchChatStatus,
+    queryFn: () => fetchChatStatus(),
     staleTime: 60_000,
   })
   const workspacesQuery = useQuery({

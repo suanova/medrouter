@@ -169,13 +169,24 @@ type DshClient struct {
 }
 
 func NewDshClient(cfg *config.Config) *DshClient {
+	return newDshClient(cfg.DshBaseURL, cfg.DshHeadlessHost, cfg.DshAPIKey, cfg.DshRequestTimeout)
+}
+
+// NewScienceDshClient builds a client for the isolated dsh-science runtime.
+// It shares the API key and timeout with Chat but pins to its own headless
+// Service, because the two runtimes keep tasks in separate pod memory.
+func NewScienceDshClient(cfg *config.Config) *DshClient {
+	return newDshClient(cfg.ScienceBaseURL, cfg.ScienceHeadlessHost, cfg.DshAPIKey, cfg.DshRequestTimeout)
+}
+
+func newDshClient(baseURL, headlessHost, apiKey string, timeout time.Duration) *DshClient {
 	return &DshClient{
-		baseURL: cfg.DshBaseURL,
-		apiKey:  cfg.DshAPIKey,
+		baseURL: baseURL,
+		apiKey:  apiKey,
 		http: &http.Client{
-			Timeout: cfg.DshRequestTimeout,
+			Timeout: timeout,
 		},
-		pods: newDshPodResolver(cfg.DshHeadlessHost, dshEndpointTTL),
+		pods: newDshPodResolver(headlessHost, dshEndpointTTL),
 	}
 }
 

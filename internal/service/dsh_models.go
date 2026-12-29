@@ -212,12 +212,25 @@ func (s *WorkspaceService) WithDshCatalog(name, namespace string) *WorkspaceServ
 	return s
 }
 
+// WithScienceDshCatalog wires the separate dsh-science Deployment to the same
+// model-catalog roll. Both runtimes resolve models at startup.
+func (s *WorkspaceService) WithScienceDshCatalog(name, namespace string) *WorkspaceService {
+	s.scienceDshDeployment = name
+	s.scienceDshNamespace = namespace
+	return s
+}
+
 // syncAgentCatalog bumps the dsh Deployment's pod-template annotation when the
 // running inference set differs from the last one applied. The runtime
 // regenerates its pi-ai routes from that set at startup.
 func (s *WorkspaceService) syncAgentCatalog(ctx context.Context) {
 	if s.cluster == nil || s.dshDeployment == "" || s.dshNamespace == "" {
 		return
+	}
+	type catalogTarget struct{ namespace, name string }
+	targets := []catalogTarget{{s.dshNamespace, s.dshDeployment}}
+	if s.scienceDshDeployment != "" && s.scienceDshNamespace != "" {
+		targets = append(targets, catalogTarget{s.scienceDshNamespace, s.scienceDshDeployment})
 	}
 	annotator, ok := s.cluster.(deploymentAnnotator)
 	if !ok {
@@ -255,15 +268,17 @@ func (s *WorkspaceService) syncAgentCatalog(ctx context.Context) {
 		return
 	}
 
-	if err := annotator.SetDeploymentPodAnnotation(ctx, s.dshNamespace, s.dshDeployment, dshCatalogAnnotation, hash); err != nil {
-		s.catalogMu.Lock()
-		warned := s.catalogWarned
-		s.catalogWarned = true
-		s.catalogMu.Unlock()
-		if !warned {
-			log.Printf("dsh catalog: could not roll %s/%s: %v", s.dshNamespace, s.dshDeployment, err)
+	for _, target := range targets {
+		if err := annotator.SetDeploymentPodAnnotation(ctx, target.namespace, target.name, dshCatalogAnnotation, hash); err != nil {
+			s.catalogMu.Lock()
+			warned := s.catalogWarned
+			s.catalogWarned = true
+			s.catalogMu.Unlock()
+			if !warned {
+				log.Printf("dsh catalog: could not roll %s/%s: %v", target.namespace, target.name, err)
+			}
+			return
 		}
-		return
 	}
 	s.catalogMu.Lock()
 	s.catalogHash = hash

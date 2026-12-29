@@ -11,7 +11,8 @@ import type { ChatConversation } from '../types'
 export function useChatConversations(
   userId: number | null,
   defaultPreset: string,
-  defaultModel: string
+  defaultModel: string,
+  scope = 'chat'
 ) {
   const [conversations, setConversations] = useState<ChatConversation[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -24,19 +25,19 @@ export function useChatConversations(
       setActiveId(null)
       return
     }
-    const loaded = loadConversations(userId)
+    const loaded = loadConversations(userId, scope)
     loadedFor.current = userId
     setConversations(loaded)
     setActiveId(loaded[0]?.id ?? null)
-  }, [userId])
+  }, [userId, scope])
 
   useEffect(() => {
     // Only persist after the load effect for this user has run; otherwise the
     // previous account's list would be written under the new key.
     if (userId !== null && loadedFor.current === userId) {
-      saveConversations(userId, trimConversations(conversations))
+      saveConversations(userId, trimConversations(conversations), scope)
     }
-  }, [conversations, userId])
+  }, [conversations, scope, userId])
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,

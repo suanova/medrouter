@@ -267,7 +267,6 @@ dsh:
 
   # MedRouter -> dsh-api HTTP call budget and prompt cap. Submits return as
   # soon as the turn is queued, so this only needs to cover one API round trip.
-  requestTimeoutSeconds: 15
   maxPromptChars: 100000
 
   # One volume shared by the dsh pod (/data) and the MedRouter pod (/data/dsh).
@@ -375,6 +374,74 @@ dsh:
   pdb:
     enabled: true
     minAvailable: 1
+
+# ---------------------------------------------------------------------------
+# dsh-science runtime (the 科研 / Science page)
+#
+# Same DeepSeek Harness runtime as Chat, but built with the dsh-science bundle
+# and backed by its own PVC. Research workbooks can be large and long-lived, so
+# they must never share capacity or directories with Chat sessions.
+# ---------------------------------------------------------------------------
+science:
+  enabled: false
+
+  image:
+    repository: harbor.isuanova.com/suanova/medrouter-dsh-science
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  scheduling:
+    masterOnly: true
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+  service:
+    port: 3080
+
+  maxPromptChars: 100000
+
+  persistence:
+    enabled: true
+    existingClaim: ""
+    accessModes:
+      - ReadWriteMany
+    size: 50Gi
+    storageClassName: ""
+    retain: true
+
+  agent:
+    defaultPreset: science
+    defaultTimeoutSeconds: 3600
+    maxTimeoutSeconds: 14400
+    questionTimeoutSeconds: 1200
+    imageReviewLimit: 0
+    maxConcurrent: 2
+    maxArtifactBytes: 268435456
+
+  uploads:
+    enabled: true
+    maxBytes: 104857600
+    maxFiles: 10
+    retentionDays: 30
+    maxFilesPerUser: 1000
+    mount: /data/uploads
+
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 8Gi
+
+  podAnnotations: {}
+  podLabels: {}
+
+  podSecurityContext: {}
+  securityContext: {}
 
 # Keep at 1 with SQLite: a SQLite file cannot be shared between pods. The
 # chart rejects replicaCount > 1 in SQLite mode. PostgreSQL modes can scale.

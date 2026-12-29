@@ -435,6 +435,7 @@ still works on a bare clone.
 {{- end -}}
 
 {{- include "medrouter.validateDsh" . -}}
+{{- include "medrouter.validateScience" . -}}
 {{- end -}}
 
 {{/*
@@ -451,6 +452,18 @@ DSH runtime resource names.
 {{- define "medrouter.dshPVCName" -}}
 {{- printf "%s-dsh-data" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
+{{- define "medrouter.scienceDshName" -}}
+{{- printf "%s-dsh-science" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "medrouter.scienceDshHeadlessName" -}}
+{{- printf "%s-dsh-science-headless" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "medrouter.scienceDshPVCName" -}}
+{{- printf "%s-dsh-science-data" (include "medrouter.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 
 {{/*
 Effective minimum dsh replica count. The HPA owns scaling when enabled, but
@@ -548,6 +561,56 @@ Render-time validation for the DSH runtime. Called from medrouter.validate.
 {{- $port := int (toString .Values.dsh.service.port) -}}
 {{- if or (lt $port 1) (gt $port 65535) -}}
 {{- fail (printf "dsh.service.port must be a TCP port, got %q" (toString .Values.dsh.service.port)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Render-time validation for the isolated dsh-science runtime.
+*/}}
+{{- define "medrouter.validateScience" -}}
+{{- if .Values.science.enabled -}}
+{{- if not (trim (toString .Values.science.image.repository)) -}}
+{{- fail "science.image.repository is required when science.enabled=true" -}}
+{{- end -}}
+{{- if lt (int (default 1 .Values.science.replicaCount)) 1 -}}
+{{- fail "science.replicaCount must be at least 1" -}}
+{{- end -}}
+
+{{- $accessModes := default (list) .Values.science.persistence.accessModes -}}
+{{- $rwx := has "ReadWriteMany" $accessModes -}}
+{{- if and .Values.science.uploads.enabled -}}
+{{- if not (or .Values.science.persistence.enabled .Values.science.persistence.existingClaim) -}}
+{{- fail "science.uploads.enabled=true requires science.persistence.enabled=true (or existingClaim)" -}}
+{{- end -}}
+{{- if and (not .Values.science.persistence.existingClaim) (not $rwx) -}}
+{{- fail "science.uploads.enabled=true mounts the same volume in the science and MedRouter pods; science.persistence.accessModes must include ReadWriteMany (or use an existingClaim backed by shared storage)" -}}
+{{- end -}}
+{{- if lt (int (default 0 .Values.science.uploads.maxBytes)) 1 -}}
+{{- fail "science.uploads.maxBytes must be at least 1" -}}
+{{- end -}}
+{{- if lt (int (default 0 .Values.science.uploads.maxFiles)) 1 -}}
+{{- fail "science.uploads.maxFiles must be at least 1" -}}
+{{- end -}}
+{{- if not (hasPrefix "/" (toString .Values.science.uploads.mount)) -}}
+{{- fail "science.uploads.mount must be an absolute path inside the dsh-science container (for example /data/uploads)" -}}
+{{- end -}}
+{{- end -}}
+
+{{- $defaultTimeout := int (default 0 .Values.science.agent.defaultTimeoutSeconds) -}}
+{{- $maxTimeout := int (default 0 .Values.science.agent.maxTimeoutSeconds) -}}
+{{- if or (lt $defaultTimeout 1) (lt $maxTimeout $defaultTimeout) -}}
+{{- fail "science.agent timeouts must be positive and maxTimeoutSeconds >= defaultTimeoutSeconds" -}}
+{{- end -}}
+{{- if lt (int (default 0 .Values.science.agent.maxConcurrent)) 1 -}}
+{{- fail "science.agent.maxConcurrent must be at least 1" -}}
+{{- end -}}
+{{- $port := int (toString .Values.science.service.port) -}}
+{{- if or (lt $port 1) (gt $port 65535) -}}
+{{- fail (printf "science.service.port must be a TCP port, got %q" (toString .Values.science.service.port)) -}}
+{{- end -}}
+{{- if not (trim (toString (include "medrouter.serviceAccountName" .))) -}}
+{{- fail "science.enabled=true requires a service account to roll the science deployment when the model catalog changes; set serviceAccount.create=true or serviceAccount.name" -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -121,6 +121,9 @@ func main() {
 		// rebuilds its model routes.
 		workspaceService.WithDshCatalog(cfg.DshDeploymentName, cfg.DshDeploymentNamespace)
 	}
+	if cfg.ScienceEnabled && cfg.ScienceDeploymentName != "" {
+		workspaceService.WithScienceDshCatalog(cfg.ScienceDeploymentName, cfg.ScienceDeploymentNamespace)
+	}
 	studioController := controller.NewStudioController(service.NewFavoriteService(), workspaceService, finetuneService,
 		service.NewModelInvoker(cfg, workspaceService))
 
@@ -137,6 +140,8 @@ func main() {
 	// MedRouter from starting.
 	dshClient := service.NewDshClient(cfg)
 	chatController := controller.NewChatController(cfg, dshClient)
+	scienceDshClient := service.NewScienceDshClient(cfg)
+	scienceController := controller.NewScienceController(cfg, scienceDshClient)
 
 	// The help assistant answers from a curated knowledge base; the model is
 	// optional and only rewrites the matched entries into prose.
@@ -186,6 +191,7 @@ func main() {
 		Discussions:  discussionController,
 		Inquiries:    inquiryController,
 		Chat:         chatController,
+		Science:      scienceController,
 		Assistant:    assistantController,
 		Uploads:      uploadController,
 		Audit:        auditController,
@@ -208,6 +214,12 @@ func main() {
 		log.Printf("chat: dsh runtime at %s (uploads: %t)", cfg.DshBaseURL, cfg.DshUploadsEnabled())
 	} else {
 		log.Printf("chat: disabled")
+	}
+	if cfg.ScienceEnabled {
+		service.StartScienceUploadCleanup(reconcilerCtx, cfg)
+		log.Printf("science: dsh runtime at %s (uploads: %t)", cfg.ScienceBaseURL, cfg.ScienceUploadsEnabled())
+	} else {
+		log.Printf("science: disabled")
 	}
 
 	if cfg.SessionSecret == config.DefaultDevSessionSecret {

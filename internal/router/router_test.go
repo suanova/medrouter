@@ -135,7 +135,8 @@ func newTestApp(t *testing.T, mutate func(*config.Config)) *testApp {
 				service.NewModelInvoker(cfg, workspaces),
 			)
 		}(),
-		Chat: controller.NewChatController(cfg, service.NewDshClient(cfg)),
+		Chat:    controller.NewChatController(cfg, service.NewDshClient(cfg)),
+		Science: controller.NewScienceController(cfg, service.NewScienceDshClient(cfg)),
 		Assistant: controller.NewAssistantController(assistant.NewService(assistant.Options{
 			Enabled:         cfg.AssistantEnabled,
 			BaseURL:         cfg.AssistantBaseURL,

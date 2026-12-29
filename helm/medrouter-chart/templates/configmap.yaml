@@ -106,6 +106,8 @@ data:
   STUDIO_AI_GATEWAY_ROUTER: {{ .Values.studio.gatewayRouter | quote }}
   STUDIO_GPU_TYPE: {{ .Values.studio.gpuType | quote }}
   DSH_ENABLED: {{ .Values.dsh.enabled | quote }}
+  DSH_REQUEST_TIMEOUT_SECONDS: {{ .Values.dsh.requestTimeoutSeconds | quote }}
+  DSH_PROVIDER_PREFIX: {{ .Values.dsh.providerPrefix | quote }}
   {{- if .Values.dsh.enabled }}
   DSH_BASE_URL: {{ printf "http://%s:%v" (include "medrouter.dshName" .) .Values.dsh.service.port | quote }}
   # Headless Service used to pin a user to one dsh pod: dsh-api keeps tasks and
@@ -114,9 +116,7 @@ data:
   # not the Service port.
   DSH_HEADLESS_HOST: {{ printf "%s.%s.svc.cluster.local:3080" (include "medrouter.dshHeadlessName" .) .Release.Namespace | quote }}
   DSH_DEFAULT_PRESET: {{ .Values.dsh.agent.defaultPreset | quote }}
-  DSH_REQUEST_TIMEOUT_SECONDS: {{ .Values.dsh.requestTimeoutSeconds | quote }}
   DSH_MAX_PROMPT_CHARS: {{ .Values.dsh.maxPromptChars | quote }}
-  DSH_PROVIDER_PREFIX: {{ .Values.dsh.providerPrefix | quote }}
   {{- if .Values.dsh.externalModels.existingSecret }}
   # External model catalog, mounted from the same Secret in the Deployment.
   DSH_EXTERNAL_MODELS_FILE: {{ printf "/etc/medrouter/dsh-external-models/%s" .Values.dsh.externalModels.key | quote }}
@@ -129,6 +129,21 @@ data:
   DSH_UPLOAD_MAX_FILES: {{ .Values.dsh.uploads.maxFiles | quote }}
   DSH_UPLOAD_RETENTION_DAYS: {{ .Values.dsh.uploads.retentionDays | quote }}
   DSH_UPLOAD_MAX_FILES_PER_USER: {{ .Values.dsh.uploads.maxFilesPerUser | quote }}
+  {{- end }}
+  {{- end }}
+  SCIENCE_ENABLED: {{ .Values.science.enabled | quote }}
+  {{- if .Values.science.enabled }}
+  SCIENCE_BASE_URL: {{ printf "http://%s:%v" (include "medrouter.scienceDshName" .) .Values.science.service.port | quote }}
+  SCIENCE_HEADLESS_HOST: {{ printf "%s.%s.svc.cluster.local:3080" (include "medrouter.scienceDshHeadlessName" .) .Release.Namespace | quote }}
+  SCIENCE_DEFAULT_PRESET: {{ .Values.science.agent.defaultPreset | quote }}
+  SCIENCE_MAX_PROMPT_CHARS: {{ .Values.science.maxPromptChars | quote }}
+  {{- if .Values.science.uploads.enabled }}
+  SCIENCE_UPLOAD_ROOT: "/data/dsh-science"
+  SCIENCE_UPLOAD_MOUNT: {{ .Values.science.uploads.mount | quote }}
+  SCIENCE_UPLOAD_MAX_BYTES: {{ .Values.science.uploads.maxBytes | int64 | quote }}
+  SCIENCE_UPLOAD_MAX_FILES: {{ .Values.science.uploads.maxFiles | quote }}
+  SCIENCE_UPLOAD_RETENTION_DAYS: {{ .Values.science.uploads.retentionDays | quote }}
+  SCIENCE_UPLOAD_MAX_FILES_PER_USER: {{ .Values.science.uploads.maxFilesPerUser | quote }}
   {{- end }}
   {{- end }}
   {{- if eq (toString (default "postgres" .Values.database.mode)) "sqlite" }}

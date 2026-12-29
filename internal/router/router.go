@@ -27,6 +27,7 @@ type Deps struct {
 	Discussions  *controller.DiscussionController
 	Inquiries    *controller.LicenseInquiryController
 	Chat         *controller.ChatController
+	Science      *controller.ChatController
 	Assistant    *controller.AssistantController
 	Uploads      *controller.UploadController
 	Audit        *controller.AuditController
@@ -102,6 +103,9 @@ func New(d Deps) *gin.Engine {
 	// DSH_API_KEY; browsers never call it.
 	if d.Chat != nil {
 		api.GET("/chat/runtime/models", d.Chat.RuntimeModels)
+	}
+	if d.Science != nil {
+		api.GET("/science/runtime/models", d.Science.RuntimeModels)
 	}
 
 	protected := api.Group("")
@@ -184,6 +188,29 @@ func New(d Deps) *gin.Engine {
 			middleware.RequireAuth(d.Sessions),
 		)
 		uploads.POST("/chat/uploads", d.Chat.Upload)
+	}
+
+	// Isolated dsh-science runtime behind the 科研 page. Same contract as
+	// Chat, but separate paths, preset and upload volume.
+	if d.Science != nil {
+		protected.GET("/science/status", d.Science.Status)
+		protected.POST("/science/tasks", d.Science.Submit)
+		protected.GET("/science/tasks/:id", d.Science.Task)
+		protected.DELETE("/science/tasks/:id", d.Science.Cancel)
+		protected.POST("/science/tasks/:id/questions/:callId/answer", d.Science.AnswerQuestion)
+		protected.GET("/science/tasks/:id/files/:key", d.Science.Artifact)
+
+		scienceUploadLimit := d.Config.ScienceUploadMaxBytes + (1 << 20)
+		if scienceUploadLimit <= 1<<20 {
+			scienceUploadLimit = 1<<20 + 1
+		}
+		scienceUploads := engine.Group(apiPrefix)
+		scienceUploads.Use(
+			middleware.RequireSameOrigin(d.Config.PublicOrigin),
+			middleware.LimitUploadBody(scienceUploadLimit),
+			middleware.RequireAuth(d.Sessions),
+		)
+		scienceUploads.POST("/science/uploads", d.Science.Upload)
 	}
 
 	// Model and dataset uploads. The body is the raw file, not JSON, so the

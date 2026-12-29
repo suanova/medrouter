@@ -128,12 +128,14 @@ type WorkspaceService struct {
 
 	// dshDeployment/Npace identify the runtime MedRouter rolls when the set of
 	// running inference services changes. Empty disables the catalog sync.
-	dshDeployment  string
-	dshNamespace   string
-	catalogMu      sync.Mutex
-	catalogHash    string
-	catalogWarned  bool
-	externalWarned bool
+	dshDeployment        string
+	dshNamespace         string
+	scienceDshDeployment string
+	scienceDshNamespace  string
+	catalogMu            sync.Mutex
+	catalogHash          string
+	catalogWarned        bool
+	externalWarned       bool
 }
 
 func NewWorkspaceService(cfg *config.Config, cluster WorkspaceCluster, datasetSize DatasetSizeFunc) *WorkspaceService {

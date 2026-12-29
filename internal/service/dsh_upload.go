@@ -55,6 +55,28 @@ var dshUploadTypes = map[string]bool{
 	".zip":  true,
 }
 
+// scienceUploadTypes extends the chat allowlist with the common tabular,
+// omics and notebook formats used by dsh-science. The client Content-Type is
+// still ignored; these are storage decisions, not execution permissions.
+var scienceUploadTypes = func() map[string]bool {
+	types := make(map[string]bool, len(dshUploadTypes)+40)
+	for extension := range dshUploadTypes {
+		types[extension] = true
+	}
+	for _, extension := range []string{
+		".tsv", ".tab", ".jsonl", ".ndjson", ".parquet", ".feather", ".arrow",
+		".h5", ".hdf5", ".h5ad", ".loom", ".mtx", ".rds", ".rda",
+		".npy", ".npz", ".pkl", ".pickle", ".r", ".rmd", ".ipynb", ".qmd",
+		".fasta", ".fa", ".fna", ".faa", ".faa", ".fastq", ".fq",
+		".gff", ".gff3", ".gtf", ".bed", ".vcf", ".bcf", ".sam", ".bam", ".cram",
+		".pdb", ".cif", ".sdf", ".mol", ".mol2", ".newick", ".nwk",
+		".gz", ".bz2", ".xz", ".zst", ".tar",
+	} {
+		types[extension] = true
+	}
+	return types
+}()
+
 // DshUploadConfig describes where attachments are written and what the agent
 // sees. Dir is the gateway-side directory; Mount is the equivalent path inside
 // the dsh container.
@@ -63,6 +85,7 @@ type DshUploadConfig struct {
 	Mount    string
 	MaxBytes int64
 	MaxFiles int
+	Science  bool
 }
 
 // LoadDshUploadConfig reads the shared-volume layout. Both env values are
@@ -80,10 +103,29 @@ func LoadDshUploadConfig(cfg *config.Config) (DshUploadConfig, error) {
 	}, nil
 }
 
+// LoadScienceUploadConfig reads the isolated science volume layout.
+func LoadScienceUploadConfig(cfg *config.Config) (DshUploadConfig, error) {
+	if cfg == nil || !cfg.ScienceUploadsEnabled() {
+		return DshUploadConfig{}, errors.New("science uploads are not configured")
+	}
+	return DshUploadConfig{
+		Dir:      filepath.Join(cfg.ScienceUploadRoot, dshUploadsDirName),
+		Mount:    path.Join(cfg.ScienceUploadMount),
+		MaxBytes: cfg.ScienceUploadMaxBytes,
+		MaxFiles: cfg.ScienceUploadMaxFiles,
+		Science:  true,
+	}, nil
+}
+
 // DshUploadAccept returns the accepted extensions for the file picker.
-func DshUploadAccept() []string {
-	accept := make([]string, 0, len(dshUploadTypes))
-	for extension := range dshUploadTypes {
+func DshUploadAccept() []string { return dshUploadAccept(dshUploadTypes) }
+
+// ScienceUploadAccept returns the scientific data extensions for the picker.
+func ScienceUploadAccept() []string { return dshUploadAccept(scienceUploadTypes) }
+
+func dshUploadAccept(types map[string]bool) []string {
+	accept := make([]string, 0, len(types))
+	for extension := range types {
 		accept = append(accept, extension)
 	}
 	sort.Strings(accept)
@@ -105,7 +147,11 @@ func SaveDshAttachment(upload DshUploadConfig, userID int64, header *multipart.F
 		return DshAttachment{}, err
 	}
 	extension := strings.ToLower(filepath.Ext(name))
-	if !dshUploadTypes[extension] {
+	allowed := dshUploadTypes
+	if upload.Science {
+		allowed = scienceUploadTypes
+	}
+	if !allowed[extension] {
 		return DshAttachment{}, fmt.Errorf("unsupported file type: %s", extension)
 	}
 	userDir := dshUserUploadDir(upload.Dir, userID)
