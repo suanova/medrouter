@@ -30,19 +30,65 @@ var chatSessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,200}$`)
 // Every call carries the authenticated user's id to dsh-api; the runtime owns
 // workspace separation and refuses tasks/sessions created by another account.
 type ChatController struct {
-	cfg *config.Config
-	dsh *service.DshClient
+	cfg     *config.Config
+	dsh     *service.DshClient
+	science bool
 }
 
 func NewChatController(cfg *config.Config, dsh *service.DshClient) *ChatController {
 	return &ChatController{cfg: cfg, dsh: dsh}
 }
 
+// NewScienceController exposes the isolated dsh-science runtime through the
+// same task/turn contract as Chat. It keeps its own enable switch, preset,
+// prompt limit and upload volume so the two pages cannot cross-configure.
+func NewScienceController(cfg *config.Config, dsh *service.DshClient) *ChatController {
+	return &ChatController{cfg: cfg, dsh: dsh, science: true}
+}
+
+func (cc *ChatController) enabled() bool {
+	if cc.dsh == nil || !cc.dsh.Enabled() {
+		return false
+	}
+	if cc.science {
+		return cc.cfg.ScienceEnabled
+	}
+	return cc.cfg.DshEnabled
+}
+
+func (cc *ChatController) defaultPreset() string {
+	if cc.science {
+		return cc.cfg.ScienceDefaultPreset
+	}
+	return cc.cfg.DshDefaultPreset
+}
+
+func (cc *ChatController) maxPromptChars() int {
+	if cc.science {
+		return cc.cfg.ScienceMaxPromptChars
+	}
+	return cc.cfg.DshMaxPromptChars
+}
+
+func (cc *ChatController) uploadConfig() (service.DshUploadConfig, error) {
+	if cc.science {
+		return service.LoadScienceUploadConfig(cc.cfg)
+	}
+	return service.LoadDshUploadConfig(cc.cfg)
+}
+
+func (cc *ChatController) uploadSettings() (enabled bool, maxBytes int64, maxFiles int, accept []string) {
+	if cc.science {
+		return cc.cfg.ScienceUploadsEnabled(), cc.cfg.ScienceUploadMaxBytes, cc.cfg.ScienceUploadMaxFiles, service.ScienceUploadAccept()
+	}
+	return cc.cfg.DshUploadsEnabled(), cc.cfg.DshUploadMaxBytes, cc.cfg.DshUploadMaxFiles, service.DshUploadAccept()
+}
+
 // Status reports whether the page can be used and which models the caller can
 // run the agent on: the platform's configured external models plus the
 // caller's own running inference deployments.
 func (cc *ChatController) Status(c *gin.Context) {
-	enabled := cc.cfg.DshEnabled && cc.dsh != nil && cc.dsh.Enabled()
+	enabled := cc.enabled()
 	var models []service.AgentModel
 	if user := middleware.CurrentUser(c); user != nil {
 		found, err := service.ListChatAgentModels(user.ID, cc.cfg.DshExternalModelsFile)
@@ -61,17 +107,18 @@ func (cc *ChatController) Status(c *gin.Context) {
 	if len(models) > 0 {
 		defaultModel = models[0].ID
 	}
+	uploadsEnabled, maxBytes, maxFiles, accept := cc.uploadSettings()
 	payload := gin.H{
 		"enabled":          enabled,
-		"default_preset":   cc.cfg.DshDefaultPreset,
-		"max_prompt_chars": cc.cfg.DshMaxPromptChars,
+		"default_preset":   cc.defaultPreset(),
+		"max_prompt_chars": cc.maxPromptChars(),
 		"models":           options,
 		"default_model":    defaultModel,
 		"uploads": gin.H{
-			"enabled":   enabled && cc.cfg.DshUploadsEnabled(),
-			"max_bytes": cc.cfg.DshUploadMaxBytes,
-			"max_files": cc.cfg.DshUploadMaxFiles,
-			"accept":    service.DshUploadAccept(),
+			"enabled":   enabled && uploadsEnabled,
+			"max_bytes": maxBytes,
+			"max_files": maxFiles,
+			"accept":    accept,
 		},
 	}
 	common.Success(c, payload)
@@ -107,7 +154,7 @@ type chatSubmitRequest struct {
 // Submit starts one turn. It returns as soon as dsh-api has queued the task;
 // the client polls GET /chat/tasks/:id for the reply and artifacts.
 func (cc *ChatController) Submit(c *gin.Context) {
-	if !cc.cfg.DshEnabled || cc.dsh == nil || !cc.dsh.Enabled() {
+	if !cc.enabled() {
 		common.Fail(c, common.NewAPIError("AGENT_UNAVAILABLE", "The agent is not available"))
 		return
 	}
@@ -126,9 +173,9 @@ func (cc *ChatController) Submit(c *gin.Context) {
 		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "Write a message before sending"))
 		return
 	}
-	if utf8.RuneCountInString(prompt) > cc.cfg.DshMaxPromptChars {
+	if utf8.RuneCountInString(prompt) > cc.maxPromptChars() {
 		common.Fail(c, common.NewAPIError("INVALID_REQUEST",
-			fmt.Sprintf("The message can be at most %d characters", cc.cfg.DshMaxPromptChars)))
+			fmt.Sprintf("The message can be at most %d characters", cc.maxPromptChars())))
 		return
 	}
 	if req.SessionID != "" && !chatSessionIDPattern.MatchString(req.SessionID) {
@@ -138,7 +185,7 @@ func (cc *ChatController) Submit(c *gin.Context) {
 
 	attachments := req.Attachments
 	if len(attachments) > 0 {
-		upload, err := service.LoadDshUploadConfig(cc.cfg)
+		upload, err := cc.uploadConfig()
 		if err != nil {
 			common.Fail(c, common.NewAPIError("UPLOADS_DISABLED", "File uploads are not configured"))
 			return
@@ -150,8 +197,12 @@ func (cc *ChatController) Submit(c *gin.Context) {
 	}
 
 	preset := strings.TrimSpace(req.Preset)
-	if preset == "" {
-		preset = cc.cfg.DshDefaultPreset
+	if cc.science {
+		// The science page always runs the dsh-science preset; letting a
+		// browser request choose another one would bypass its persona and tools.
+		preset = cc.defaultPreset()
+	} else if preset == "" {
+		preset = cc.defaultPreset()
 	}
 	// The model is either a platform-configured external model or one of the
 	// caller's running inference deployments; anything else must not reach the
@@ -222,7 +273,7 @@ func (cc *ChatController) Task(c *gin.Context) {
 		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
 		return
 	}
-	if cc.dsh == nil || !cc.dsh.Enabled() {
+	if !cc.enabled() {
 		common.Fail(c, common.NewAPIError("AGENT_UNAVAILABLE", "The agent is not available"))
 		return
 	}
@@ -241,7 +292,7 @@ func (cc *ChatController) AnswerQuestion(c *gin.Context) {
 		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
 		return
 	}
-	if cc.dsh == nil || !cc.dsh.Enabled() {
+	if !cc.enabled() {
 		common.Fail(c, common.NewAPIError("AGENT_UNAVAILABLE", "The agent is not available"))
 		return
 	}
@@ -277,7 +328,7 @@ func (cc *ChatController) Cancel(c *gin.Context) {
 		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
 		return
 	}
-	if cc.dsh == nil || !cc.dsh.Enabled() {
+	if !cc.enabled() {
 		common.Fail(c, common.NewAPIError("AGENT_UNAVAILABLE", "The agent is not available"))
 		return
 	}
@@ -296,11 +347,11 @@ func (cc *ChatController) Upload(c *gin.Context) {
 		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
 		return
 	}
-	if !cc.cfg.DshEnabled {
+	if !cc.enabled() {
 		common.Fail(c, common.NewAPIError("UPLOADS_DISABLED", "The agent is not available"))
 		return
 	}
-	upload, err := service.LoadDshUploadConfig(cc.cfg)
+	upload, err := cc.uploadConfig()
 	if err != nil {
 		common.Fail(c, common.NewAPIError("UPLOADS_DISABLED", "File uploads are not configured"))
 		return
@@ -310,6 +361,10 @@ func (cc *ChatController) Upload(c *gin.Context) {
 	// this one request room to finish on a slow link.
 	responseController := http.NewResponseController(c.Writer)
 	_ = responseController.SetReadDeadline(time.Now().Add(5 * time.Minute))
+	// The response is tiny, but it is written after the slow body has been
+	// received; the server's global 60s write deadline would otherwise expire
+	// before the saved attachment receipt can be sent.
+	_ = responseController.SetWriteDeadline(time.Now().Add(5 * time.Minute))
 	// Leave 1 MiB for the multipart envelope; SaveDshAttachment enforces the
 	// real file size again after writing.
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, upload.MaxBytes+(1<<20))
@@ -346,7 +401,7 @@ func (cc *ChatController) Artifact(c *gin.Context) {
 		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
 		return
 	}
-	if cc.dsh == nil || !cc.dsh.Enabled() {
+	if !cc.enabled() {
 		common.Fail(c, common.NewAPIError("AGENT_UNAVAILABLE", "The agent is not available"))
 		return
 	}

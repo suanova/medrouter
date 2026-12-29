@@ -1184,6 +1184,19 @@
     "failed": "Could not update the favorite."
   },
   "Chat": "Chat",
+  "Science": "Science",
+  "science": {
+    "title": "Science",
+    "lead": "Upload research data and let dsh-science handle exploration, statistical analysis and summaries.",
+    "localHistory": "Conversations stay in this browser",
+    "dataNote": "Supports CSV, Excel, TSV, Parquet, FASTA/FASTQ, HDF5 and other research data; up to {{mb}} MB per file and {{files}} files.",
+    "untitled": "New research session",
+    "panelNote": "The science agent reads your uploaded data and returns charts, tables and analysis outputs as files.",
+    "emptyTitle": "Start with a dataset",
+    "emptyText": "Upload a data file, then describe your research question or analysis goal, for example “compare the two groups and plot the result”.",
+    "disabledText": "The science runtime is not enabled yet. Ask an administrator to check the dsh-science configuration.",
+    "placeholder": "Upload data and describe the analysis you need…"
+  },
   "chat": {
     "title": "Chat",
     "tabs": {

@@ -1,12 +1,15 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/suanova/medrouter/internal/config"
 	"github.com/suanova/medrouter/internal/model"
 )
 
@@ -130,5 +133,93 @@ func TestRunningAgentModelChatCapable(t *testing.T) {
 			t.Errorf("%s: found=%v capable=%v, want found=%v capable=%v",
 				tc.name, found, capable, tc.wantFound, tc.wantChatOK)
 		}
+	}
+}
+
+type fakeCatalogAnnotator struct {
+	*fakeNotebooks
+	annotations map[string]string
+	fail        map[string]error
+}
+
+func (f *fakeCatalogAnnotator) SetDeploymentPodAnnotation(_ context.Context, namespace, name, key, value string) error {
+	keyPath := namespace + "/" + name
+	if err := f.fail[keyPath]; err != nil {
+		return err
+	}
+	if f.annotations[keyPath] != value {
+		f.annotations[keyPath] = value
+	}
+	return nil
+}
+
+func TestSyncAgentCatalogHandlesScienceOnlyAndPerTargetFailures(t *testing.T) {
+	db := useWorkspaceTestDB(t)
+	seedWorkspace(t, db, "model-a", "vllm 0.27.0")
+	annotator := &fakeCatalogAnnotator{
+		fakeNotebooks: &fakeNotebooks{},
+		annotations:   map[string]string{},
+		fail:          map[string]error{},
+	}
+	svc := NewWorkspaceService(&config.Config{}, annotator, nil).
+		WithDshCatalog("chat-dsh", "ns").
+		WithScienceDshCatalog("science-dsh", "ns")
+
+	// A Science-only configuration must still roll the Science runtime.
+	scienceOnly := NewWorkspaceService(&config.Config{}, annotator, nil).
+		WithScienceDshCatalog("science-dsh", "ns")
+	scienceOnly.syncAgentCatalog(context.Background())
+	hashA := annotator.annotations["ns/science-dsh"]
+	if hashA == "" {
+		t.Fatal("science-only catalog sync did not annotate the science deployment")
+	}
+	if _, ok := annotator.annotations["ns/chat-dsh"]; ok {
+		t.Fatal("science-only sync must not touch chat")
+	}
+
+	// Start with both targets at catalog A.
+	svc.syncAgentCatalog(context.Background())
+	if annotator.annotations["ns/chat-dsh"] != hashA || annotator.annotations["ns/science-dsh"] != hashA {
+		t.Fatalf("initial hashes = %+v", annotator.annotations)
+	}
+
+	// Catalog B: chat succeeds, science fails. Chat must still update.
+	if err := db.Model(&model.Workspace{}).Where("name = ?", "model-a").Update("name", "model-b").Error; err != nil {
+		t.Fatalf("rename model: %v", err)
+	}
+	annotator.fail["ns/science-dsh"] = errors.New("science unavailable")
+	svc.syncAgentCatalog(context.Background())
+	hashB := annotator.annotations["ns/chat-dsh"]
+	if hashB == "" || hashB == hashA {
+		t.Fatalf("chat hash = %q, want catalog B", hashB)
+	}
+	if annotator.annotations["ns/science-dsh"] != hashA {
+		t.Fatalf("science hash = %q, want previous A", annotator.annotations["ns/science-dsh"])
+	}
+
+	// Roll back to A while science is still failing: chat must be restored.
+	if err := db.Model(&model.Workspace{}).Where("name = ?", "model-b").Update("name", "model-a").Error; err != nil {
+		t.Fatalf("rollback model: %v", err)
+	}
+	svc.syncAgentCatalog(context.Background())
+	if annotator.annotations["ns/chat-dsh"] != hashA || annotator.annotations["ns/science-dsh"] != hashA {
+		t.Fatalf("rollback hashes = %+v, want A for both", annotator.annotations)
+	}
+
+	// Catalog B again with chat failing: science must still update, and chat
+	// catches up on the next pass after recovery.
+	if err := db.Model(&model.Workspace{}).Where("name = ?", "model-a").Update("name", "model-b").Error; err != nil {
+		t.Fatalf("rename model: %v", err)
+	}
+	delete(annotator.fail, "ns/science-dsh")
+	annotator.fail["ns/chat-dsh"] = errors.New("chat unavailable")
+	svc.syncAgentCatalog(context.Background())
+	if annotator.annotations["ns/chat-dsh"] != hashA || annotator.annotations["ns/science-dsh"] != hashB {
+		t.Fatalf("partial update hashes = %+v, want chat A / science B", annotator.annotations)
+	}
+	delete(annotator.fail, "ns/chat-dsh")
+	svc.syncAgentCatalog(context.Background())
+	if annotator.annotations["ns/chat-dsh"] != hashB || annotator.annotations["ns/science-dsh"] != hashB {
+		t.Fatalf("recovered hashes = %+v, want B for both", annotator.annotations)
 	}
 }

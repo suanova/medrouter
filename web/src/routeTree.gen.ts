@@ -26,6 +26,7 @@ import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedInquiriesRouteImport } from './routes/_authenticated/inquiries'
+import { Route as AuthenticatedScienceRouteImport } from './routes/_authenticated/science'
 import { Route as DatasetsIndexRouteImport } from './routes/datasets.index'
 import { Route as DatasetsNameRouteImport } from './routes/datasets.$name'
 import { Route as ModelsIndexRouteImport } from './routes/models.index'
@@ -114,6 +115,11 @@ const AuthenticatedInquiriesRoute = AuthenticatedInquiriesRouteImport.update({
   path: '/inquiries',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedScienceRoute = AuthenticatedScienceRouteImport.update({
+  id: '/science',
+  path: '/science',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const DatasetsIndexRoute = DatasetsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/chat': typeof AuthenticatedChatRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inquiries': typeof AuthenticatedInquiriesRoute
+  '/science': typeof AuthenticatedScienceRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/chat': typeof AuthenticatedChatRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inquiries': typeof AuthenticatedInquiriesRoute
+  '/science': typeof AuthenticatedScienceRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets': typeof DatasetsIndexRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/_authenticated/chat': typeof AuthenticatedChatRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/inquiries': typeof AuthenticatedInquiriesRoute
+  '/_authenticated/science': typeof AuthenticatedScienceRoute
   '/datasets/$name': typeof DatasetsNameRoute
   '/models/$name': typeof ModelsNameRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/dashboard'
     | '/inquiries'
+    | '/science'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets/'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/dashboard'
     | '/inquiries'
+    | '/science'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/_authenticated/chat'
     | '/_authenticated/dashboard'
     | '/_authenticated/inquiries'
+    | '/_authenticated/science'
     | '/datasets/$name'
     | '/models/$name'
     | '/datasets/'
@@ -400,6 +412,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInquiriesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/science': {
+      id: '/_authenticated/science'
+      path: '/science'
+      fullPath: '/science'
+      preLoaderRoute: typeof AuthenticatedScienceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/datasets/': {
       id: '/datasets/'
       path: '/'
@@ -450,6 +469,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChatRoute: typeof AuthenticatedChatRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedInquiriesRoute: typeof AuthenticatedInquiriesRoute
+  AuthenticatedScienceRoute: typeof AuthenticatedScienceRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -457,6 +477,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChatRoute: AuthenticatedChatRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedInquiriesRoute: AuthenticatedInquiriesRoute,
+  AuthenticatedScienceRoute: AuthenticatedScienceRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

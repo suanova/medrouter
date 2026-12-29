@@ -9,9 +9,18 @@ import { AskUserQuestion } from './ask-user-question'
 interface ChatThreadProps {
   conversation: ChatConversation | null
   enabled: boolean
+  apiBase?: string
+  emptyTitle?: string
+  emptyText?: string
 }
 
-export function ChatThread({ conversation, enabled }: ChatThreadProps) {
+export function ChatThread({
+  conversation,
+  enabled,
+  apiBase = '/chat',
+  emptyTitle,
+  emptyText,
+}: ChatThreadProps) {
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const turns = conversation?.turns ?? []
@@ -30,8 +39,10 @@ export function ChatThread({ conversation, enabled }: ChatThreadProps) {
       <div className='chat-thread is-empty' ref={scrollRef}>
         <div className='chat-empty'>
           <Wrench aria-hidden='true' className='chat-empty-icon' />
-          <strong>{enabled ? t('chat.emptyTitle') : t('chat.disabledTitle')}</strong>
-          <p>{enabled ? t('chat.emptyText') : t('chat.disabledText')}</p>
+          <strong>
+            {enabled ? (emptyTitle ?? t('chat.emptyTitle')) : t('chat.disabledTitle')}
+          </strong>
+          <p>{enabled ? (emptyText ?? t('chat.emptyText')) : t('chat.disabledText')}</p>
         </div>
       </div>
     )
@@ -40,7 +51,7 @@ export function ChatThread({ conversation, enabled }: ChatThreadProps) {
   return (
     <div className='chat-thread' ref={scrollRef} aria-live='polite'>
       {turns.map((turn) => (
-        <Turn key={turn.id} turn={turn} />
+        <Turn key={turn.id} turn={turn} apiBase={apiBase} />
       ))}
     </div>
   )
@@ -53,7 +64,7 @@ const CHAT_ERROR_KEYS: Record<string, string> = {
   MODEL_NOT_AVAILABLE: 'chat.errors.notAvailable',
 }
 
-function Turn({ turn }: { turn: ChatTurn }) {
+function Turn({ turn, apiBase }: { turn: ChatTurn; apiBase: string }) {
   const { t } = useTranslation()
   const errorKey = turn.errorCode ? CHAT_ERROR_KEYS[turn.errorCode] : undefined
   return (
@@ -90,6 +101,7 @@ function Turn({ turn }: { turn: ChatTurn }) {
                 key={batch.callId}
                 taskId={turn.taskId}
                 batch={batch}
+                apiBase={apiBase}
               />
             ))
           : null}
@@ -100,7 +112,7 @@ function Turn({ turn }: { turn: ChatTurn }) {
         ) : null}
         {turn.toolCalls.length > 0 ? <ToolCalls calls={turn.toolCalls} /> : null}
         {turn.artifacts.length > 0 && turn.taskId ? (
-          <Artifacts taskId={turn.taskId} artifacts={turn.artifacts} />
+          <Artifacts taskId={turn.taskId} artifacts={turn.artifacts} apiBase={apiBase} />
         ) : null}
       </div>
     </article>
@@ -174,7 +186,15 @@ function ToolCalls({ calls }: { calls: unknown[] }) {
   )
 }
 
-function Artifacts({ taskId, artifacts }: { taskId: string; artifacts: ChatArtifact[] }) {
+function Artifacts({
+  taskId,
+  artifacts,
+  apiBase,
+}: {
+  taskId: string
+  artifacts: ChatArtifact[]
+  apiBase: string
+}) {
   const { t } = useTranslation()
   return (
     <div className='chat-artifacts'>
@@ -184,7 +204,7 @@ function Artifacts({ taskId, artifacts }: { taskId: string; artifacts: ChatArtif
           <li key={artifact.key}>
             <a
               className='chat-artifact'
-              href={artifactUrl(taskId, artifact.key)}
+              href={artifactUrl(taskId, artifact.key, apiBase)}
               download={artifact.name || artifact.key}
             >
               <Download aria-hidden='true' />

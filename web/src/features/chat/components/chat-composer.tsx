@@ -37,6 +37,9 @@ interface ChatComposerProps {
   preset: string
   presetLocked: boolean
   onPresetChange: (preset: string) => void
+  showPreset?: boolean
+  apiBase?: string
+  placeholder?: string
   models: ChatModel[]
   model: string
   onModelChange: (model: string) => void
@@ -60,6 +63,9 @@ export function ChatComposer({
   preset,
   presetLocked,
   onPresetChange,
+  showPreset = true,
+  apiBase = '/chat',
+  placeholder,
   models,
   model,
   onModelChange,
@@ -110,7 +116,7 @@ export function ChatComposer({
       const id = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`
       setPending((current) => [...current, { id, name: file.name, state: 'uploading' }])
       try {
-        const attachment = await uploadAttachment(file)
+        const attachment = await uploadAttachment(file, apiBase)
         setPending((current) =>
           current.map((item) =>
             item.id === id ? { ...item, state: 'ready', attachment } : item
@@ -181,7 +187,9 @@ export function ChatComposer({
           className='chat-textarea'
           rows={1}
           value={prompt}
-          placeholder={disabled ? t('chat.disabledPlaceholder') : t('chat.placeholder')}
+          placeholder={
+            disabled ? t('chat.disabledPlaceholder') : (placeholder ?? t('chat.placeholder'))
+          }
           disabled={disabled}
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {
@@ -226,25 +234,27 @@ export function ChatComposer({
                 event.target.value = ''
               }}
             />
-            <label
-              className={`chat-pill${presetLocked ? ' is-locked' : ''}`}
-              title={presetLocked ? t('chat.presetLocked') : t('chat.preset')}
-            >
-              <Wrench aria-hidden='true' />
-              <select
-                value={PRESETS.includes(preset as (typeof PRESETS)[number]) ? preset : 'standard'}
-                onChange={(event) => onPresetChange(event.target.value)}
-                disabled={disabled || running || presetLocked}
-                aria-label={t('chat.preset')}
+            {showPreset ? (
+              <label
+                className={`chat-pill${presetLocked ? ' is-locked' : ''}`}
+                title={presetLocked ? t('chat.presetLocked') : t('chat.preset')}
               >
-                {PRESETS.map((value) => (
-                  <option key={value} value={value}>
-                    {t(`chat.presets.${value}`)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown aria-hidden='true' />
-            </label>
+                <Wrench aria-hidden='true' />
+                <select
+                  value={PRESETS.includes(preset as (typeof PRESETS)[number]) ? preset : 'standard'}
+                  onChange={(event) => onPresetChange(event.target.value)}
+                  disabled={disabled || running || presetLocked}
+                  aria-label={t('chat.preset')}
+                >
+                  {PRESETS.map((value) => (
+                    <option key={value} value={value}>
+                      {t(`chat.presets.${value}`)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden='true' />
+              </label>
+            ) : null}
           </div>
 
           <div className='chat-composer-right'>

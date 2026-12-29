@@ -15,12 +15,20 @@ ARG DSH_SKILL_OFFICE_VERSION=0.2.2-rc.1
 # Routes OpenAI-compatible gateways (the platform's deployed inference services)
 # through per-route headers. Versioned with the harness core.
 ARG DSH_PI_AI_VERSION=0.2.2-rc.1
+# science builds add the dsh-science bundle and its Python analysis stack.
+ARG DSH_VARIANT=chat
+ARG DSH_SCIENCE_VERSION=0.2.1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip wget \
     && rm -rf /var/lib/apt/lists/* \
     && pip3 install --no-cache-dir --break-system-packages \
         python-pptx python-docx openpyxl pillow
+
+RUN if [ "$DSH_VARIANT" = "science" ]; then \
+        pip3 install --no-cache-dir --break-system-packages \
+            pandas numpy scipy matplotlib scikit-learn seaborn; \
+    fi
 
 RUN npm install -g "@deepseek-ai/dsh@${DSH_VERSION}" pnpm@11
 
@@ -40,7 +48,10 @@ RUN DSH_HOME=/opt/dsh-seed dsh plugin --profile web add /opt/dsh-plugins/dsh-api
     && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add /opt/dsh-plugins/medrouter-skills \
     && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add "@deepseek-ai/dsh-llm-pi-ai@${DSH_PI_AI_VERSION}" \
     && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add \
-        "@deepseek-ai/dsh-skill-office@${DSH_SKILL_OFFICE_VERSION}"
+        "@deepseek-ai/dsh-skill-office@${DSH_SKILL_OFFICE_VERSION}" \
+    && if [ "$DSH_VARIANT" = "science" ]; then \
+        DSH_HOME=/opt/dsh-seed dsh plugin --profile web add "dsh-science@${DSH_SCIENCE_VERSION}"; \
+    fi
 
 COPY overlay.yml /opt/dsh/overlay.yml
 COPY workspace-AGENTS.md /opt/dsh/workspace-AGENTS.md

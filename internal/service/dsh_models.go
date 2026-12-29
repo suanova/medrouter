@@ -212,11 +212,30 @@ func (s *WorkspaceService) WithDshCatalog(name, namespace string) *WorkspaceServ
 	return s
 }
 
+// WithScienceDshCatalog wires the separate dsh-science Deployment to the same
+// model-catalog roll. Both runtimes resolve models at startup.
+func (s *WorkspaceService) WithScienceDshCatalog(name, namespace string) *WorkspaceService {
+	s.scienceDshDeployment = name
+	s.scienceDshNamespace = namespace
+	return s
+}
+
 // syncAgentCatalog bumps the dsh Deployment's pod-template annotation when the
 // running inference set differs from the last one applied. The runtime
 // regenerates its pi-ai routes from that set at startup.
 func (s *WorkspaceService) syncAgentCatalog(ctx context.Context) {
-	if s.cluster == nil || s.dshDeployment == "" || s.dshNamespace == "" {
+	if s.cluster == nil {
+		return
+	}
+	type catalogTarget struct{ namespace, name string }
+	var targets []catalogTarget
+	if s.dshDeployment != "" && s.dshNamespace != "" {
+		targets = append(targets, catalogTarget{s.dshNamespace, s.dshDeployment})
+	}
+	if s.scienceDshDeployment != "" && s.scienceDshNamespace != "" {
+		targets = append(targets, catalogTarget{s.scienceDshNamespace, s.scienceDshDeployment})
+	}
+	if len(targets) == 0 {
 		return
 	}
 	annotator, ok := s.cluster.(deploymentAnnotator)
@@ -249,24 +268,42 @@ func (s *WorkspaceService) syncAgentCatalog(ctx context.Context) {
 	hash := AgentModelCatalogHash(models, external)
 
 	s.catalogMu.Lock()
-	unchanged := hash == s.catalogHash
-	s.catalogMu.Unlock()
-	if unchanged {
-		return
+	if s.catalogHashes == nil {
+		s.catalogHashes = make(map[string]string)
 	}
+	s.catalogMu.Unlock()
 
-	if err := annotator.SetDeploymentPodAnnotation(ctx, s.dshNamespace, s.dshDeployment, dshCatalogAnnotation, hash); err != nil {
+	var failed error
+	for _, target := range targets {
+		key := target.namespace + "/" + target.name
 		s.catalogMu.Lock()
-		warned := s.catalogWarned
-		s.catalogWarned = true
+		applied := s.catalogHashes[key]
 		s.catalogMu.Unlock()
-		if !warned {
-			log.Printf("dsh catalog: could not roll %s/%s: %v", s.dshNamespace, s.dshDeployment, err)
+		if applied == hash {
+			continue
 		}
-		return
+		if err := annotator.SetDeploymentPodAnnotation(ctx, target.namespace, target.name, dshCatalogAnnotation, hash); err != nil {
+			// Keep this target at its previous hash and keep going so one
+			// missing or unhealthy runtime cannot block the other's refresh.
+			if failed == nil {
+				failed = err
+				s.catalogMu.Lock()
+				warned := s.catalogWarned
+				s.catalogWarned = true
+				s.catalogMu.Unlock()
+				if !warned {
+					log.Printf("dsh catalog: could not roll %s/%s: %v", target.namespace, target.name, err)
+				}
+			}
+			continue
+		}
+		s.catalogMu.Lock()
+		s.catalogHashes[key] = hash
+		s.catalogMu.Unlock()
 	}
-	s.catalogMu.Lock()
-	s.catalogHash = hash
-	s.catalogWarned = false
-	s.catalogMu.Unlock()
+	if failed == nil {
+		s.catalogMu.Lock()
+		s.catalogWarned = false
+		s.catalogMu.Unlock()
+	}
 }

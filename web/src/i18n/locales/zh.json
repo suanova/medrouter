@@ -1177,6 +1177,18 @@
     "removed": "已取消收藏 {{name}}。",
     "failed": "收藏操作失败。"
   },
+  "science": {
+    "title": "科研",
+    "lead": "上传研究数据，由 dsh-science 帮你完成数据探索、统计分析和结果汇总。",
+    "localHistory": "会话只保存在当前浏览器",
+    "dataNote": "支持 CSV、Excel、TSV、Parquet、FASTA/FASTQ、HDF5 等科研数据；单文件最大 {{mb}} MB，最多 {{files}} 个文件。",
+    "untitled": "新的科研会话",
+    "panelNote": "科研智能体会读取你上传的数据，并把图表、表格和分析结果作为文件返回。",
+    "emptyTitle": "从一份数据开始",
+    "emptyText": "上传数据文件，然后描述你的研究问题或分析目标，例如“比较两组样本的差异并画图”。",
+    "disabledText": "科研运行时尚未启用，请联系管理员检查 dsh-science 配置。",
+    "placeholder": "上传数据并描述你想做的分析…"
+  },
   "chat": {
     "title": "对话",
     "tabs": {
@@ -1249,6 +1261,7 @@
     "questionSubmitFailed": "提交回答失败"
   },
   "Chat": "对话",
+  "Science": "科研",
   "uploads": {
     "actions": {
       "upload": "上传模型 / 数据集",

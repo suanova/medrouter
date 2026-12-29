@@ -1400,3 +1400,26 @@
     padding-bottom: 220px;
   }
 }
+
+/* Science workbench data hint */
+.science-data-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--ml-border);
+  border-radius: var(--ml-radius);
+  background: var(--ml-surface);
+  color: var(--ml-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.science-data-note svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--ml-accent);
+}

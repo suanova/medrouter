@@ -34,6 +34,21 @@ func StartDshUploadCleanup(ctx context.Context, cfg *config.Config) {
 		return
 	}
 	retention := DshUploadRetention{Age: cfg.DshUploadRetention, MaxFiles: cfg.DshUploadMaxFilesPerUser}
+	startDshUploadCleanup(ctx, upload, retention, "dsh uploads")
+}
+
+// StartScienceUploadCleanup sweeps the isolated science upload directory with
+// its own retention policy. Research data is kept longer and capped per user.
+func StartScienceUploadCleanup(ctx context.Context, cfg *config.Config) {
+	upload, err := LoadScienceUploadConfig(cfg)
+	if err != nil {
+		return
+	}
+	retention := DshUploadRetention{Age: cfg.ScienceUploadRetention, MaxFiles: cfg.ScienceUploadMaxFilesPerUser}
+	startDshUploadCleanup(ctx, upload, retention, "science uploads")
+}
+
+func startDshUploadCleanup(ctx context.Context, upload DshUploadConfig, retention DshUploadRetention, label string) {
 	if retention.Age <= 0 && retention.MaxFiles <= 0 {
 		return
 	}
@@ -44,11 +59,11 @@ func StartDshUploadCleanup(ctx context.Context, cfg *config.Config) {
 		}
 		removed, err := CleanupDshUploads(upload.Dir, retention, time.Now())
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "dsh uploads: cleanup failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "%s: cleanup failed: %v\n", label, err)
 			return
 		}
 		if removed > 0 {
-			fmt.Fprintf(os.Stderr, "dsh uploads: removed %d expired files\n", removed)
+			fmt.Fprintf(os.Stderr, "%s: removed %d expired files\n", label, removed)
 		}
 	}
 	go func() {

@@ -147,6 +147,45 @@ func TestDshClientDownloadsArtifact(t *testing.T) {
 	}
 }
 
+func TestDshClientDownloadUsesLongerBodyTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("response writer does not support flushing")
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("first"))
+		flusher.Flush()
+		time.Sleep(120 * time.Millisecond)
+		_, _ = w.Write([]byte("-second"))
+	}))
+	defer server.Close()
+
+	cfg := dshTestConfig(server.URL)
+	cfg.DshRequestTimeout = 30 * time.Millisecond
+	client := NewDshClient(cfg)
+	resp, err := client.DownloadArtifact(context.Background(), 5, "task-1", "report.pdf")
+	if err != nil {
+		t.Fatalf("DownloadArtifact: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if string(body) != "first-second" {
+		t.Fatalf("body = %q", body)
+	}
+	if client.http.Timeout != 30*time.Millisecond {
+		t.Fatalf("task timeout changed: %v", client.http.Timeout)
+	}
+	if client.downloadHTTP.Timeout <= client.http.Timeout {
+		t.Fatalf("download timeout = %v, want longer than task timeout %v", client.downloadHTTP.Timeout, client.http.Timeout)
+	}
+}
+
 func TestDshPodIndexIsStablePerUser(t *testing.T) {
 	for userID := int64(1); userID <= 50; userID++ {
 		first := dshPodIndex(userID, 4)

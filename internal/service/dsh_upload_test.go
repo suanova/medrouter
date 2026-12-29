@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/suanova/medrouter/internal/config"
 )
 
 func dshUploadTestConfig(t *testing.T, maxBytes int64, maxFiles int) DshUploadConfig {
@@ -170,5 +172,39 @@ func TestCleanupDshUploadsHonoursAgeAndCap(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "keep.txt")); err != nil {
 		t.Fatalf("unrelated file was removed: %v", err)
+	}
+}
+
+func TestScienceUploadsUseSeparateVolumeAndExtendedTypes(t *testing.T) {
+	cfg := &config.Config{
+		ScienceEnabled:               true,
+		ScienceUploadRoot:            filepath.Join(t.TempDir(), "science"),
+		ScienceUploadMount:           "/data/uploads",
+		ScienceUploadMaxBytes:        1 << 20,
+		ScienceUploadMaxFiles:        5,
+		ScienceUploadRetention:       24 * time.Hour,
+		ScienceUploadMaxFilesPerUser: 10,
+	}
+	upload, err := LoadScienceUploadConfig(cfg)
+	if err != nil {
+		t.Fatalf("LoadScienceUploadConfig: %v", err)
+	}
+	if !upload.Science || filepath.Base(upload.Dir) != dshUploadsDirName {
+		t.Fatalf("upload = %+v", upload)
+	}
+	attachment, err := SaveDshAttachment(upload, 7, multipartHeader(t, "reads.fastq", "@r1\nACGT\n+\nIIII\n"))
+	if err != nil {
+		t.Fatalf("science SaveDshAttachment: %v", err)
+	}
+	if !strings.HasPrefix(attachment.Path, "/data/uploads/7/") {
+		t.Fatalf("science path = %q", attachment.Path)
+	}
+	if err := ValidateDshAttachments(upload, 7, []DshAttachment{attachment}); err != nil {
+		t.Fatalf("science ValidateDshAttachments: %v", err)
+	}
+
+	chatUpload := dshUploadTestConfig(t, 1<<20, 5)
+	if _, err := SaveDshAttachment(chatUpload, 7, multipartHeader(t, "reads.fastq", "@r1\nACGT\n")); err == nil {
+		t.Fatal("chat uploads must not accept science-only extensions")
 	}
 }

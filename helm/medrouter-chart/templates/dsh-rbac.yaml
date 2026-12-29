@@ -1,4 +1,4 @@
-{{- if .Values.dsh.enabled }}
+{{- if or .Values.dsh.enabled .Values.science.enabled }}
 # MedRouter rolls the dsh Deployment when the set of running inference
 # services changes; the runtime regenerates its model routes at startup.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -13,7 +13,12 @@ rules:
     resources:
       - deployments
     resourceNames:
+      {{- if .Values.dsh.enabled }}
       - {{ include "medrouter.dshName" . }}
+      {{- end }}
+      {{- if .Values.science.enabled }}
+      - {{ include "medrouter.scienceDshName" . }}
+      {{- end }}
     verbs:
       - get
       - patch

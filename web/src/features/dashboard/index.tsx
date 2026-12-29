@@ -120,7 +120,7 @@ export function DashboardPage() {
   })
   const chatQuery = useQuery({
     queryKey: ['chat', 'status'],
-    queryFn: fetchChatStatus,
+    queryFn: () => fetchChatStatus(),
     enabled: Boolean(user),
     staleTime: 60_000,
     retry: 1,

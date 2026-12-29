@@ -11,6 +11,7 @@ const NAV = [
   { to: '/datasets', label: 'Datasets' },
   { to: '/studio', label: 'Studio' },
   { to: '/chat', label: 'Chat' },
+  { to: '/science', label: 'Science' },
 ] as const
 
 function userInitials(name: string): string {

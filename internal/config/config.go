@@ -276,6 +276,24 @@ type Config struct {
 	DshUploadMaxFiles        int
 	DshUploadRetention       time.Duration
 	DshUploadMaxFilesPerUser int
+
+	// Science is the separate DeepSeek Harness runtime behind the 科研
+	// (Science) page. It mounts dsh-science and keeps its own data volume,
+	// workspace and upload directory so research data cannot fill or read the
+	// chat volume. It shares DshAPIKey and the model catalog with Chat.
+	ScienceEnabled               bool
+	ScienceBaseURL               string
+	ScienceHeadlessHost          string
+	ScienceDefaultPreset         string
+	ScienceMaxPromptChars        int
+	ScienceDeploymentName        string
+	ScienceDeploymentNamespace   string
+	ScienceUploadRoot            string
+	ScienceUploadMount           string
+	ScienceUploadMaxBytes        int64
+	ScienceUploadMaxFiles        int
+	ScienceUploadRetention       time.Duration
+	ScienceUploadMaxFilesPerUser int
 }
 
 // defaultFinetuneImage is pinned by digest: a fine-tune must run the exact
@@ -486,6 +504,20 @@ func Load() (*Config, error) {
 		DshUploadMaxFiles:        intEnv("DSH_UPLOAD_MAX_FILES", 10),
 		DshUploadRetention:       daysOrDisabledEnv("DSH_UPLOAD_RETENTION_DAYS", 7),
 		DshUploadMaxFilesPerUser: zeroOKIntEnv("DSH_UPLOAD_MAX_FILES_PER_USER", 200),
+
+		ScienceEnabled:               boolEnv("SCIENCE_ENABLED", false),
+		ScienceBaseURL:               strings.TrimRight(strings.TrimSpace(os.Getenv("SCIENCE_BASE_URL")), "/"),
+		ScienceHeadlessHost:          strings.TrimRight(strings.TrimSpace(os.Getenv("SCIENCE_HEADLESS_HOST")), "/"),
+		ScienceDefaultPreset:         getenv("SCIENCE_DEFAULT_PRESET", "science"),
+		ScienceMaxPromptChars:        intEnv("SCIENCE_MAX_PROMPT_CHARS", 0),
+		ScienceDeploymentName:        strings.TrimSpace(os.Getenv("SCIENCE_DEPLOYMENT_NAME")),
+		ScienceDeploymentNamespace:   strings.TrimSpace(os.Getenv("SCIENCE_DEPLOYMENT_NAMESPACE")),
+		ScienceUploadRoot:            strings.TrimSpace(os.Getenv("SCIENCE_UPLOAD_ROOT")),
+		ScienceUploadMount:           strings.TrimRight(strings.TrimSpace(os.Getenv("SCIENCE_UPLOAD_MOUNT")), "/"),
+		ScienceUploadMaxBytes:        bytesEnv("SCIENCE_UPLOAD_MAX_BYTES", 100<<20),
+		ScienceUploadMaxFiles:        intEnv("SCIENCE_UPLOAD_MAX_FILES", 10),
+		ScienceUploadRetention:       daysOrDisabledEnv("SCIENCE_UPLOAD_RETENTION_DAYS", 30),
+		ScienceUploadMaxFilesPerUser: zeroOKIntEnv("SCIENCE_UPLOAD_MAX_FILES_PER_USER", 1000),
 	}
 
 	if cfg.SessionSecret == "" {
@@ -571,12 +603,44 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("DSH_DEPLOYMENT_NAME and DSH_DEPLOYMENT_NAMESPACE must be set together")
 	}
 
+	if cfg.ScienceEnabled && cfg.ScienceBaseURL == "" {
+		return nil, fmt.Errorf("SCIENCE_BASE_URL is required when SCIENCE_ENABLED=true")
+	}
+	if (cfg.ScienceUploadRoot == "") != (cfg.ScienceUploadMount == "") {
+		return nil, fmt.Errorf("SCIENCE_UPLOAD_ROOT and SCIENCE_UPLOAD_MOUNT must be set together")
+	}
+	if cfg.ScienceUploadRoot != "" {
+		if !filepath.IsAbs(cfg.ScienceUploadRoot) {
+			return nil, fmt.Errorf("SCIENCE_UPLOAD_ROOT must be an absolute path")
+		}
+		if !filepath.IsAbs(cfg.ScienceUploadMount) {
+			return nil, fmt.Errorf("SCIENCE_UPLOAD_MOUNT must be an absolute path")
+		}
+		if cfg.DshUploadRoot != "" && filepath.Clean(cfg.ScienceUploadRoot) == filepath.Clean(cfg.DshUploadRoot) {
+			return nil, fmt.Errorf("SCIENCE_UPLOAD_ROOT must differ from DSH_UPLOAD_ROOT")
+		}
+	}
+	if cfg.ScienceEnabled && cfg.ScienceDefaultPreset == "" {
+		cfg.ScienceDefaultPreset = "science"
+	}
+	if cfg.ScienceMaxPromptChars <= 0 {
+		cfg.ScienceMaxPromptChars = cfg.DshMaxPromptChars
+	}
+	if (cfg.ScienceDeploymentName == "") != (cfg.ScienceDeploymentNamespace == "") {
+		return nil, fmt.Errorf("SCIENCE_DEPLOYMENT_NAME and SCIENCE_DEPLOYMENT_NAMESPACE must be set together")
+	}
+
 	return cfg, nil
 }
 
 // DshUploadsEnabled reports whether the shared upload volume is configured.
 func (c *Config) DshUploadsEnabled() bool {
 	return c.DshEnabled && c.DshUploadRoot != "" && c.DshUploadMount != ""
+}
+
+// ScienceUploadsEnabled reports whether the science upload volume is configured.
+func (c *Config) ScienceUploadsEnabled() bool {
+	return c.ScienceEnabled && c.ScienceUploadRoot != "" && c.ScienceUploadMount != ""
 }
 
 func (c *Config) IsProduction() bool { return c.AppEnv == "production" }

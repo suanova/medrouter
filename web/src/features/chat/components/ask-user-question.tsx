@@ -10,6 +10,7 @@ import type { ChatPendingQuestion, ChatQuestion, ChatQuestionAnswer } from '../t
 interface AskUserQuestionProps {
   taskId: string
   batch: ChatPendingQuestion
+  apiBase?: string
 }
 
 /**
@@ -17,7 +18,7 @@ interface AskUserQuestionProps {
  * options/custom text back through the task API, so the waiting tool call can
  * continue without falling through the timeout skip.
  */
-export function AskUserQuestion({ taskId, batch }: AskUserQuestionProps) {
+export function AskUserQuestion({ taskId, batch, apiBase = '/chat' }: AskUserQuestionProps) {
   const { t } = useTranslation()
   const idBase = useId()
   const [selected, setSelected] = useState<Record<string, string[]>>({})
@@ -72,7 +73,7 @@ export function AskUserQuestion({ taskId, batch }: AskUserQuestionProps) {
     setSubmitting(true)
     setError('')
     try {
-      await answerQuestion(taskId, batch.callId, answers)
+      await answerQuestion(taskId, batch.callId, answers, apiBase)
       setSubmitted(true)
     } catch (submitError) {
       setError(apiErrorMessage(submitError) ?? t('chat.questionSubmitFailed'))

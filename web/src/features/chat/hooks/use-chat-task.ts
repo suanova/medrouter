@@ -40,7 +40,7 @@ function recapPrompt(conversation: ChatConversation, prompt: string): string {
 }
 
 /** Submit, cancel and status polling for the active conversation. */
-export function useChatTask(updateConversation: UpdateConversation) {
+export function useChatTask(updateConversation: UpdateConversation, apiBase = '/chat') {
   const [sending, setSending] = useState(false)
   const [canceling, setCanceling] = useState(false)
 
@@ -76,7 +76,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
           preset: conversation.preset || undefined,
           model: conversation.model || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
-        })
+        }, apiBase)
         updateConversation(conversation.id, (current) => ({
           ...current,
           sessionId: task.sessionId || current.sessionId,
@@ -106,7 +106,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
               preset: conversation.preset || undefined,
               model: conversation.model || undefined,
               attachments: attachments.length > 0 ? attachments : undefined,
-            })
+            }, apiBase)
             updateConversation(conversation.id, (current) => ({
               ...current,
               sessionId: task.sessionId || '',
@@ -153,7 +153,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
         setSending(false)
       }
     },
-    [updateConversation]
+    [apiBase, updateConversation]
   )
 
   const cancel = useCallback(
@@ -166,7 +166,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
       }
       setCanceling(true)
       try {
-        await cancelTurn(running.taskId)
+        await cancelTurn(running.taskId, apiBase)
         // The task settles as canceled on a later poll; showing the request
         // immediately keeps the button from being pressed twice.
         updateConversation(conversation.id, (current) =>
@@ -179,7 +179,7 @@ export function useChatTask(updateConversation: UpdateConversation) {
         setCanceling(false)
       }
     },
-    [updateConversation]
+    [apiBase, updateConversation]
   )
 
   return { sendPrompt, cancel, sending, canceling }
@@ -191,7 +191,8 @@ export function useChatTask(updateConversation: UpdateConversation) {
  */
 export function useChatPolling(
   conversation: ChatConversation | null,
-  updateConversation: UpdateConversation
+  updateConversation: UpdateConversation,
+  apiBase = '/chat'
 ): void {
   const runningKey =
     conversation?.turns
@@ -212,7 +213,7 @@ export function useChatPolling(
     const tick = async () => {
       for (const turn of running) {
         try {
-          const task = await fetchTurn(turn.taskId)
+          const task = await fetchTurn(turn.taskId, apiBase)
           if (stopped) {
             return
           }
@@ -260,7 +261,7 @@ export function useChatPolling(
     // Keyed by the running set, not the whole conversation: a poll that only
     // adds reply text must not restart the timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation?.id, runningKey, updateConversation])
+  }, [apiBase, conversation?.id, runningKey, updateConversation])
 }
 
 function apiErrorCode(error: unknown): string | null {
