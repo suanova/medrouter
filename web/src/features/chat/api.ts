@@ -1,7 +1,7 @@
 import { api, type ApiEnvelope } from '@/lib/api'
 import { withApiBase } from '@/lib/base-path'
 
-import type { ChatAttachment, ChatStatus, ChatTask } from './types'
+import type { ChatAttachment, ChatQuestionAnswer, ChatStatus, ChatTask } from './types'
 
 function unwrap<T>(envelope: ApiEnvelope<T>): T {
   if (!envelope.success || envelope.data === undefined) {
@@ -43,11 +43,27 @@ export async function uploadAttachment(file: File): Promise<ChatAttachment> {
   const form = new FormData()
   form.append('file', file)
   // No explicit Content-Type: the browser must add the multipart boundary.
+  // The shared client defaults to application/json. Axios turns a FormData
+  // body into JSON when that header is present, so clear it for this request
+  // and let the browser add the multipart boundary.
   const response = await api.post<ApiEnvelope<{ attachment: ChatAttachment }>>(
     '/chat/uploads',
-    form
+    form,
+    { headers: { 'Content-Type': null } }
   )
   return unwrap(response.data).attachment
+}
+
+export async function answerQuestion(
+  taskId: string,
+  callId: string,
+  answers: ChatQuestionAnswer[]
+): Promise<void> {
+  const response = await api.post<ApiEnvelope<unknown>>(
+    `/chat/tasks/${encodeURIComponent(taskId)}/questions/${encodeURIComponent(callId)}/answer`,
+    { callId, answers }
+  )
+  unwrap(response.data)
 }
 
 /**

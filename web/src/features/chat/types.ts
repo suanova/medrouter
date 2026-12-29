@@ -20,6 +20,31 @@ export interface ChatTaskError {
   message?: string
 }
 
+export interface ChatQuestionOption {
+  label: string
+  description?: string
+}
+
+export interface ChatQuestion {
+  id: string
+  question: string
+  header?: string
+  detail?: string
+  options?: ChatQuestionOption[]
+  multiSelect?: boolean
+}
+
+export interface ChatPendingQuestion {
+  callId: string
+  questions: ChatQuestion[]
+}
+
+export interface ChatQuestionAnswer {
+  id: string
+  selected: string[]
+  custom?: string
+}
+
 export interface ChatTask {
   taskId: string
   sessionId: string
@@ -34,6 +59,7 @@ export interface ChatTask {
   reply?: string
   transcript?: unknown[]
   toolCalls?: unknown[]
+  pendingQuestions?: ChatPendingQuestion[]
   artifacts?: ChatArtifact[]
   turnEnd?: string
   error?: ChatTaskError | null
@@ -80,6 +106,7 @@ export interface ChatTurn {
   rawStatus?: string
   reply: string
   toolCalls: unknown[]
+  pendingQuestions?: ChatPendingQuestion[]
   artifacts: ChatArtifact[]
   error?: string
   /** Stable error code the UI can translate; raw text stays in `error`. */

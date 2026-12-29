@@ -1246,7 +1246,16 @@
       "noRoute": "The gateway has no route for this model yet. Ask an administrator to configure it.",
       "notChat": "This model does not provide a chat interface. Use it in Studio instead.",
       "notAvailable": "That model is not available right now; pick another one from the list."
-    }
+    },
+    "questionTitle": "The agent needs more information",
+    "questionAnswer": "Type your answer",
+    "questionOther": "Other answer (optional)",
+    "questionMultiHint": "Select all that apply",
+    "questionSubmit": "Submit answer",
+    "questionSubmitting": "Submitting…",
+    "questionSubmitted": "Answer submitted, the agent is continuing…",
+    "questionRequired": "Choose an option or type an answer for every question",
+    "questionSubmitFailed": "Could not submit the answer"
   },
   "uploads": {
     "actions": {

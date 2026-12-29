@@ -130,7 +130,7 @@ function installModelSelectionLocal(agentCtx, selection) {
 // ---------------------------------------------------------------------------
 const QUESTION_DEADLINE = Symbol('dsh-api.question-deadline')
 
-function installQuestionTimeout(agentCtx, timeoutMs) {
+function installQuestionTimeout(agentCtx, timeoutMs, hooks) {
   if (!(timeoutMs > 0)) return () => {}
   return agentCtx.on('user-questions/request', async (request, next) => {
     let expire
@@ -144,19 +144,70 @@ function installQuestionTimeout(agentCtx, timeoutMs) {
       const handle = setTimeout(onExpire, timeoutMs)
       stop = () => clearTimeout(handle)
     }
+    // Expose a timed ask_user_question over the task API while it is waiting.
+    // The normal waterfall answerer still wins if one answers first; the API
+    // answer resolves the same race through the hook.
+    const callId = request && request.wait && typeof request.wait.callId === 'string'
+      ? request.wait.callId
+      : undefined
+    let apiAnswer
+    let resolveApiAnswer
+    if (callId !== undefined && hooks && typeof hooks.onQuestion === 'function') {
+      apiAnswer = new Promise((resolve) => { resolveApiAnswer = resolve })
+      hooks.onQuestion({
+        callId,
+        questions: Array.isArray(request.questions) ? request.questions : [],
+        answer(answers) { resolveApiAnswer({ answers }) },
+      })
+    }
     const answering = next()
     // The race may settle on the deadline while an answerer still waits for a
     // human; keep that late rejection from surfacing as unhandled.
     answering.catch(() => { /* settled after the deadline */ })
     try {
-      const answered = await Promise.race([answering, deadline])
+      const candidates = apiAnswer ? [answering, apiAnswer, deadline] : [answering, deadline]
+      const answered = await Promise.race(candidates)
       if (answered !== QUESTION_DEADLINE) return answered
       const questions = Array.isArray(request.questions) ? request.questions : []
       return { answers: questions.map((question) => ({ id: question.id, selected: [] })) }
     } finally {
       stop()
+      if (callId !== undefined && hooks && typeof hooks.onQuestionDone === 'function') {
+        hooks.onQuestionDone(callId)
+      }
     }
   }, { prepend: true })
+}
+
+function validateQuestionAnswers(questions, answers) {
+  if (!Array.isArray(answers)) return 'answers must be an array'
+  const expected = new Map((Array.isArray(questions) ? questions : []).map((question) => [question.id, question]))
+  if (answers.length !== expected.size) {
+    return 'answers must name each of the ' + expected.size + ' questions exactly once'
+  }
+  const seen = new Set()
+  for (const item of answers) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return 'each answer must be an object'
+    if (typeof item.id !== 'string' || !expected.has(item.id) || seen.has(item.id)) {
+      return 'each answer must name a question id exactly once'
+    }
+    seen.add(item.id)
+    if (!Array.isArray(item.selected) || item.selected.some((label) => typeof label !== 'string')) {
+      return 'answer selected must be an array of option labels'
+    }
+    if (item.custom !== undefined && typeof item.custom !== 'string') {
+      return 'answer custom must be a string'
+    }
+  }
+  return ''
+}
+
+function normalizeQuestionAnswers(answers) {
+  return answers.map((item) => ({
+    id: item.id,
+    selected: item.selected,
+    ...(item.custom !== undefined ? { custom: item.custom } : {}),
+  }))
 }
 
 // ---------------------------------------------------------------------------
@@ -645,7 +696,14 @@ async function runTask(ctx, state, task) {
     }
     const setup = async (agentCtx) => {
       installModelSelectionLocal(agentCtx, selRef)
-      installQuestionTimeout(agentCtx, cfg.questionTimeoutMs)
+      installQuestionTimeout(agentCtx, cfg.questionTimeoutMs, {
+        onQuestion: (pending) => {
+          task.pendingQuestions.push(pending)
+        },
+        onQuestionDone: (callId) => {
+          task.pendingQuestions = task.pendingQuestions.filter((item) => item.callId !== callId)
+        },
+      })
       installImageReviewBudget(agentCtx, cfg.imageReviewLimit)
       if (agentPresets && resolvedPresetId) await agentPresets.mount(agentCtx, resolvedPresetId)
     }
@@ -863,6 +921,10 @@ function taskSummary(task) {
     reply: task.reply || '',
     transcript: task.transcript || [],
     toolCalls: task.toolCalls || [],
+    pendingQuestions: (task.pendingQuestions || []).map((item) => ({
+      callId: item.callId,
+      questions: item.questions,
+    })),
     artifacts: publicArtifacts(task),
     turnEnd: task.turnEnd,
     error: task.error,
@@ -1039,6 +1101,7 @@ function mountApi(ctx, cfg) {
       reply: '',
       transcript: [],
       toolCalls: [],
+      pendingQuestions: [],
       produced: [],
       artifacts: [],
       turnEnd: undefined,
@@ -1127,6 +1190,34 @@ function mountApi(ctx, cfg) {
     } catch { /* client went away */ }
   }
 
+  const handleAnswer = async (req, res, task, callId) => {
+    let raw
+    try {
+      raw = await readBody(req, 64 * 1024)
+    } catch (error) {
+      return sendJson(res, 413, apiError('payload_too_large', error && error.message ? error.message : 'request body too large'))
+    }
+    let body
+    try {
+      body = JSON.parse(raw || '{}')
+    } catch {
+      return sendJson(res, 400, apiError('invalid_json', 'request body must be valid JSON'))
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, apiError('invalid_body', 'request body must be a JSON object'))
+    }
+    const pending = (task.pendingQuestions || []).find((item) => item.callId === callId)
+    if (!pending) {
+      return sendJson(res, 409, apiError('no_pending_question', 'question is no longer waiting for an answer'))
+    }
+    const invalid = validateQuestionAnswers(pending.questions, body.answers)
+    if (invalid) {
+      return sendJson(res, 400, apiError('bad_answer', invalid))
+    }
+    pending.answer(normalizeQuestionAnswers(body.answers))
+    return sendJson(res, 200, { ok: true, data: { taskId: task.taskId, callId, status: 'answered' } })
+  }
+
   const handleTasks = async (req, res) => {
     // CORS 预检不带凭据，必须先于鉴权应答，否则浏览器 fetch 直接被拦。
     if (req.method === 'OPTIONS') return sendNoContent(res)
@@ -1160,6 +1251,19 @@ function mountApi(ctx, cfg) {
       // present that owner, including callers with no identity at all.
       if (task.owner !== owner) {
         return sendJson(res, 404, apiError('not_found', 'unknown task id ' + taskId))
+      }
+
+      if (parts.length === 4 && parts[1] === 'questions' && parts[3] === 'answer') {
+        if (req.method !== 'POST') {
+          return sendJson(res, 405, apiError('method_not_allowed', 'allowed: POST'))
+        }
+        let questionCallId
+        try {
+          questionCallId = decodeURIComponent(parts[2])
+        } catch {
+          return sendJson(res, 400, apiError('bad_request', 'question call id is not valid percent-encoding'))
+        }
+        return handleAnswer(req, res, task, questionCallId)
       }
 
       if (parts.length > 1) {
@@ -1214,6 +1318,7 @@ export {
   userMessage,
   installModelSelectionLocal,
   installQuestionTimeout,
+  validateQuestionAnswers,
   installImageReviewBudget,
   ownerFrom,
   resolveWorkspace,

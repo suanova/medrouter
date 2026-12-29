@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { artifactUrl } from '../api'
 import type { ChatArtifact, ChatConversation, ChatTurn } from '../types'
+import { AskUserQuestion } from './ask-user-question'
 
 interface ChatThreadProps {
   conversation: ChatConversation | null
@@ -77,12 +78,21 @@ function Turn({ turn }: { turn: ChatTurn }) {
           <TurnStatus turn={turn} />
         </div>
         {turn.reply ? <p className='chat-reply'>{turn.reply}</p> : null}
-        {turn.state === 'running' && !turn.reply ? (
+        {turn.state === 'running' && !turn.reply && !(turn.pendingQuestions?.length) ? (
           <p className='chat-waiting'>
             <Loader2 aria-hidden='true' className='chat-spinner' />
             {t('chat.working')}
           </p>
         ) : null}
+        {turn.state === 'running' && turn.taskId
+          ? (turn.pendingQuestions ?? []).map((batch) => (
+              <AskUserQuestion
+                key={batch.callId}
+                taskId={turn.taskId}
+                batch={batch}
+              />
+            ))
+          : null}
         {turn.error ? (
           <p className='chat-error' role='alert'>
             {errorKey ? t(errorKey) : turn.error}

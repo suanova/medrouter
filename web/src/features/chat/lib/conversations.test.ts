@@ -116,6 +116,23 @@ describe('applyTaskToTurn', () => {
     expect(updated.errorCode).toBeUndefined()
   })
 
+  it('keeps running pending questions and clears them once settled', () => {
+    const pending = {
+      callId: 'call-1',
+      questions: [{ id: 'q1', question: 'PPT 主题是什么？' }],
+    }
+    const waiting = applyTaskToTurn(turn(), task({
+      status: 'running',
+      reply: undefined,
+      pendingQuestions: [pending],
+    }))
+    expect(waiting.state).toBe('running')
+    expect(waiting.pendingQuestions).toEqual([pending])
+
+    const done = applyTaskToTurn(waiting, task({ status: 'completed', reply: 'ok' }))
+    expect(done.pendingQuestions).toEqual([])
+  })
+
   it('does not erase data when a poll omits fields', () => {
     const existing = turn({ reply: 'kept', toolCalls: [{ name: 'write' }] })
     const updated = applyTaskToTurn(existing, task({ status: 'running', reply: undefined, toolCalls: undefined }))

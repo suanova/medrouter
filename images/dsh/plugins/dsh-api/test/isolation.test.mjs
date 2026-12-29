@@ -7,7 +7,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ensureDirectory, ownerFrom, persistedSessionMeta, resolveWorkspace } from '../lib/core.js'
+import {
+  ensureDirectory,
+  installQuestionTimeout,
+  ownerFrom,
+  persistedSessionMeta,
+  resolveWorkspace,
+  validateQuestionAnswers,
+} from '../lib/core.js'
 
 test('ownerFrom reads the header, the body, or both', () => {
   assert.deepEqual(ownerFrom({ headers: { 'x-dsh-user-id': '42' } }), { owner: '42' })
@@ -178,4 +185,56 @@ test('persistedSessionMeta accepts only root cwd for legacy ownerless sessions',
     preset: '',
   })
   assert.equal(await persistedSessionMeta(ctx, cfg, 'sess-2', '7'), null)
+})
+
+
+test('installQuestionTimeout exposes a pending question and returns an API answer', async () => {
+  let listener
+  const ctx = {
+    on(event, fn) {
+      if (event === 'user-questions/request') listener = fn
+      return () => {}
+    },
+    get() { return undefined },
+    timeout(fn, ms) {
+      const handle = setTimeout(fn, ms)
+      return () => clearTimeout(handle)
+    },
+  }
+  let exposed
+  let settledCallId
+  installQuestionTimeout(ctx, 60000, {
+    onQuestion: (pending) => { exposed = pending },
+    onQuestionDone: (callId) => { settledCallId = callId },
+  })
+  const request = {
+    wait: { callId: 'call-1', timed: true },
+    questions: [
+      { id: 'q1', question: '主题是什么？', options: [{ label: '技术' }, { label: '商务' }] },
+    ],
+  }
+  const pending = listener(request, () => new Promise(() => {}))
+  assert.equal(exposed.callId, 'call-1')
+  assert.deepEqual(exposed.questions, request.questions)
+  exposed.answer([{ id: 'q1', selected: ['技术'] }])
+  assert.deepEqual(await pending, { answers: [{ id: 'q1', selected: ['技术'] }] })
+  assert.equal(settledCallId, 'call-1')
+})
+
+test('validateQuestionAnswers requires one answer per question id', () => {
+  const questions = [{ id: 'q1' }, { id: 'q2' }]
+  assert.equal(validateQuestionAnswers(questions, []), 'answers must name each of the 2 questions exactly once')
+  assert.match(validateQuestionAnswers(questions, [{ id: 'q1', selected: [] }]), /exactly once/)
+  assert.match(validateQuestionAnswers(questions, [
+    { id: 'q1', selected: ['A'] },
+    { id: 'q1', selected: ['B'] },
+  ]), /exactly once/)
+  assert.match(validateQuestionAnswers(questions, [
+    { id: 'q1', selected: ['A'] },
+    { id: 'q2', selected: 'B' },
+  ]), /selected must be an array/)
+  assert.equal(validateQuestionAnswers(questions, [
+    { id: 'q1', selected: ['A'] },
+    { id: 'q2', selected: [], custom: '其他' },
+  ]), '')
 })

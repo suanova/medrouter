@@ -1237,7 +1237,16 @@
       "noRoute": "网关尚未配置该模型的对话路由，请联系管理员。",
       "notChat": "该模型没有可用的对话接口，请到 Studio 使用对应功能。",
       "notAvailable": "该模型当前不可用，请从列表中选择其他模型。"
-    }
+    },
+    "questionTitle": "智能体需要你补充信息",
+    "questionAnswer": "输入你的回答",
+    "questionOther": "其他补充（可选）",
+    "questionMultiHint": "可多选",
+    "questionSubmit": "提交回答",
+    "questionSubmitting": "提交中…",
+    "questionSubmitted": "回答已提交，智能体继续处理…",
+    "questionRequired": "请为每个问题选择选项或填写回答",
+    "questionSubmitFailed": "提交回答失败"
   },
   "Chat": "对话",
   "uploads": {
