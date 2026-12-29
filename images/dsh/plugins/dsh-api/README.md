@@ -10,6 +10,9 @@ DeepSeek Harness 的对外 HTTP API 插件，MedRouter 的「对话」页通过�
   模型，dsh 会在上下文里插入模型切换提示）
 - 安装位置：镜像内 `/opt/dsh-plugins/dsh-api`，由 `dsh plugin --profile web add`
   装入 profile；运行时通过 `overlay.yml` 中的 `dsh-api` 行挂载
+- 追问支持：任务等待 `ask_user_question` 时，`GET /api/v1/tasks/:taskId` 会返回
+  `pendingQuestions`；`POST /api/v1/tasks/:taskId/questions/:callId/answer`
+  提交 `{ answers }` 可让原工具调用继续，不必等到超时按跳过处理
 
 | 配置键 | 默认 | 说明 |
 | --- | --- | --- |

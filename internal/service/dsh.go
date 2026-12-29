@@ -105,9 +105,12 @@ type DshTask struct {
 	Reply        string            `json:"reply"`
 	Transcript   []json.RawMessage `json:"transcript"`
 	ToolCalls    []json.RawMessage `json:"toolCalls"`
-	Artifacts    []DshArtifact     `json:"artifacts"`
-	TurnEnd      string            `json:"turnEnd"`
-	Error        *DshTaskError     `json:"error"`
+	// PendingQuestions is populated only while a running task is blocked on
+	// ask_user_question. Each entry is one question batch with its callId.
+	PendingQuestions []json.RawMessage `json:"pendingQuestions,omitempty"`
+	Artifacts        []DshArtifact     `json:"artifacts"`
+	TurnEnd          string            `json:"turnEnd"`
+	Error            *DshTaskError     `json:"error"`
 }
 
 type DshTaskError struct {
@@ -226,6 +229,20 @@ func (c *DshClient) Task(ctx context.Context, userID int64, taskID string) (*Dsh
 		return nil, fmt.Errorf("dsh returned an invalid task: %w", err)
 	}
 	return &task, nil
+}
+
+// AnswerQuestion resolves one pending ask_user_question call on a running task.
+// The answer batch is forwarded as-is so dsh-api remains the validator.
+func (c *DshClient) AnswerQuestion(ctx context.Context, userID int64, taskID, callID string, answers json.RawMessage) error {
+	if !dshIdentifierPattern.MatchString(taskID) {
+		return &DshError{Status: http.StatusBadRequest, Code: "invalid_task", Message: "invalid task id"}
+	}
+	if !dshIdentifierPattern.MatchString(callID) {
+		return &DshError{Status: http.StatusBadRequest, Code: "invalid_question", Message: "invalid question call id"}
+	}
+	body := map[string]any{"answers": answers}
+	_, err := c.call(ctx, http.MethodPost, userID, dshTasksPath+"/"+url.PathEscape(taskID)+"/questions/"+url.PathEscape(callID)+"/answer", body)
+	return err
 }
 
 // Cancel asks the runtime to stop a running turn. The task settles as canceled;

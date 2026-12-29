@@ -136,6 +136,10 @@ export function applyTaskToTurn(turn: ChatTurn, task: ChatTask): ChatTurn {
     reply: task.reply ?? turn.reply,
     // Older task records omit these; never replace data already rendered.
     toolCalls: Array.isArray(task.toolCalls) ? task.toolCalls : turn.toolCalls,
+    pendingQuestions:
+      state === 'running' && Array.isArray(task.pendingQuestions)
+        ? task.pendingQuestions
+        : [],
     artifacts: Array.isArray(task.artifacts) ? task.artifacts : turn.artifacts,
     error: state === 'failed' ? taskErrorText(task) : undefined,
     errorCode: state === 'failed' ? taskErrorCode(task) : undefined,

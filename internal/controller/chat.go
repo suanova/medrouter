@@ -2,6 +2,7 @@ package controller
 
 import (
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -231,6 +232,41 @@ func (cc *ChatController) Task(c *gin.Context) {
 		return
 	}
 	common.Success(c, gin.H{"task": task})
+}
+
+// AnswerQuestion forwards a reply to the running task's ask_user_question call.
+func (cc *ChatController) AnswerQuestion(c *gin.Context) {
+	user := middleware.CurrentUser(c)
+	if user == nil {
+		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in"))
+		return
+	}
+	if cc.dsh == nil || !cc.dsh.Enabled() {
+		common.Fail(c, common.NewAPIError("AGENT_UNAVAILABLE", "The agent is not available"))
+		return
+	}
+	var body struct {
+		CallID  string          `json:"callId"`
+		Answers json.RawMessage `json:"answers"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || len(body.Answers) == 0 {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "answers are required"))
+		return
+	}
+	callID := c.Param("callId")
+	if strings.TrimSpace(callID) == "" {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "callId is required"))
+		return
+	}
+	if strings.TrimSpace(body.CallID) != "" && body.CallID != callID {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "callId must match the route"))
+		return
+	}
+	if err := cc.dsh.AnswerQuestion(c.Request.Context(), user.ID, c.Param("id"), callID, body.Answers); err != nil {
+		writeChatError(c, err)
+		return
+	}
+	common.Success(c, gin.H{"status": "answered"})
 }
 
 // Cancel stops a running turn. Nothing is resubmitted; the task settles as

@@ -168,6 +168,7 @@ func New(d Deps) *gin.Engine {
 		protected.POST("/chat/tasks", d.Chat.Submit)
 		protected.GET("/chat/tasks/:id", d.Chat.Task)
 		protected.DELETE("/chat/tasks/:id", d.Chat.Cancel)
+		protected.POST("/chat/tasks/:id/questions/:callId/answer", d.Chat.AnswerQuestion)
 		protected.GET("/chat/tasks/:id/files/:key", d.Chat.Artifact)
 
 		// Uploads are multipart and much larger than the JSON API body limit,

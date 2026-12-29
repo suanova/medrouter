@@ -29,6 +29,8 @@ type dshFake struct {
 	lastModel    string
 	lastProvider string
 	cancelCalled bool
+	answerCall   string
+	answerBody   string
 }
 
 func (f *dshFake) handler() http.Handler {
@@ -61,7 +63,14 @@ func (f *dshFake) handler() http.Handler {
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write([]byte(`{"ok":true,"data":{"taskId":"task-1","sessionId":"sess-1","status":"running"}}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tasks/task-1":
-			_, _ = w.Write([]byte(`{"ok":true,"data":{"taskId":"task-1","sessionId":"sess-1","status":"completed","reply":"done","artifacts":[{"key":"report.pdf","type":"file","mimeType":"application/pdf","name":"report.pdf"}]}}`))
+			_, _ = w.Write([]byte(`{"ok":true,"data":{"taskId":"task-1","sessionId":"sess-1","status":"completed","reply":"done","pendingQuestions":[{"callId":"call-1","questions":[{"id":"q1","question":"topic?"}]}],"artifacts":[{"key":"report.pdf","type":"file","mimeType":"application/pdf","name":"report.pdf"}]}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/tasks/task-1/questions/call-1/answer":
+			raw, _ := io.ReadAll(r.Body)
+			f.mu.Lock()
+			f.answerCall = "call-1"
+			f.answerBody = string(raw)
+			f.mu.Unlock()
+			_, _ = w.Write([]byte(`{"ok":true,"data":{"taskId":"task-1","callId":"call-1","status":"answered"}}`))
 		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/tasks/task-1":
 			f.mu.Lock()
 			f.cancelCalled = true
@@ -277,6 +286,43 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	app.mustSuccess(taskEnv, "alice poll")
 	if !bytes.Contains(taskEnv.Data, []byte(`"reply":"done"`)) {
 		t.Fatalf("task = %s", taskEnv.Data)
+	}
+	if !bytes.Contains(taskEnv.Data, []byte(`"pendingQuestions":[{"callId":"call-1"`)) {
+		t.Fatalf("task lost pendingQuestions: %s", taskEnv.Data)
+	}
+	_, answerEnv := app.request(http.MethodPost, "/api/chat/tasks/task-1/questions/call-1/answer", map[string]any{
+		"callId":  "call-1",
+		"answers": []map[string]any{{"id": "q1", "selected": []string{"技术"}}},
+	})
+	app.mustSuccess(answerEnv, "alice answer question")
+	fake.mu.Lock()
+	answerCall, answerBody := fake.answerCall, fake.answerBody
+	fake.mu.Unlock()
+	if answerCall != "call-1" || !strings.Contains(answerBody, `"selected":["技术"]`) {
+		t.Fatalf("answer forward = %q %s", answerCall, answerBody)
+	}
+
+	// The route callId is authoritative: a mismatched body is rejected, and
+	// the body field is optional for clients that only send answers.
+	fake.mu.Lock()
+	fake.answerCall, fake.answerBody = "", ""
+	fake.mu.Unlock()
+	_, mismatchEnv := app.request(http.MethodPost, "/api/chat/tasks/task-1/questions/call-1/answer", map[string]any{
+		"callId":  "call-2",
+		"answers": []map[string]any{{"id": "q1", "selected": []string{"技术"}}},
+	})
+	if mismatchEnv.Success || mismatchEnv.Code != "INVALID_REQUEST" {
+		t.Fatalf("mismatched callId: %+v", mismatchEnv)
+	}
+	_, routeOnlyEnv := app.request(http.MethodPost, "/api/chat/tasks/task-1/questions/call-1/answer", map[string]any{
+		"answers": []map[string]any{{"id": "q1", "selected": []string{"技术"}}},
+	})
+	app.mustSuccess(routeOnlyEnv, "answer without body callId")
+	fake.mu.Lock()
+	answerCall, answerBody = fake.answerCall, fake.answerBody
+	fake.mu.Unlock()
+	if answerCall != "call-1" || strings.Contains(answerBody, `"callId"`) || !strings.Contains(answerBody, `"selected":["技术"]`) {
+		t.Fatalf("route-only answer forward = %q %s", answerCall, answerBody)
 	}
 	resp, err := app.client.Get(app.server.URL + app.apiPath("/api/chat/tasks/task-1/files/report.pdf"))
 	if err != nil {
