@@ -1,7 +1,8 @@
 # MedRouter DSH 运行时镜像
 #
 # DeepSeek Harness（dsh）以 Web 模式运行，供 MedRouter 的「对话」页面通过
-# dsh-api 调用；镜像自带 Office（PPT/DOCX/XLSX）技能，可直接产出演示文稿。
+# dsh-api 调用。DSH_VARIANT=chat 时内置 Office（PPT/DOCX/XLSX）与医药技能；
+# DSH_VARIANT=science 时只装 dsh-science 及科研分析用 Python 栈。
 #
 # 构建（在仓库根目录）：
 #   docker build -t medrouter-dsh:latest images/dsh
@@ -21,19 +22,21 @@ ARG DSH_SCIENCE_VERSION=0.2.1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip wget \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip3 install --no-cache-dir --break-system-packages \
-        python-pptx python-docx openpyxl pillow
+    && rm -rf /var/lib/apt/lists/*
 
 RUN if [ "$DSH_VARIANT" = "science" ]; then \
         pip3 install --no-cache-dir --break-system-packages \
             pandas numpy scipy matplotlib scikit-learn seaborn; \
+    else \
+        pip3 install --no-cache-dir --break-system-packages \
+            python-pptx python-docx openpyxl pillow; \
     fi
 
 RUN npm install -g "@deepseek-ai/dsh@${DSH_VERSION}" pnpm@11
 
-# 插件：dsh-api（MedRouter 的对外任务 API，含产物下载）、MedRouter 的医药/
-# 演示文稿技能，以及 Office 技能。
+# 插件：dsh-api（MedRouter 的对外任务 API，含产物下载）与模型路由是两种
+# variant 共用的基础；chat 额外装 MedRouter 的医药/演示文稿技能与 Office 技能，
+# science 只装 dsh-science，不带任何额外 skill、也不带 Office/LibreOffice。
 # 种子 profile 固定装在 /opt/dsh-seed，首次启动由 entrypoint 复制到数据卷。
 #
 # pnpm 11 遇到未放行的依赖构建脚本会直接失败（Office 技能经 libreoffice-kit
@@ -45,18 +48,21 @@ COPY plugins/dsh-api /opt/dsh-plugins/dsh-api
 COPY plugins/medrouter-skills /opt/dsh-plugins/medrouter-skills
 COPY pnpm-workspace.yaml /opt/dsh-seed/profiles/web/pnpm-workspace.yaml
 RUN DSH_HOME=/opt/dsh-seed dsh plugin --profile web add /opt/dsh-plugins/dsh-api \
-    && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add /opt/dsh-plugins/medrouter-skills \
     && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add "@deepseek-ai/dsh-llm-pi-ai@${DSH_PI_AI_VERSION}" \
-    && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add \
-        "@deepseek-ai/dsh-skill-office@${DSH_SKILL_OFFICE_VERSION}" \
     && if [ "$DSH_VARIANT" = "science" ]; then \
-        DSH_HOME=/opt/dsh-seed dsh plugin --profile web add "dsh-science@${DSH_SCIENCE_VERSION}"; \
+        DSH_HOME=/opt/dsh-seed dsh plugin --profile web add "dsh-science@${DSH_SCIENCE_VERSION}" \
+        && rm -rf /opt/dsh-plugins/medrouter-skills; \
+    else \
+        DSH_HOME=/opt/dsh-seed dsh plugin --profile web add /opt/dsh-plugins/medrouter-skills \
+        && DSH_HOME=/opt/dsh-seed dsh plugin --profile web add "@deepseek-ai/dsh-skill-office@${DSH_SKILL_OFFICE_VERSION}"; \
     fi
 
 COPY overlay.yml /opt/dsh/overlay.yml
+COPY overlay-chat.yml /opt/dsh/overlay-chat.yml
 COPY workspace-AGENTS.md /opt/dsh/workspace-AGENTS.md
 COPY entrypoint.sh /usr/local/bin/dsh-entrypoint.sh
 RUN chmod +x /usr/local/bin/dsh-entrypoint.sh
 
 EXPOSE 3080
+ENV DSH_VARIANT=${DSH_VARIANT}
 ENTRYPOINT ["/usr/local/bin/dsh-entrypoint.sh"]
