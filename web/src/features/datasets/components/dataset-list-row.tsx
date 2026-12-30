@@ -30,9 +30,6 @@ export function DatasetListRow({ dataset, index, mine }: DatasetListRowProps) {
         <span className='ds-name'>
           {dataset.display_name}
           {dataset.task ? <span className='ml-task-chip'>{dataset.task}</span> : null}
-          {dataset.studio_ready ? null : (
-            <span className='ml-task-chip ds-not-ready'>{t('datasets.rows.notReady')}</span>
-          )}
         </span>
         <span className='ds-desc'>{datasetDescription(dataset, locale, t)}</span>
       </span>

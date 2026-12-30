@@ -522,7 +522,6 @@
     "rows": {
       "records": "{{rows}} 条记录",
       "versions": "{{count}} 个版本",
-      "notReady": "暂不可启动开发环境",
       "open": "预览"
     },
     "cards": {

@@ -456,13 +456,7 @@
   }
 }
 
-/* Datasets whose data is not staged on the shared volume cannot start Studio. */
-.ml-scope .ds-not-ready {
-  border-color: color-mix(in oklch, var(--ml-warn) 45%, var(--ml-border));
-  background: var(--ml-warn-soft);
-  color: var(--ml-warn-ink);
-}
-
+/* Detail note shown when a dataset is not staged on the shared volume. */
 .ml-scope .ds-not-ready-note {
   margin: 10px 0 0;
   font-size: 12.5px;
