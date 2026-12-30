@@ -200,19 +200,32 @@ function Artifacts({
     <div className='chat-artifacts'>
       <span className='chat-artifacts-title'>{t('chat.artifacts')}</span>
       <ul>
-        {artifacts.map((artifact) => (
-          <li key={artifact.key}>
-            <a
-              className='chat-artifact'
-              href={artifactUrl(taskId, artifact.key, apiBase)}
-              download={artifact.name || artifact.key}
-            >
-              <Download aria-hidden='true' />
-              <span>{artifact.name || artifact.key}</span>
-              {artifact.mimeType ? <em>{artifact.mimeType}</em> : null}
-            </a>
-          </li>
-        ))}
+        {artifacts.map((artifact) => {
+          const url = artifactUrl(taskId, artifact.key, apiBase)
+          const name = artifact.name || artifact.key
+          if (artifact.mimeType?.startsWith('image/')) {
+            return (
+              <li key={artifact.key} className='chat-artifact-media'>
+                <a className='chat-artifact-media-preview' href={url} download={name} title={name}>
+                  <img src={url} alt={name} loading='lazy' />
+                </a>
+                <a className='chat-artifact-media-link' href={url} download={name}>
+                  <Download aria-hidden='true' />
+                  <span>{name}</span>
+                </a>
+              </li>
+            )
+          }
+          return (
+            <li key={artifact.key}>
+              <a className='chat-artifact' href={url} download={name}>
+                <Download aria-hidden='true' />
+                <span>{name}</span>
+                {artifact.mimeType ? <em>{artifact.mimeType}</em> : null}
+              </a>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

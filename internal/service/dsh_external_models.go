@@ -24,6 +24,10 @@ type ExternalAgentModel struct {
 	APIKey        string `json:"apiKey,omitempty"`
 	ContextWindow int    `json:"contextWindow,omitempty"`
 	MaxTokens     int    `json:"maxTokens,omitempty"`
+	// Input lists the request modalities the endpoint accepts ("text",
+	// "image"). Hand-declared pi-ai routes default to text only unless the
+	// catalog declares images, so vision models need this to receive images.
+	Input []string `json:"input,omitempty"`
 }
 
 // UpstreamModel is the model id the external endpoint expects.
@@ -47,14 +51,15 @@ var dshExternalUpstreamModelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9
 // is only populated for external models; the endpoint serving it requires the
 // shared DSH_API_KEY and is never exposed to browsers.
 type RuntimeAgentModel struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Provider      string `json:"provider,omitempty"`
-	Model         string `json:"model,omitempty"`
-	BaseURL       string `json:"baseURL,omitempty"`
-	APIKey        string `json:"apiKey,omitempty"`
-	ContextWindow int    `json:"contextWindow,omitempty"`
-	MaxTokens     int    `json:"maxTokens,omitempty"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	Provider      string   `json:"provider,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	BaseURL       string   `json:"baseURL,omitempty"`
+	APIKey        string   `json:"apiKey,omitempty"`
+	ContextWindow int      `json:"contextWindow,omitempty"`
+	MaxTokens     int      `json:"maxTokens,omitempty"`
+	Input         []string `json:"input,omitempty"`
 }
 
 // AgentModelRoute is what dsh-api needs to pin a turn to one model: the pi-ai
@@ -104,6 +109,11 @@ func parseExternalAgentModels(raw []byte) ([]ExternalAgentModel, error) {
 		entry.Model = strings.TrimSpace(entry.Model)
 		entry.BaseURL = strings.TrimRight(strings.TrimSpace(entry.BaseURL), "/")
 		entry.APIKey = strings.TrimSpace(entry.APIKey)
+		input, inputErr := normalizeExternalAgentModelInput(entry.Input)
+		if inputErr != nil {
+			return nil, fmt.Errorf("external models[%d]: %w", index, inputErr)
+		}
+		entry.Input = input
 		if err := validateExternalAgentModel(entry); err != nil {
 			return nil, fmt.Errorf("external models[%d]: %w", index, err)
 		}
@@ -117,6 +127,31 @@ func parseExternalAgentModels(raw []byte) ([]ExternalAgentModel, error) {
 		models = append(models, entry)
 	}
 	return models, nil
+}
+
+func normalizeExternalAgentModelInput(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	normalized := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, modality := range raw {
+		modality = strings.ToLower(strings.TrimSpace(modality))
+		if modality == "" {
+			continue
+		}
+		if modality != "text" && modality != "image" {
+			return nil, fmt.Errorf("invalid input modality %q", modality)
+		}
+		if !seen[modality] {
+			seen[modality] = true
+			normalized = append(normalized, modality)
+		}
+	}
+	if len(normalized) == 0 {
+		return nil, nil
+	}
+	return normalized, nil
 }
 
 func validateExternalAgentModel(entry ExternalAgentModel) error {
@@ -156,6 +191,7 @@ func externalRuntimeModels(external []ExternalAgentModel, externalPrefix string)
 			APIKey:        entry.APIKey,
 			ContextWindow: entry.ContextWindow,
 			MaxTokens:     entry.MaxTokens,
+			Input:         entry.Input,
 		})
 	}
 	return models
