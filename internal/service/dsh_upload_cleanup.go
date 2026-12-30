@@ -145,21 +145,9 @@ func cleanupDshUserDir(dir string, retention DshUploadRetention, now time.Time) 
 			removed++
 		}
 	}
-	// Folder uploads leave nested directories behind; prune the ones that are
-	// now empty without touching the per-user root itself.
-	var dirs []string
-	_ = filepath.WalkDir(dir, func(currentPath string, entry os.DirEntry, walkErr error) error {
-		if walkErr == nil && entry.IsDir() && currentPath != dir {
-			dirs = append(dirs, currentPath)
-		}
-		return nil
-	})
-	sort.Slice(dirs, func(i, j int) bool {
-		return len(dirs[i]) > len(dirs[j])
-	})
-	for _, currentPath := range dirs {
-		_ = os.Remove(currentPath)
-	}
+	// Leave nested directories in place. A concurrent upload may have just
+	// created one with MkdirAll and not yet opened its file; retaining empty
+	// directories is harmless and avoids deleting it out from under the upload.
 	return removed, nil
 }
 
