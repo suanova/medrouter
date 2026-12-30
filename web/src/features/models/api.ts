@@ -59,6 +59,42 @@ export async function fetchModelList(mine = false): Promise<ModelList> {
   return unwrap(response.data)
 }
 
+export interface ModelPageParams {
+  limit: number
+  cursor?: string
+  q?: string
+  sort?: string
+  mine?: boolean
+  department?: string[]
+  modality?: string[]
+  task?: string[]
+  evidence?: string[]
+  license?: string[]
+}
+
+const MODEL_FACET_PARAMS = ['department', 'modality', 'task', 'evidence', 'license'] as const
+
+// fetchModelPage requests one server-filtered, server-sorted page of the model
+// catalog. Repeating facet keys (department=a&department=b) keeps the query
+// string small and maps directly to Go's QueryArray.
+export async function fetchModelPage(params: ModelPageParams): Promise<ModelList> {
+  const query = new URLSearchParams()
+  query.set('limit', String(params.limit))
+  if (params.cursor) query.set('cursor', params.cursor)
+  const q = params.q?.trim()
+  if (q) query.set('q', q)
+  if (params.sort) query.set('sort', params.sort)
+  if (params.mine) query.set('mine', '1')
+  for (const key of MODEL_FACET_PARAMS) {
+    for (const value of params[key] ?? []) {
+      const trimmed = value.trim()
+      if (trimmed) query.append(key, trimmed)
+    }
+  }
+  const response = await api.get<ApiEnvelope<ModelList>>(`/models?${query.toString()}`)
+  return unwrap(response.data)
+}
+
 export async function fetchModelDetail(name: string): Promise<ModelDetail> {
   try {
     const response = await api.get<ApiEnvelope<ModelDetail>>(

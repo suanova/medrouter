@@ -1,11 +1,12 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Plus, RotateCw, Search, User } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
 import { UploadDialog } from '@/features/uploads/upload-dialog'
+import { useInfiniteScroll } from '@/hooks/use-infinite-scroll'
 import { useAuthStore } from '@/stores/auth-store'
 import { EmptyState } from '@/features/models/components/empty-state'
 import { NoticeBar } from '@/features/models/components/notice-bar'
@@ -13,13 +14,8 @@ import { PageHead } from '@/features/models/components/page-head'
 import { UnavailableState } from '@/features/models/components/unavailable-state'
 import { formatRelativeTime } from '@/features/models/format'
 
-import {
-  activeDatasetFilterCount,
-  buildTaskFacets,
-  filterDatasets,
-  sortDatasets,
-} from '../filters'
-import { datasetListQueryOptions, myDatasetListQueryOptions } from '../queries'
+import { activeDatasetFilterCount } from '../filters'
+import { datasetPageQueryOptions } from '../queries'
 import { DATASET_SORTS, resolveDatasetSort, type DatasetSearch, type DatasetSort } from '../search'
 import { DatasetListLoading } from './dataset-list-loading'
 import { DatasetListRow } from './dataset-list-row'
@@ -31,40 +27,60 @@ export function DatasetLibraryPage() {
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const search = routeApi.useSearch()
   const navigate = routeApi.useNavigate()
+  const queryClient = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
   const user = useAuthStore((state) => state.user)
-  const { data, isPending, isError, isFetching, refetch } = useQuery(
-    search.mine && user ? myDatasetListQueryOptions : datasetListQueryOptions
-  )
 
   const filters = { q: search.q, task: search.task, mine: search.mine }
   const sort = resolveDatasetSort(search.sort)
   const activeCount = activeDatasetFilterCount(filters)
 
-  const scopedDatasets = useMemo(() => {
-    const datasets = data?.datasets ?? []
-    if (!filters.mine) return datasets
-    if (!user) return []
-    return datasets
-  }, [data, filters.mine, user])
-  const scopedVersionTotal = useMemo(
-    () => scopedDatasets.reduce((sum, dataset) => sum + dataset.version_count, 0),
-    [scopedDatasets]
-  )
-  const taskFacets = useMemo(() => buildTaskFacets(scopedDatasets), [scopedDatasets])
-  const visible = useMemo(
-    () => sortDatasets(filterDatasets(scopedDatasets, filters), sort),
-    [scopedDatasets, search.q, search.task, sort]
-  )
-  const formatCount = useMemo(
-    () =>
-      new Set(
-        scopedDatasets
-          .map((dataset) => dataset.format.trim())
-          .filter(Boolean)
-      ).size,
-    [scopedDatasets]
-  )
+  const pageQueryOptions = datasetPageQueryOptions({
+    q: search.q,
+    task: search.task,
+    sort,
+    mine: Boolean(search.mine && user),
+  })
+  const {
+    data,
+    isPending,
+    isError,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery(pageQueryOptions)
+
+  const pages = data?.pages
+  const catalog = pages?.[0]
+  const datasets = useMemo(() => pages?.flatMap((page) => page.datasets) ?? [], [pages])
+
+  const totalDatasets = catalog?.total ?? 0
+  const totalVersions = catalog?.version_total ?? 0
+  const totalFormats = catalog?.format_total ?? 0
+  const filteredTotal = catalog?.filtered_total ?? datasets.length
+  const taskFacets = catalog?.facets?.task ?? []
+
+  // Keep typing instant while the server query waits for the debounced URL.
+  const [queryInput, setQueryInput] = useState(search.q ?? '')
+  useEffect(() => {
+    setQueryInput(search.q ?? '')
+  }, [search.q])
+  useEffect(() => {
+    const next = queryInput.trim()
+    const current = (search.q ?? '').trim()
+    if (next === current) return
+    const timer = window.setTimeout(() => {
+      void navigate({
+        search: (previous) => ({ ...previous, q: next || undefined }),
+        replace: true,
+        resetScroll: false,
+      })
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [queryInput, search.q, navigate])
 
   const updateSearch = (patch: Partial<DatasetSearch>) => {
     // A search-param update is an in-place filter, not a page navigation;
@@ -76,7 +92,13 @@ export function DatasetLibraryPage() {
     })
   }
 
+  const clearQuery = () => {
+    setQueryInput('')
+    updateSearch({ q: undefined })
+  }
+
   const resetFilters = () => {
+    setQueryInput('')
     updateSearch({ q: undefined, task: undefined, mine: undefined })
   }
 
@@ -88,6 +110,20 @@ export function DatasetLibraryPage() {
     updateSearch({ mine: search.mine ? undefined : true })
   }
 
+  const refreshCatalog = () => {
+    void queryClient.resetQueries({ queryKey: pageQueryOptions.queryKey })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const sentinelRef = useInfiniteScroll<HTMLDivElement>({
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage: () => fetchNextPage(),
+    disabled: isFetchNextPageError,
+  })
+
+  const isRefreshing = isFetching && !isFetchingNextPage
+
   return (
     <div className='ml-scope'>
       <SiteHeader />
@@ -98,15 +134,11 @@ export function DatasetLibraryPage() {
             title={t(search.mine ? 'datasets.titleMine' : 'datasets.title')}
             lead={t(search.mine ? 'datasets.leadMine' : 'datasets.lead')}
             notes={
-              data?.available
+              catalog?.available
                 ? [
-                    t('datasets.headNotes.datasets', {
-                      count: filters.mine ? scopedDatasets.length : data.total,
-                    }),
-                    t('datasets.headNotes.versions', {
-                      count: filters.mine ? scopedVersionTotal : data.version_total,
-                    }),
-                    t('datasets.headNotes.formats', { count: formatCount }),
+                    t('datasets.headNotes.datasets', { count: totalDatasets }),
+                    t('datasets.headNotes.versions', { count: totalVersions }),
+                    t('datasets.headNotes.formats', { count: totalFormats }),
                   ]
                 : []
             }
@@ -141,11 +173,11 @@ export function DatasetLibraryPage() {
                 <button
                   type='button'
                   className='ml-btn ml-btn-secondary'
-                  onClick={() => void refetch()}
+                  onClick={refreshCatalog}
                   disabled={isFetching}
                 >
                   <RotateCw aria-hidden='true' />
-                  {isFetching ? t('datasets.refreshing') : t('datasets.refresh')}
+                  {isRefreshing ? t('datasets.refreshing') : t('datasets.refresh')}
                 </button>
               </>
             }
@@ -162,21 +194,21 @@ export function DatasetLibraryPage() {
             />
           ) : null}
 
-          {data && !data.available ? (
+          {catalog && !catalog.available ? (
             <UnavailableState
-              reason={data.reason}
-              retryable={data.retryable}
+              reason={catalog.reason}
+              retryable={catalog.retryable}
               namespace='datasets'
               onRetry={() => void refetch()}
             />
           ) : null}
 
-          {data?.available ? (
+          {catalog?.available ? (
             <>
-              {data.stale ? (
+              {catalog.stale ? (
                 <NoticeBar label={t('datasets.states.warning')} warning>
                   {t('datasets.states.stale', {
-                    time: formatRelativeTime(data.generated_at, locale),
+                    time: formatRelativeTime(catalog.generated_at, locale),
                   })}
                 </NoticeBar>
               ) : null}
@@ -223,19 +255,17 @@ export function DatasetLibraryPage() {
                     <Search aria-hidden='true' />
                     <input
                       type='search'
-                      value={search.q ?? ''}
-                      onChange={(event) =>
-                        updateSearch({ q: event.target.value || undefined })
-                      }
+                      value={queryInput}
+                      onChange={(event) => setQueryInput(event.target.value)}
                       placeholder={t('datasets.search.placeholder')}
                       aria-label={t('datasets.search.placeholder')}
                       autoComplete='off'
                     />
-                    {search.q ? (
+                    {queryInput ? (
                       <button
                         type='button'
                         className='ml-search-clear'
-                        onClick={() => updateSearch({ q: undefined })}
+                        onClick={clearQuery}
                         aria-label={t('datasets.search.clear')}
                       >
                         ×
@@ -243,14 +273,12 @@ export function DatasetLibraryPage() {
                     ) : null}
                   </label>
                   <span className='ml-result-line'>
-                    {activeCount > 0 && (filters.mine ? scopedDatasets.length : data.total) > 0
+                    {activeCount > 0 && totalDatasets > 0
                       ? t('datasets.results', {
-                          count: visible.length,
-                          total: filters.mine ? scopedDatasets.length : data.total,
+                          count: filteredTotal,
+                          total: totalDatasets,
                         })
-                      : t('datasets.resultsAll', {
-                          count: filters.mine ? scopedDatasets.length : data.total,
-                        })}
+                      : t('datasets.resultsAll', { count: totalDatasets })}
                   </span>
                   {activeCount > 0 ? (
                     <button
@@ -286,17 +314,55 @@ export function DatasetLibraryPage() {
                 </div>
               </div>
 
-              {visible.length > 0 ? (
-                <div className='ds-list'>
-                  {visible.map((dataset, index) => (
-                    <DatasetListRow
-                      key={dataset.dataset}
-                      dataset={dataset}
-                      index={index}
-                      mine={search.mine}
-                    />
-                  ))}
-                </div>
+              {filteredTotal > 0 ? (
+                <>
+                  <div className='ds-list'>
+                    {datasets.map((dataset, index) => (
+                      <DatasetListRow
+                        key={dataset.dataset}
+                        dataset={dataset}
+                        index={index}
+                        mine={search.mine}
+                      />
+                    ))}
+                  </div>
+
+                  <div
+                    ref={sentinelRef}
+                    className='ml-list-footer'
+                    aria-live='polite'
+                  >
+                    {isFetchNextPageError ? (
+                      <div className='ml-list-error'>
+                        <span>{t('datasets.pagination.error')}</span>
+                        <button
+                          type='button'
+                          className='ml-btn ml-btn-secondary ml-btn-sm'
+                          onClick={() => void fetchNextPage()}
+                        >
+                          {t('datasets.pagination.retry')}
+                        </button>
+                      </div>
+                    ) : isFetchingNextPage ? (
+                      <span className='ml-list-loading'>
+                        <span className='ml-list-spinner' aria-hidden='true' />
+                        {t('datasets.pagination.loading')}
+                      </span>
+                    ) : hasNextPage ? (
+                      <button
+                        type='button'
+                        className='ml-btn ml-btn-secondary ml-btn-sm'
+                        onClick={() => void fetchNextPage()}
+                      >
+                        {t('datasets.pagination.loadMore')}
+                      </button>
+                    ) : (
+                      <span className='ml-list-done'>
+                        {t('datasets.pagination.done', { count: filteredTotal })}
+                      </span>
+                    )}
+                  </div>
+                </>
               ) : (
                 <EmptyState
                   filtered={activeCount > 0}

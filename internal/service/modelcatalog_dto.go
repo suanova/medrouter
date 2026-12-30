@@ -62,13 +62,19 @@ type ModelSummary struct {
 	UpdatedAt              time.Time `json:"updated_at"`
 }
 
-// ModelList is the payload of GET /api/models.
+// ModelList is the payload of GET /api/models. Total, VersionTotal and
+// ProfileTotal describe the viewer's full scope (public catalog or mine);
+// FilteredTotal is the number of entries matching the current search/facets.
 type ModelList struct {
 	CatalogStatus
-	Total        int            `json:"total"`
-	VersionTotal int            `json:"version_total"`
-	ProfileTotal int            `json:"profile_total"`
-	Models       []ModelSummary `json:"models"`
+	Total         int                     `json:"total"`
+	VersionTotal  int                     `json:"version_total"`
+	ProfileTotal  int                     `json:"profile_total"`
+	FilteredTotal int                     `json:"filtered_total"`
+	HasMore       bool                    `json:"has_more"`
+	NextCursor    string                  `json:"next_cursor,omitempty"`
+	Facets        map[string][]FacetValue `json:"facets,omitempty"`
+	Models        []ModelSummary          `json:"models"`
 }
 
 // StorageSummary deliberately omits host paths, S3 URIs and credential names.

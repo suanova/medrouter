@@ -47,12 +47,19 @@ type DatasetSummary struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// DatasetList is the payload of GET /api/datasets.
+// DatasetList is the payload of GET /api/datasets. Total, VersionTotal and
+// FormatTotal describe the viewer's full scope; FilteredTotal is the number of
+// entries matching the current search/task filter.
 type DatasetList struct {
 	DatasetCatalogStatus
-	Total        int              `json:"total"`
-	VersionTotal int              `json:"version_total"`
-	Datasets     []DatasetSummary `json:"datasets"`
+	Total         int                     `json:"total"`
+	VersionTotal  int                     `json:"version_total"`
+	FormatTotal   int                     `json:"format_total"`
+	FilteredTotal int                     `json:"filtered_total"`
+	HasMore       bool                    `json:"has_more"`
+	NextCursor    string                  `json:"next_cursor,omitempty"`
+	Facets        map[string][]FacetValue `json:"facets,omitempty"`
+	Datasets      []DatasetSummary        `json:"datasets"`
 }
 
 type DatasetVersionDetail struct {

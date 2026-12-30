@@ -1,26 +1,27 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RotateCw, User } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SiteHeader } from '@/components/site-header'
 import { UploadDialog } from '@/features/uploads/upload-dialog'
+import { useInfiniteScroll } from '@/hooks/use-infinite-scroll'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
   activeFilterCount,
-  buildFacets,
-  filterModels,
   hasFacet,
   selectedValues,
-  sortModels,
   type FacetKey,
+  type FacetValue,
+  type Facets,
   type ModelFilterState,
 } from '../filters'
 import { formatRelativeTime } from '../format'
-import { modelListQueryOptions, myModelListQueryOptions } from '../queries'
+import { modelPageQueryOptions } from '../queries'
 import { resolveSort, type ModelSearch } from '../search'
+import type { ModelFacets } from '../types'
 import { CatalogLoading } from './loading-states'
 import { CatalogToolbar } from './catalog-toolbar'
 import { EmptyState } from './empty-state'
@@ -32,17 +33,34 @@ import { UnavailableState } from './unavailable-state'
 
 const routeApi = getRouteApi('/models/')
 
+// mergeFacets turns the server facet payload into the sidebar's fixed shape.
+// Every response (not only the first page) carries facets, so a cached or
+// partial payload still renders safely.
+function mergeFacets(server: ModelFacets | undefined): Facets {
+  const facets = {
+    department: [],
+    evidence: [],
+    modality: [],
+    task: [],
+    license: [],
+  } as Facets
+  if (!server) return facets
+  for (const key of Object.keys(facets) as FacetKey[]) {
+    const values = server[key]
+    if (values) facets[key] = values as FacetValue[]
+  }
+  return facets
+}
+
 export function ModelLibraryPage() {
   const { t, i18n } = useTranslation()
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const search = routeApi.useSearch()
   const navigate = routeApi.useNavigate()
+  const queryClient = useQueryClient()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const user = useAuthStore((state) => state.user)
-  const { data, isPending, isError, isFetching, refetch } = useQuery(
-    search.mine && user ? myModelListQueryOptions : modelListQueryOptions
-  )
 
   const filters: ModelFilterState = useMemo(
     () => ({
@@ -67,21 +85,57 @@ export function ModelLibraryPage() {
   const sort = resolveSort(search.sort)
   const activeCount = activeFilterCount(filters)
 
-  const scopedModels = useMemo(() => {
-    const models = data?.models ?? []
-    if (!filters.mine) return models
-    if (!user) return []
-    return models
-  }, [data, filters.mine, user])
-  const scopedVersionTotal = useMemo(
-    () => scopedModels.reduce((sum, model) => sum + model.version_count, 0),
-    [scopedModels]
-  )
-  const facets = useMemo(() => buildFacets(scopedModels), [scopedModels])
-  const visible = useMemo(
-    () => sortModels(filterModels(scopedModels, filters), sort),
-    [scopedModels, filters, sort]
-  )
+  const pageQueryOptions = modelPageQueryOptions({
+    q: search.q,
+    department: search.department,
+    modality: search.modality,
+    task: search.task,
+    evidence: search.evidence,
+    license: search.license,
+    sort,
+    mine: Boolean(search.mine && user),
+  })
+  const {
+    data,
+    isPending,
+    isError,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery(pageQueryOptions)
+
+  const pages = data?.pages
+  const catalog = pages?.[0]
+  const models = useMemo(() => pages?.flatMap((page) => page.models) ?? [], [pages])
+  const facets = useMemo(() => mergeFacets(catalog?.facets), [catalog?.facets])
+
+  const totalModels = catalog?.total ?? 0
+  const totalVersions = catalog?.version_total ?? 0
+  const totalProfiles = catalog?.profile_total ?? 0
+  const filteredTotal = catalog?.filtered_total ?? models.length
+
+  // The search box stays responsive while the URL (and therefore the server
+  // query) is debounced, so typing never fires a page reset per keystroke.
+  const [queryInput, setQueryInput] = useState(search.q ?? '')
+  useEffect(() => {
+    setQueryInput(search.q ?? '')
+  }, [search.q])
+  useEffect(() => {
+    const next = queryInput.trim()
+    const current = (search.q ?? '').trim()
+    if (next === current) return
+    const timer = window.setTimeout(() => {
+      void navigate({
+        search: (previous) => ({ ...previous, q: next || undefined }),
+        replace: true,
+        resetScroll: false,
+      })
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [queryInput, search.q, navigate])
 
   const updateSearch = (patch: Partial<ModelSearch>) => {
     // A search-param update is an in-place filter, not a page navigation;
@@ -118,7 +172,13 @@ export function ModelLibraryPage() {
 
   const clearFacet = (key: FacetKey) => setFacet(key, [])
 
+  const clearQuery = () => {
+    setQueryInput('')
+    updateSearch({ q: undefined })
+  }
+
   const resetFilters = () => {
+    setQueryInput('')
     updateSearch({
       q: undefined,
       department: undefined,
@@ -138,6 +198,22 @@ export function ModelLibraryPage() {
     updateSearch({ mine: search.mine ? undefined : true })
   }
 
+  // Refresh drops every loaded page and starts again from the first page,
+  // because cursors from the old snapshot should not be reused.
+  const refreshCatalog = () => {
+    void queryClient.resetQueries({ queryKey: pageQueryOptions.queryKey })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const sentinelRef = useInfiniteScroll<HTMLDivElement>({
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage: () => fetchNextPage(),
+    disabled: isFetchNextPageError,
+  })
+
+  const isRefreshing = isFetching && !isFetchingNextPage
+
   return (
     <div className='ml-scope'>
       <SiteHeader />
@@ -148,23 +224,18 @@ export function ModelLibraryPage() {
             title={t(search.mine ? 'models.titleMine' : 'models.title')}
             lead={t(search.mine ? 'models.leadMine' : 'models.lead')}
             notes={
-              data?.available
-                ? filters.mine
-                  ? [
-                      t('models.headNotes.models', { count: scopedModels.length }),
-                      t('models.headNotes.versions', { count: scopedVersionTotal }),
-                    ]
-                  : [
-                      t('models.headNotes.models', { count: data.total }),
-                      t('models.headNotes.versions', { count: data.version_total }),
-                      ...(data.profiles_available
-                        ? [
-                            t('models.headNotes.profiles', {
-                              count: data.profile_total,
-                            }),
-                          ]
-                        : []),
-                    ]
+              catalog?.available
+                ? [
+                    t('models.headNotes.models', { count: totalModels }),
+                    t('models.headNotes.versions', { count: totalVersions }),
+                    ...(!filters.mine && catalog.profiles_available
+                      ? [
+                          t('models.headNotes.profiles', {
+                            count: totalProfiles,
+                          }),
+                        ]
+                      : []),
+                  ]
                 : []
             }
             actions={
@@ -198,11 +269,11 @@ export function ModelLibraryPage() {
                 <button
                   type='button'
                   className='ml-btn ml-btn-secondary'
-                  onClick={() => void refetch()}
+                  onClick={refreshCatalog}
                   disabled={isFetching}
                 >
                   <RotateCw aria-hidden='true' />
-                  {isFetching ? t('models.refreshing') : t('models.refresh')}
+                  {isRefreshing ? t('models.refreshing') : t('models.refresh')}
                 </button>
               </>
             }
@@ -218,25 +289,25 @@ export function ModelLibraryPage() {
             />
           ) : null}
 
-          {data && !data.available ? (
+          {catalog && !catalog.available ? (
             <UnavailableState
-              reason={data.reason}
-              retryable={data.retryable}
+              reason={catalog.reason}
+              retryable={catalog.retryable}
               onRetry={() => void refetch()}
             />
           ) : null}
 
-          {data?.available ? (
+          {catalog?.available ? (
             <>
-              {data.stale ? (
+              {catalog.stale ? (
                 <NoticeBar label={t('models.states.warning')} warning>
                   {t('models.states.stale', {
-                    time: formatRelativeTime(data.generated_at, locale),
+                    time: formatRelativeTime(catalog.generated_at, locale),
                   })}
                 </NoticeBar>
               ) : null}
 
-              {!data.profiles_available ? (
+              {!catalog.profiles_available ? (
                 <NoticeBar label={t('models.states.warning')} warning>
                   {t('models.states.profileUnavailable')}
                 </NoticeBar>
@@ -261,14 +332,14 @@ export function ModelLibraryPage() {
 
                 <div className='ml-catalog-main'>
                   <CatalogToolbar
-                    query={search.q ?? ''}
-                    onQueryChange={(value) => updateSearch({ q: value || undefined })}
-                    resultCount={visible.length}
-                    total={filters.mine ? scopedModels.length : data.total}
+                    query={queryInput}
+                    onQueryChange={setQueryInput}
+                    resultCount={filteredTotal}
+                    total={totalModels}
                     filtered={activeCount > 0}
                     activeCount={activeCount}
                     filters={filters}
-                    onClearQuery={() => updateSearch({ q: undefined })}
+                    onClearQuery={clearQuery}
                     onClearFacet={clearFacetValue}
                     onReset={resetFilters}
                     sort={sort}
@@ -279,12 +350,50 @@ export function ModelLibraryPage() {
                     onToggleFilters={() => setFiltersOpen((open) => !open)}
                   />
 
-                  {visible.length > 0 ? (
-                    <div className='ml-model-grid'>
-                      {visible.map((model) => (
-                        <ModelCard key={model.model} model={model} mine={search.mine} />
-                      ))}
-                    </div>
+                  {filteredTotal > 0 ? (
+                    <>
+                      <div className='ml-model-grid'>
+                        {models.map((model) => (
+                          <ModelCard key={model.model} model={model} mine={search.mine} />
+                        ))}
+                      </div>
+
+                      <div
+                        ref={sentinelRef}
+                        className='ml-list-footer'
+                        aria-live='polite'
+                      >
+                        {isFetchNextPageError ? (
+                          <div className='ml-list-error'>
+                            <span>{t('models.pagination.error')}</span>
+                            <button
+                              type='button'
+                              className='ml-btn ml-btn-secondary ml-btn-sm'
+                              onClick={() => void fetchNextPage()}
+                            >
+                              {t('models.pagination.retry')}
+                            </button>
+                          </div>
+                        ) : isFetchingNextPage ? (
+                          <span className='ml-list-loading'>
+                            <span className='ml-list-spinner' aria-hidden='true' />
+                            {t('models.pagination.loading')}
+                          </span>
+                        ) : hasNextPage ? (
+                          <button
+                            type='button'
+                            className='ml-btn ml-btn-secondary ml-btn-sm'
+                            onClick={() => void fetchNextPage()}
+                          >
+                            {t('models.pagination.loadMore')}
+                          </button>
+                        ) : (
+                          <span className='ml-list-done'>
+                            {t('models.pagination.done', { count: filteredTotal })}
+                          </span>
+                        )}
+                      </div>
+                    </>
                   ) : (
                     <EmptyState filtered={activeCount > 0} onReset={resetFilters} />
                   )}

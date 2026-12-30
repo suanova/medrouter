@@ -9,6 +9,7 @@ import {
   fetchDiscussions,
   fetchModelDetail,
   fetchModelList,
+  fetchModelPage,
   ModelNotFoundError,
 } from './api'
 
@@ -80,5 +81,45 @@ export function discussionRepliesQueryOptions(
     getNextPageParam: (lastPage) =>
       lastPage.has_more ? lastPage.offset + lastPage.replies.length : undefined,
     staleTime: 10_000,
+  })
+}
+
+export const MODEL_PAGE_SIZE = 24
+
+export interface ModelPageQuery {
+  q?: string
+  department?: string[]
+  modality?: string[]
+  task?: string[]
+  evidence?: string[]
+  license?: string[]
+  sort?: string
+  mine?: boolean
+}
+
+// modelPageQueryOptions backs the library's lazy loading: each page is
+// filtered, sorted and counted on the server, and the next page continues from
+// the opaque cursor returned by the previous response.
+export function modelPageQueryOptions(params: ModelPageQuery) {
+  const normalized = {
+    q: params.q?.trim() || undefined,
+    department: (params.department ?? []).map((value) => value.trim()).filter(Boolean),
+    modality: (params.modality ?? []).map((value) => value.trim()).filter(Boolean),
+    task: (params.task ?? []).map((value) => value.trim()).filter(Boolean),
+    evidence: (params.evidence ?? []).map((value) => value.trim()).filter(Boolean),
+    license: (params.license ?? []).map((value) => value.trim()).filter(Boolean),
+    sort: params.sort,
+    mine: Boolean(params.mine),
+  }
+  return infiniteQueryOptions({
+    queryKey: ['models', 'page', normalized] as const,
+    queryFn: ({ pageParam }) =>
+      fetchModelPage({ ...normalized, limit: MODEL_PAGE_SIZE, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
+    staleTime: 30_000,
+    retry: CATALOG_RETRY_COUNT,
+    retryDelay: catalogRetryDelay,
   })
 }

@@ -477,7 +477,14 @@
     },
     "kickerMine": "MODEL HUB · 我的模型库",
     "titleMine": "我的模型库",
-    "leadMine": "管理你创建并登记到目录的模型，查看版本信息以及匹配的运行时配置。"
+    "leadMine": "管理你创建并登记到目录的模型，查看版本信息以及匹配的运行时配置。",
+    "pagination": {
+      "loading": "加载中…",
+      "loadMore": "加载更多",
+      "retry": "重试",
+      "error": "加载失败，请重试。",
+      "done": "已加载全部 {{count}} 个模型"
+    }
   },
   "datasets": {
     "kicker": "DATA HUB · 数据集",
@@ -680,7 +687,14 @@
     },
     "kickerMine": "DATA HUB · 我的数据集",
     "titleMine": "我的数据集",
-    "leadMine": "查看你创建并登记到目录的数据集，了解格式、规模、来源和访问条件。"
+    "leadMine": "查看你创建并登记到目录的数据集，了解格式、规模、来源和访问条件。",
+    "pagination": {
+      "loading": "加载中…",
+      "loadMore": "加载更多",
+      "retry": "重试",
+      "error": "加载失败，请重试。",
+      "done": "已加载全部 {{count}} 个数据集"
+    }
   },
   "studio": {
     "kicker": "STUDIO · 工作室",

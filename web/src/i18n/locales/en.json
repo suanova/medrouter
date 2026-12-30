@@ -477,7 +477,14 @@
     },
     "kickerMine": "MODEL HUB · MY MODELS",
     "titleMine": "My model library",
-    "leadMine": "Manage the models you created and registered in the catalog, including versions and matched runtime profiles."
+    "leadMine": "Manage the models you created and registered in the catalog, including versions and matched runtime profiles.",
+    "pagination": {
+      "loading": "Loading…",
+      "loadMore": "Load more",
+      "retry": "Retry",
+      "error": "Could not load more. Please try again.",
+      "done": "All {{count}} models loaded"
+    }
   },
   "datasets": {
     "kicker": "DATA HUB · DATASETS",
@@ -686,7 +693,14 @@
     },
     "kickerMine": "DATA HUB · MY DATASETS",
     "titleMine": "My Datasets",
-    "leadMine": "View the datasets you created and registered in the catalog, including format, size, source and access terms."
+    "leadMine": "View the datasets you created and registered in the catalog, including format, size, source and access terms.",
+    "pagination": {
+      "loading": "Loading…",
+      "loadMore": "Load more",
+      "retry": "Retry",
+      "error": "Could not load more. Please try again.",
+      "done": "All {{count}} datasets loaded"
+    }
   },
   "studio": {
     "kicker": "STUDIO · WORKSPACE",

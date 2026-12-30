@@ -84,6 +84,7 @@ func BuildCatalogList(mvs []kube.ModelVersion, profiles []kube.RuntimeProfile, p
 		return strings.ToLower(a.DisplayName) < strings.ToLower(b.DisplayName)
 	})
 	list.Total = len(list.Models)
+	list.FilteredTotal = list.Total
 	return list
 }
 
