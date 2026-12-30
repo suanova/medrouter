@@ -674,6 +674,7 @@ export function UploadCreatePanel({
       toast.success(t('uploads.register.success'))
       const resource = receipt.kind === 'model' ? 'models' : 'datasets'
       void queryClient.invalidateQueries({ queryKey: [resource, 'list'] })
+      void queryClient.invalidateQueries({ queryKey: [resource, 'page'] })
       void queryClient.invalidateQueries({
         queryKey: [resource, 'detail', receipt.catalog_name],
       })

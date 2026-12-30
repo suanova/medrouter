@@ -56,10 +56,25 @@ export interface ModelSummary {
   updated_at: string
 }
 
+export interface FacetValue {
+  value: string
+  count: number
+}
+
+export type ModelFacetKey = 'department' | 'evidence' | 'modality' | 'task' | 'license'
+
+export type ModelFacets = Partial<Record<ModelFacetKey, FacetValue[]>>
+
 export interface ModelList extends CatalogStatus {
+  /** Full scope total (public catalog or "mine"), independent of filters. */
   total: number
   version_total: number
   profile_total: number
+  /** Number of models matching the current search and facet filters. */
+  filtered_total: number
+  has_more: boolean
+  next_cursor?: string
+  facets?: ModelFacets
   models: ModelSummary[]
 }
 

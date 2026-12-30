@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,7 +24,37 @@ func NewModelController(catalog *service.ModelCatalog, files *service.FilesServi
 
 func (h *ModelController) List(c *gin.Context) {
 	mine := c.Query("mine") == "1" || strings.EqualFold(c.Query("mine"), "true")
-	common.Success(c, h.catalog.ListFor(c.Request.Context(), viewerUserID(c), mine))
+	viewerID := viewerUserID(c)
+	if !catalogPageRequested(c) {
+		common.Success(c, h.catalog.ListFor(c.Request.Context(), viewerID, mine))
+		return
+	}
+
+	limit, ok := parseCatalogLimit(c, service.DefaultModelPageLimit)
+	if !ok {
+		return
+	}
+	facets := make(map[string][]string, len(service.ModelFacetKeys))
+	for _, key := range service.ModelFacetKeys {
+		facets[key] = c.QueryArray(key)
+	}
+	page, err := h.catalog.PageFor(c.Request.Context(), viewerID, service.ModelQuery{
+		Q:      c.Query("q"),
+		Sort:   c.Query("sort"),
+		Mine:   mine,
+		Facets: facets,
+		Limit:  limit,
+		Cursor: c.Query("cursor"),
+	})
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidCursor) {
+			failInvalidCursor(c)
+			return
+		}
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
+		return
+	}
+	common.Success(c, page)
 }
 
 func (h *ModelController) Get(c *gin.Context) {

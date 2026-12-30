@@ -39,9 +39,9 @@ export function UploadDialog({ open, kind, onClose }: UploadDialogProps) {
         inlineMetadata
         onClose={onClose}
         onRegistered={() => {
-          void queryClient.invalidateQueries({
-            queryKey: [kind === 'model' ? 'models' : 'datasets', 'list'],
-          })
+          const resource = kind === 'model' ? 'models' : 'datasets'
+          void queryClient.invalidateQueries({ queryKey: [resource, 'list'] })
+          void queryClient.invalidateQueries({ queryKey: [resource, 'page'] })
         }}
       />
     </Dialog>

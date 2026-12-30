@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,7 +24,33 @@ func NewDatasetController(catalog *service.DatasetCatalog, files *service.FilesS
 
 func (h *DatasetController) List(c *gin.Context) {
 	mine := c.Query("mine") == "1" || strings.EqualFold(c.Query("mine"), "true")
-	common.Success(c, h.catalog.ListFor(c.Request.Context(), viewerUserID(c), mine))
+	viewerID := viewerUserID(c)
+	if !catalogPageRequested(c) {
+		common.Success(c, h.catalog.ListFor(c.Request.Context(), viewerID, mine))
+		return
+	}
+
+	limit, ok := parseCatalogLimit(c, service.DefaultDatasetPageLimit)
+	if !ok {
+		return
+	}
+	page, err := h.catalog.PageFor(c.Request.Context(), viewerID, service.DatasetQuery{
+		Q:      c.Query("q"),
+		Task:   c.Query("task"),
+		Sort:   c.Query("sort"),
+		Mine:   mine,
+		Limit:  limit,
+		Cursor: c.Query("cursor"),
+	})
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidCursor) {
+			failInvalidCursor(c)
+			return
+		}
+		common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
+		return
+	}
+	common.Success(c, page)
 }
 
 func (h *DatasetController) Get(c *gin.Context) {

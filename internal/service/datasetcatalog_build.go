@@ -51,6 +51,14 @@ func BuildDatasetList(datasets []kube.Dataset, now time.Time) *DatasetList {
 		return strings.ToLower(a.DisplayName) < strings.ToLower(b.DisplayName)
 	})
 	list.Total = len(list.Datasets)
+	list.FilteredTotal = list.Total
+	formats := map[string]struct{}{}
+	for _, ds := range list.Datasets {
+		if format := strings.TrimSpace(ds.Format); format != "" {
+			formats[format] = struct{}{}
+		}
+	}
+	list.FormatTotal = len(formats)
 	return list
 }
 

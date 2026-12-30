@@ -2,9 +2,9 @@
 // the sanitized DTOs in internal/service/datasetcatalog_dto.go: storage paths,
 // S3 URIs and credential names are never exposed.
 
-import type { CatalogReason, StorageSummary } from '@/features/models/types'
+import type { CatalogReason, FacetValue, StorageSummary } from '@/features/models/types'
 
-export type { CatalogReason, StorageSummary }
+export type { CatalogReason, FacetValue, StorageSummary }
 
 export interface DatasetCatalogStatus {
   available: boolean
@@ -44,9 +44,20 @@ export interface DatasetSummary {
   updated_at: string
 }
 
+export interface DatasetFacets {
+  task?: FacetValue[]
+}
+
 export interface DatasetList extends DatasetCatalogStatus {
+  /** Full scope total (public catalog or "mine"), independent of filters. */
   total: number
   version_total: number
+  format_total: number
+  /** Number of datasets matching the current search and task filter. */
+  filtered_total: number
+  has_more: boolean
+  next_cursor?: string
+  facets?: DatasetFacets
   datasets: DatasetSummary[]
 }
 

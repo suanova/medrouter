@@ -32,6 +32,33 @@ export async function fetchDatasetList(mine = false): Promise<DatasetList> {
   return unwrap(response.data)
 }
 
+export interface DatasetPageParams {
+  limit: number
+  cursor?: string
+  q?: string
+  task?: string
+  sort?: string
+  mine?: boolean
+}
+
+export async function fetchDatasetPage(params: DatasetPageParams): Promise<DatasetList> {
+  const query = new URLSearchParams()
+  query.set('limit', String(params.limit))
+  if (params.cursor) query.set('cursor', params.cursor)
+  const q = params.q?.trim()
+  if (q) query.set('q', q)
+  const task = params.task?.trim()
+  if (task) query.set('task', task)
+  if (params.sort) query.set('sort', params.sort)
+  if (params.mine) query.set('mine', '1')
+  const response = await api.get<ApiEnvelope<DatasetList>>(`/datasets?${query.toString()}`)
+  const data = unwrap(response.data)
+  if (params.cursor && !data.available) {
+    throw new Error(data.message || data.reason || 'The catalog is temporarily unavailable.')
+  }
+  return data
+}
+
 export async function fetchDatasetDetail(name: string): Promise<DatasetDetail> {
   try {
     const response = await api.get<ApiEnvelope<DatasetDetail>>(
