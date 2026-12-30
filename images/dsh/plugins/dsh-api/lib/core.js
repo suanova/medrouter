@@ -545,14 +545,48 @@ function artifactKey(name, used) {
   return key
 }
 
-/** Direct-child file versions of a directory, or undefined when unreadable. */
+// Shell-created figures usually live in subdirectories such as figures/ or
+// artifacts/. Walk a bounded tree of artifact-like files so images produced by
+// Python scripts (not the write tool) still surface as downloadable artifacts.
+const SNAPSHOT_SKIP_DIRS = new Set([
+  '.cache', '.git', '.dsh', '.venv', 'venv', '__pycache__', 'node_modules',
+])
+const MAX_SNAPSHOT_DEPTH = 4
+const MAX_SNAPSHOT_FILES = 2000
+
+async function scanArtifactFiles(fs, cwd) {
+  const files = new Map()
+  const root = await fs.resolve(cwd, { cwd })
+  const pending = [{ target: root, depth: 0 }]
+  while (pending.length > 0 && files.size < MAX_SNAPSHOT_FILES) {
+    const { target, depth } = pending.pop()
+    let entries
+    try {
+      entries = await fs.listDir(target)
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (files.size >= MAX_SNAPSHOT_FILES) break
+      const displayPath = entry.target && entry.target.displayPath
+      if (!displayPath) continue
+      if (entry.type === 'directory') {
+        if (depth < MAX_SNAPSHOT_DEPTH && !SNAPSHOT_SKIP_DIRS.has(entry.name)) {
+          pending.push({ target: entry.target, depth: depth + 1 })
+        }
+      } else if (entry.type === 'file' && ARTIFACT_EXTENSIONS.has(extensionOf(entry.name))) {
+        files.set(displayPath, entry.version)
+      }
+    }
+  }
+  return files
+}
+
+/** Versions of artifact-like files under a workspace, or undefined when unreadable. */
 async function snapshotCwd(fs, cwd) {
   if (!fs || !cwd) return undefined
   try {
-    const entries = await fs.listDir(await fs.resolve(cwd, { cwd }))
-    const snapshot = new Map()
-    for (const entry of entries) snapshot.set(entry.name, entry.version)
-    return snapshot
+    return await scanArtifactFiles(fs, cwd)
   } catch {
     return undefined
   }
@@ -571,14 +605,14 @@ async function collectArtifacts(fs, cwd, produced, snapshot) {
   for (const path of produced || []) remember(path)
   if (snapshot) {
     try {
-      const entries = await fs.listDir(await fs.resolve(cwd, { cwd }))
-      for (const entry of entries) {
-        if (entry.type !== 'file') continue
-        if (!ARTIFACT_EXTENSIONS.has(extensionOf(entry.name))) continue
-        const previous = snapshot.get(entry.name)
-        if (previous !== undefined && entry.version !== undefined && previous === entry.version) continue
-        remember(entry.target && entry.target.displayPath)
+      const current = await scanArtifactFiles(fs, cwd)
+      const changed = []
+      for (const [path, version] of current) {
+        const previous = snapshot.get(path)
+        if (previous === undefined || (version !== undefined && previous !== version)) changed.push(path)
       }
+      changed.sort()
+      for (const path of changed) remember(path)
     } catch { /* the cwd went away between snapshot and settle */ }
   }
 
@@ -1361,4 +1395,6 @@ export {
   resolveWorkspace,
   ensureDirectory,
   persistedSessionMeta,
+  snapshotCwd,
+  collectArtifacts,
 }

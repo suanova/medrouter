@@ -46,6 +46,23 @@ func TestLoadExternalAgentModelsAcceptsObjectAndArray(t *testing.T) {
 		t.Fatalf("second limits = %+v", second)
 	}
 
+	visionPath := writeExternalModelsFile(t, `{"models":[{"id":"vision-chat","baseURL":"https://api.example.com/v1","input":["Text","IMAGE","text"]}]}`)
+	visionModels, err := LoadExternalAgentModels(visionPath)
+	if err != nil {
+		t.Fatalf("vision model: %v", err)
+	}
+	if len(visionModels) != 1 || len(visionModels[0].Input) != 2 ||
+		visionModels[0].Input[0] != "text" || visionModels[0].Input[1] != "image" {
+		t.Fatalf("normalized input = %+v", visionModels)
+	}
+	runtimeVision, err := RuntimeExternalAgentModels(visionPath, "mr-ext-")
+	if err != nil {
+		t.Fatalf("RuntimeExternalAgentModels vision: %v", err)
+	}
+	if len(runtimeVision) != 1 || len(runtimeVision[0].Input) != 2 || runtimeVision[0].Input[1] != "image" {
+		t.Fatalf("runtime input = %+v", runtimeVision)
+	}
+
 	arrayPath := writeExternalModelsFile(t, `[{"id":"gpt-4o","baseURL":"https://api.example.com/v1"}]`)
 	arrayModels, err := LoadExternalAgentModels(arrayPath)
 	if err != nil {
@@ -66,6 +83,7 @@ func TestLoadExternalAgentModelsRejectsBadEntries(t *testing.T) {
 		"ftp baseURL":      `{"models":[{"id":"a","baseURL":"ftp://api.example.com/v1"}]}`,
 		"bad model":        `{"models":[{"id":"a","model":"bad model","baseURL":"https://api.example.com/v1"}]}`,
 		"negative window":  `{"models":[{"id":"a","baseURL":"https://api.example.com/v1","contextWindow":-1}]}`,
+		"bad input":        `{"models":[{"id":"a","baseURL":"https://api.example.com/v1","input":["audio"]}]}`,
 		"not json":         `not-json`,
 	}
 	for name, body := range cases {

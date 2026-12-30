@@ -8,11 +8,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  collectArtifacts,
   ensureDirectory,
   installQuestionTimeout,
   ownerFrom,
   persistedSessionMeta,
   resolveWorkspace,
+  snapshotCwd,
   validateQuestionAnswers,
 } from '../lib/core.js'
 
@@ -288,4 +290,58 @@ test('validateQuestionAnswers requires one answer per question id', () => {
   assert.equal(validateQuestionAnswers([
     { id: 'q1', multiSelect: true, options: [{ label: 'A' }, { label: 'B' }] },
   ], [{ id: 'q1', selected: ['A', 'B'] }]), '')
+})
+
+
+test('artifact collection includes figures created in nested workspace folders', async () => {
+  const files = new Map([
+    ['/ws', { type: 'directory' }],
+    ['/ws/figures', { type: 'directory' }],
+    ['/ws/figures/new.png', { type: 'file', version: 'v1', size: 123 }],
+    ['/ws/figures/old.png', { type: 'file', version: 'v1', size: 123 }],
+    ['/ws/.cache', { type: 'directory' }],
+    ['/ws/.cache/scratch.png', { type: 'file', version: 'v1', size: 123 }],
+  ])
+  const fs = {
+    async resolve(path) {
+      return { displayPath: path, path }
+    },
+    async listDir(target) {
+      const base = target.displayPath
+      const prefix = base === '/' ? '/' : base + '/'
+      const entries = []
+      for (const [path, meta] of files) {
+        if (!path.startsWith(prefix)) continue
+        const rest = path.slice(prefix.length)
+        if (!rest || rest.includes('/')) continue
+        entries.push({
+          name: rest,
+          type: meta.type,
+          version: meta.version,
+          target: { displayPath: path, path },
+        })
+      }
+      return entries
+    },
+    async stat(target) {
+      const meta = files.get(target.displayPath)
+      return meta ? { type: meta.type, version: meta.version, size: meta.size } : undefined
+    },
+  }
+
+  const before = await snapshotCwd(fs, '/ws')
+  // A shell script writes a new figure and rewrites an existing one; one
+  // untouched figure and a cache entry must stay out of the artifact list.
+  files.set('/ws/figures/new.png', { type: 'file', version: 'v2', size: 456 })
+  files.set('/ws/figures/old.png', { type: 'file', version: 'v2', size: 456 })
+  files.set('/ws/figures/unchanged.png', { type: 'file', version: 'v1', size: 123 })
+  const snapshotWithUnchanged = new Map(before)
+  snapshotWithUnchanged.set('/ws/figures/unchanged.png', 'v1')
+
+  const artifacts = await collectArtifacts(fs, '/ws', [], snapshotWithUnchanged)
+  assert.deepEqual(
+    artifacts.map((artifact) => artifact.name).sort(),
+    ['new.png', 'old.png'],
+  )
+  assert.equal(artifacts.find((artifact) => artifact.name === 'new.png')?.mimeType, 'image/png')
 })

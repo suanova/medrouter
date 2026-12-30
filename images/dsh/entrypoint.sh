@@ -5,6 +5,13 @@ set -eu
 
 export DSH_HOME="${DSH_HOME:-/data}"
 
+# dsh's credentials-local plugin creates the file with 660 on a fresh volume
+# but refuses to load a non-600 file on later starts. Normalise it before exec
+# so a pod restart does not fail.
+if [ -f "$DSH_HOME/.credentials.yaml" ]; then
+    chmod 600 "$DSH_HOME/.credentials.yaml" 2>/dev/null || true
+fi
+
 if [ ! -f "$DSH_HOME/profiles/web/package.json" ]; then
     mkdir -p "$DSH_HOME/profiles"
     cp -a /opt/dsh-seed/profiles/. "$DSH_HOME/profiles/"
@@ -121,6 +128,14 @@ for index, entry in enumerate(models):
     except (TypeError, ValueError):
         ctx, out = context_window, max_tokens
 
+    raw_input = entry.get("input")
+    input_modalities = []
+    if isinstance(raw_input, list):
+        for modality in raw_input:
+            value = str(modality).strip().lower()
+            if value in ("text", "image") and value not in input_modalities:
+                input_modalities.append(value)
+
     api_key = entry.get("apiKey")
     if isinstance(api_key, str) and api_key.strip():
         key_env = f"DSH_EXTERNAL_API_KEY_{index}"
@@ -149,6 +164,8 @@ for index, entry in enumerate(models):
         f"                contextWindow: {ctx}",
         f"                maxTokens: {out}",
     ]
+    if input_modalities:
+        routes.append(f"                input: {quote(input_modalities)}")
 if routes:
     lines.append("        providers:")
     lines += routes
