@@ -52,7 +52,11 @@ export async function fetchDatasetPage(params: DatasetPageParams): Promise<Datas
   if (params.sort) query.set('sort', params.sort)
   if (params.mine) query.set('mine', '1')
   const response = await api.get<ApiEnvelope<DatasetList>>(`/datasets?${query.toString()}`)
-  return unwrap(response.data)
+  const data = unwrap(response.data)
+  if (params.cursor && !data.available) {
+    throw new Error(data.message || data.reason || 'The catalog is temporarily unavailable.')
+  }
+  return data
 }
 
 export async function fetchDatasetDetail(name: string): Promise<DatasetDetail> {

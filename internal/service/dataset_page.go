@@ -49,7 +49,7 @@ func datasetCursorFor(sortName string, d DatasetSummary) datasetCursor {
 // makes the order total for keyset pagination.
 func compareDatasetCursor(a, b datasetCursor) int {
 	if a.Sort == "name" {
-		if c := compareVersions(a.Name, b.Name); c != 0 {
+		if c := compareNaturalName(a.Name, b.Name); c != 0 {
 			return c
 		}
 	} else {

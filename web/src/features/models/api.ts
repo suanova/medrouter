@@ -92,7 +92,11 @@ export async function fetchModelPage(params: ModelPageParams): Promise<ModelList
     }
   }
   const response = await api.get<ApiEnvelope<ModelList>>(`/models?${query.toString()}`)
-  return unwrap(response.data)
+  const data = unwrap(response.data)
+  if (params.cursor && !data.available) {
+    throw new Error(data.message || data.reason || 'The catalog is temporarily unavailable.')
+  }
+  return data
 }
 
 export async function fetchModelDetail(name: string): Promise<ModelDetail> {

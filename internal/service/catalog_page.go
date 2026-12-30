@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Catalog page sizes. The handlers apply these as defaults; the services only
@@ -161,6 +162,94 @@ func compareBoolDesc(a, b bool) int {
 	return 1
 }
 
+// normalizeASCIIDigit maps any Unicode decimal digit to its ASCII equivalent so
+// mixed-script digit runs compare numerically instead of by code point.
+func normalizeASCIIDigit(r rune) (rune, bool) {
+	if r >= '0' && r <= '9' {
+		return r, true
+	}
+	if !unicode.IsDigit(r) {
+		return 0, false
+	}
+	for _, rr := range unicode.Nd.R16 {
+		if uint32(r) >= uint32(rr.Lo) && uint32(r) <= uint32(rr.Hi) {
+			return '0' + rune((uint32(r)-uint32(rr.Lo))%10), true
+		}
+	}
+	for _, rr := range unicode.Nd.R32 {
+		if uint32(r) >= rr.Lo && uint32(r) <= rr.Hi {
+			return '0' + rune((uint32(r)-rr.Lo)%10), true
+		}
+	}
+	return r, true
+}
+
+// compareNaturalName is a transitive natural comparison for display names:
+// Unicode digits are normalized to ASCII and compared as numeric runs, while
+// digit tokens sort before other characters. A total order is required by
+// keyset pagination; the older compareVersions can cycle when a name mixes
+// Unicode digits with letters because digit-vs-letter falls back to rune order.
+func compareNaturalName(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	i, j := 0, 0
+	for i < len(ra) && j < len(rb) {
+		_, aDigit := normalizeASCIIDigit(ra[i])
+		_, bDigit := normalizeASCIIDigit(rb[j])
+		switch {
+		case aDigit && bDigit:
+			var aDigits, bDigits []rune
+			for i < len(ra) {
+				d, ok := normalizeASCIIDigit(ra[i])
+				if !ok {
+					break
+				}
+				aDigits = append(aDigits, d)
+				i++
+			}
+			for j < len(rb) {
+				d, ok := normalizeASCIIDigit(rb[j])
+				if !ok {
+					break
+				}
+				bDigits = append(bDigits, d)
+				j++
+			}
+			if c := compareNumericRun(aDigits, bDigits); c != 0 {
+				return c
+			}
+		case aDigit != bDigit:
+			if aDigit {
+				return -1
+			}
+			return 1
+		default:
+			ca, cb := unicode.ToLower(ra[i]), unicode.ToLower(rb[j])
+			if ca != cb {
+				if ca < cb {
+					return -1
+				}
+				return 1
+			}
+			if ra[i] != rb[j] {
+				if ra[i] < rb[j] {
+					return -1
+				}
+				return 1
+			}
+			i++
+			j++
+		}
+	}
+	switch {
+	case i < len(ra):
+		return 1
+	case j < len(rb):
+		return -1
+	default:
+		return 0
+	}
+}
+
 // compareTextFold compares case-insensitively and falls back to the raw string
 // so equal-fold names still have a deterministic order.
 func compareTextFold(a, b string) int {
@@ -222,7 +311,7 @@ func modelCursorFor(sortName string, m ModelSummary) modelCursor {
 func compareModelCursor(a, b modelCursor) int {
 	switch a.Sort {
 	case "name":
-		if c := compareVersions(a.Name, b.Name); c != 0 {
+		if c := compareNaturalName(a.Name, b.Name); c != 0 {
 			return c
 		}
 	case "updated":

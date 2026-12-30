@@ -39,7 +39,7 @@ export function DatasetLibraryPage() {
     q: search.q,
     task: search.task,
     sort,
-    mine: Boolean(search.mine && user),
+    mine: Boolean(search.mine),
   })
   const {
     data,
@@ -123,6 +123,7 @@ export function DatasetLibraryPage() {
   })
 
   const isRefreshing = isFetching && !isFetchingNextPage
+  const catalogAvailable = catalog?.available === true
 
   return (
     <div className='ml-scope'>
@@ -183,9 +184,7 @@ export function DatasetLibraryPage() {
             }
           />
 
-          {isPending ? <DatasetListLoading /> : null}
-
-          {isError ? (
+          {isError && !isFetchNextPageError ? (
             <UnavailableState
               reason='API_ERROR'
               retryable
@@ -203,7 +202,7 @@ export function DatasetLibraryPage() {
             />
           ) : null}
 
-          {catalog?.available ? (
+          {catalogAvailable && catalog ? (
             <>
               {catalog.stale ? (
                 <NoticeBar label={t('datasets.states.warning')} warning>
@@ -216,7 +215,11 @@ export function DatasetLibraryPage() {
               <NoticeBar label={t('datasets.notice.label')}>
                 {t('datasets.notice.text')}
               </NoticeBar>
+            </>
+          ) : null}
 
+          {catalogAvailable || isPending ? (
+            <>
               {taskFacets.length > 0 || search.task ? (
                 <div
                   className='ds-chiprow'
@@ -314,61 +317,65 @@ export function DatasetLibraryPage() {
                 </div>
               </div>
 
-              {filteredTotal > 0 ? (
-                <>
-                  <div className='ds-list'>
-                    {datasets.map((dataset, index) => (
-                      <DatasetListRow
-                        key={dataset.dataset}
-                        dataset={dataset}
-                        index={index}
-                        mine={search.mine}
-                      />
-                    ))}
-                  </div>
+              {catalogAvailable && catalog ? (
+                filteredTotal > 0 ? (
+                  <>
+                    <div className='ds-list'>
+                      {datasets.map((dataset, index) => (
+                        <DatasetListRow
+                          key={dataset.dataset}
+                          dataset={dataset}
+                          index={index}
+                          mine={search.mine}
+                        />
+                      ))}
+                    </div>
 
-                  <div
-                    ref={sentinelRef}
-                    className='ml-list-footer'
-                    aria-live='polite'
-                  >
-                    {isFetchNextPageError ? (
-                      <div className='ml-list-error'>
-                        <span>{t('datasets.pagination.error')}</span>
+                    <div
+                      ref={sentinelRef}
+                      className='ml-list-footer'
+                      aria-live='polite'
+                    >
+                      {isFetchingNextPage ? (
+                        <span className='ml-list-loading'>
+                          <span className='ml-list-spinner' aria-hidden='true' />
+                          {t('datasets.pagination.loading')}
+                        </span>
+                      ) : isFetchNextPageError ? (
+                        <div className='ml-list-error'>
+                          <span>{t('datasets.pagination.error')}</span>
+                          <button
+                            type='button'
+                            className='ml-btn ml-btn-secondary ml-btn-sm'
+                            onClick={() => void fetchNextPage()}
+                          >
+                            {t('datasets.pagination.retry')}
+                          </button>
+                        </div>
+                      ) : hasNextPage ? (
                         <button
                           type='button'
                           className='ml-btn ml-btn-secondary ml-btn-sm'
                           onClick={() => void fetchNextPage()}
                         >
-                          {t('datasets.pagination.retry')}
+                          {t('datasets.pagination.loadMore')}
                         </button>
-                      </div>
-                    ) : isFetchingNextPage ? (
-                      <span className='ml-list-loading'>
-                        <span className='ml-list-spinner' aria-hidden='true' />
-                        {t('datasets.pagination.loading')}
-                      </span>
-                    ) : hasNextPage ? (
-                      <button
-                        type='button'
-                        className='ml-btn ml-btn-secondary ml-btn-sm'
-                        onClick={() => void fetchNextPage()}
-                      >
-                        {t('datasets.pagination.loadMore')}
-                      </button>
-                    ) : (
-                      <span className='ml-list-done'>
-                        {t('datasets.pagination.done', { count: filteredTotal })}
-                      </span>
-                    )}
-                  </div>
-                </>
+                      ) : (
+                        <span className='ml-list-done'>
+                          {t('datasets.pagination.done', { count: filteredTotal })}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <EmptyState
+                    filtered={activeCount > 0}
+                    namespace='datasets'
+                    onReset={resetFilters}
+                  />
+                )
               ) : (
-                <EmptyState
-                  filtered={activeCount > 0}
-                  namespace='datasets'
-                  onReset={resetFilters}
-                />
+                <DatasetListLoading />
               )}
             </>
           ) : null}

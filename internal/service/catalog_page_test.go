@@ -10,11 +10,15 @@ import (
 )
 
 func pageModel(name, display string, created time.Time, ann map[string]string) kube.ModelVersion {
+	return pageModelRuntime(name, display, "qwen2", "bf16", created, ann)
+}
+
+func pageModelRuntime(name, display, arch, quant string, created time.Time, ann map[string]string) kube.ModelVersion {
 	if ann == nil {
 		ann = map[string]string{}
 	}
 	ann[annotationDisplayName] = display
-	return testModelVersion(name+"-v1", name, "v1", "qwen2", "bf16", created, ann)
+	return testModelVersion(name+"-v1", name, "v1", arch, quant, created, ann)
 }
 
 func collectModelPages(t *testing.T, catalog *ModelCatalog, q ModelQuery) ([]string, []*ModelList) {
@@ -92,15 +96,17 @@ func TestModelPageSortsAndCursorResume(t *testing.T) {
 	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 	base := now.Add(-5 * time.Hour)
 	mvs := []kube.ModelVersion{
-		pageModel("alpha", "Model 2B", base, nil),
-		pageModel("beta", "Model 10B", base.Add(3*time.Hour), map[string]string{annotationFeatured: "true"}),
-		pageModel("gamma", "Gamma", base.Add(2*time.Hour), nil),
-		pageModel("delta", "Delta", base.Add(2*time.Hour), nil),
+		pageModelRuntime("alpha", "Model 2B", "qwen2", "fp8", base, nil),
+		pageModelRuntime("beta", "Model 10B", "llama3", "bf16", base.Add(3*time.Hour), map[string]string{annotationFeatured: "true"}),
+		pageModelRuntime("gamma", "Gamma", "qwen2", "bf16", base.Add(2*time.Hour), nil),
+		pageModelRuntime("delta", "Delta", "qwen2", "bf16", base.Add(2*time.Hour), nil),
 	}
-	// Two compatible profiles for Gamma/Delta, one for Alpha, none for Beta.
-	// Compatibility counts distinct compatible profile names (all match qwen2/bf16).
+	// Two compatible profiles for Gamma/Delta (bf16), one for Alpha (fp8), none
+	// for Beta (llama3). Compatibility counts distinct compatible profile names.
+	p1 := testProfile("p1", "qwen2", "bf16")
+	p1.Spec.ModelRequirements.Quantization = []string{"bf16", "fp8"}
 	profiles := []kube.RuntimeProfile{
-		testProfile("p1", "qwen2", "bf16"),
+		p1,
 		testProfile("p2", "qwen2", "bf16"),
 	}
 	source := &fakeSource{mvs: mvs, profiles: profiles}
@@ -133,14 +139,58 @@ func TestModelPageSortsAndCursorResume(t *testing.T) {
 		}
 	}
 
-	// Compatibility: gamma/delta tie on 0 compatible profiles, then updated/name.
+	// Compatibility: gamma/delta (2) first by updated/name, then alpha (1), beta (0).
 	ids, _ = collectModelPages(t, catalog, ModelQuery{Limit: 2, Sort: "compatibility"})
-	if len(ids) != 4 {
-		t.Fatalf("compatibility ids = %v", ids)
+	wantCompatibility := []string{"delta", "gamma", "alpha", "beta"}
+	if len(ids) != len(wantCompatibility) {
+		t.Fatalf("compatibility ids = %v, want %v", ids, wantCompatibility)
 	}
-	for _, id := range ids {
-		if id == "never" {
-			t.Fatalf("unexpected id: %v", ids)
+	for i := range wantCompatibility {
+		if ids[i] != wantCompatibility[i] {
+			t.Fatalf("compatibility order = %v, want %v", ids, wantCompatibility)
+		}
+	}
+}
+
+func TestCatalogNamePagingIsTransitive(t *testing.T) {
+	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	base := now.Add(-6 * time.Hour)
+	mvs := []kube.ModelVersion{
+		pageModel("fullwidth", "Model ９", base.Add(3*time.Hour), nil),
+		pageModel("ten", "Model 10", base.Add(2*time.Hour), nil),
+		pageModel("letter-a", "Model A", base.Add(time.Hour), nil),
+		pageModel("letter-z", "Model Z", base, nil),
+	}
+	catalog := newTestCatalog(&fakeSource{mvs: mvs}, &now)
+	ids, _ := collectModelPages(t, catalog, ModelQuery{Limit: 1, Sort: "name"})
+	want := []string{"fullwidth", "ten", "letter-a", "letter-z"}
+	if len(ids) != len(want) {
+		t.Fatalf("model name ids = %v, want %v", ids, want)
+	}
+	for i := range want {
+		if ids[i] != want[i] {
+			t.Fatalf("model name order = %v, want %v", ids, want)
+		}
+	}
+
+	mk := func(dataset, display string) kube.Dataset {
+		ann := map[string]string{annotationDisplayName: display}
+		return testDataset(dataset+"-v1", dataset, "v1", "Parquet", base, ann)
+	}
+	datasets := []kube.Dataset{
+		mk("fullwidth", "Dataset ９"),
+		mk("ten", "Dataset 10"),
+		mk("letter-a", "Dataset A"),
+		mk("letter-z", "Dataset Z"),
+	}
+	datasetCatalog := newTestDatasetCatalog(&fakeSource{datasets: datasets}, &now)
+	datasetIDs, _ := collectDatasetPages(t, datasetCatalog, DatasetQuery{Limit: 1, Sort: "name"})
+	if len(datasetIDs) != len(want) {
+		t.Fatalf("dataset name ids = %v, want %v", datasetIDs, want)
+	}
+	for i := range want {
+		if datasetIDs[i] != want[i] {
+			t.Fatalf("dataset name order = %v, want %v", datasetIDs, want)
 		}
 	}
 }

@@ -93,7 +93,7 @@ export function ModelLibraryPage() {
     evidence: search.evidence,
     license: search.license,
     sort,
-    mine: Boolean(search.mine && user),
+    mine: Boolean(search.mine),
   })
   const {
     data,
@@ -213,6 +213,7 @@ export function ModelLibraryPage() {
   })
 
   const isRefreshing = isFetching && !isFetchingNextPage
+  const catalogAvailable = catalog?.available === true
 
   return (
     <div className='ml-scope'>
@@ -279,9 +280,7 @@ export function ModelLibraryPage() {
             }
           />
 
-          {isPending ? <CatalogLoading /> : null}
-
-          {isError ? (
+          {isError && !isFetchNextPageError ? (
             <UnavailableState
               reason='API_ERROR'
               retryable
@@ -297,7 +296,7 @@ export function ModelLibraryPage() {
             />
           ) : null}
 
-          {catalog?.available ? (
+          {catalogAvailable && catalog ? (
             <>
               {catalog.stale ? (
                 <NoticeBar label={t('models.states.warning')} warning>
@@ -316,92 +315,100 @@ export function ModelLibraryPage() {
               <NoticeBar label={t('models.notice.label')}>
                 {t('models.notice.text')}
               </NoticeBar>
+            </>
+          ) : null}
 
-              <div className='ml-catalog-shell'>
-                {hasFacet(facets) || activeCount > 0 ? (
-                  <FilterSidebar
-                    facets={facets}
-                    filters={filters}
-                    open={filtersOpen}
-                    onToggle={toggleFacet}
-                    onClear={clearFacet}
-                    onReset={resetFilters}
-                    onClose={() => setFiltersOpen(false)}
-                  />
-                ) : null}
+          {catalogAvailable || isPending ? (
+            <div className='ml-catalog-shell'>
+              {hasFacet(facets) || activeCount > 0 ? (
+                <FilterSidebar
+                  facets={facets}
+                  filters={filters}
+                  open={filtersOpen}
+                  onToggle={toggleFacet}
+                  onClear={clearFacet}
+                  onReset={resetFilters}
+                  onClose={() => setFiltersOpen(false)}
+                />
+              ) : null}
 
-                <div className='ml-catalog-main'>
-                  <CatalogToolbar
-                    query={queryInput}
-                    onQueryChange={setQueryInput}
-                    resultCount={filteredTotal}
-                    total={totalModels}
-                    filtered={activeCount > 0}
-                    activeCount={activeCount}
-                    filters={filters}
-                    onClearQuery={clearQuery}
-                    onClearFacet={clearFacetValue}
-                    onReset={resetFilters}
-                    sort={sort}
-                    onSortChange={(value) =>
-                      updateSearch({ sort: value === 'featured' ? undefined : value })
-                    }
-                    filtersOpen={filtersOpen}
-                    onToggleFilters={() => setFiltersOpen((open) => !open)}
-                  />
+              <div className='ml-catalog-main'>
+                <CatalogToolbar
+                  query={queryInput}
+                  onQueryChange={setQueryInput}
+                  resultCount={filteredTotal}
+                  total={totalModels}
+                  filtered={activeCount > 0}
+                  activeCount={activeCount}
+                  filters={filters}
+                  onClearQuery={clearQuery}
+                  onClearFacet={clearFacetValue}
+                  onReset={resetFilters}
+                  sort={sort}
+                  onSortChange={(value) =>
+                    updateSearch({ sort: value === 'featured' ? undefined : value })
+                  }
+                  filtersOpen={filtersOpen}
+                  onToggleFilters={() => setFiltersOpen((open) => !open)}
+                />
 
-                  {filteredTotal > 0 ? (
-                    <>
-                      <div className='ml-model-grid'>
-                        {models.map((model) => (
-                          <ModelCard key={model.model} model={model} mine={search.mine} />
-                        ))}
-                      </div>
+                {catalogAvailable && catalog ? (
+                  <>
+                    {filteredTotal > 0 ? (
+                      <>
+                        <div className='ml-model-grid'>
+                          {models.map((model) => (
+                            <ModelCard key={model.model} model={model} mine={search.mine} />
+                          ))}
+                        </div>
 
-                      <div
-                        ref={sentinelRef}
-                        className='ml-list-footer'
-                        aria-live='polite'
-                      >
-                        {isFetchNextPageError ? (
-                          <div className='ml-list-error'>
-                            <span>{t('models.pagination.error')}</span>
+                        <div
+                          ref={sentinelRef}
+                          className='ml-list-footer'
+                          aria-live='polite'
+                        >
+                          {isFetchingNextPage ? (
+                            <span className='ml-list-loading'>
+                              <span className='ml-list-spinner' aria-hidden='true' />
+                              {t('models.pagination.loading')}
+                            </span>
+                          ) : isFetchNextPageError ? (
+                            <div className='ml-list-error'>
+                              <span>{t('models.pagination.error')}</span>
+                              <button
+                                type='button'
+                                className='ml-btn ml-btn-secondary ml-btn-sm'
+                                onClick={() => void fetchNextPage()}
+                              >
+                                {t('models.pagination.retry')}
+                              </button>
+                            </div>
+                          ) : hasNextPage ? (
                             <button
                               type='button'
                               className='ml-btn ml-btn-secondary ml-btn-sm'
                               onClick={() => void fetchNextPage()}
                             >
-                              {t('models.pagination.retry')}
+                              {t('models.pagination.loadMore')}
                             </button>
-                          </div>
-                        ) : isFetchingNextPage ? (
-                          <span className='ml-list-loading'>
-                            <span className='ml-list-spinner' aria-hidden='true' />
-                            {t('models.pagination.loading')}
-                          </span>
-                        ) : hasNextPage ? (
-                          <button
-                            type='button'
-                            className='ml-btn ml-btn-secondary ml-btn-sm'
-                            onClick={() => void fetchNextPage()}
-                          >
-                            {t('models.pagination.loadMore')}
-                          </button>
-                        ) : (
-                          <span className='ml-list-done'>
-                            {t('models.pagination.done', { count: filteredTotal })}
-                          </span>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <EmptyState filtered={activeCount > 0} onReset={resetFilters} />
-                  )}
+                          ) : (
+                            <span className='ml-list-done'>
+                              {t('models.pagination.done', { count: filteredTotal })}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <EmptyState filtered={activeCount > 0} onReset={resetFilters} />
+                    )}
 
-                  <p className='ml-grid-note'>{t('models.gridNote')}</p>
-                </div>
+                    <p className='ml-grid-note'>{t('models.gridNote')}</p>
+                  </>
+                ) : (
+                  <CatalogLoading />
+                )}
               </div>
-            </>
+            </div>
           ) : null}
         </div>
       </main>
