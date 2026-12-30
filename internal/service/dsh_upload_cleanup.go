@@ -108,21 +108,27 @@ func CleanupDshUploads(root string, retention DshUploadRetention, now time.Time)
 }
 
 func cleanupDshUserDir(dir string, retention DshUploadRetention, now time.Time) (int, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return 0, err
-	}
 	type fileInfo struct {
-		name    string
+		path    string
 		modTime time.Time
 	}
-	files := make([]fileInfo, 0, len(entries))
-	for _, entry := range entries {
+	var files []fileInfo
+	err := filepath.WalkDir(dir, func(currentPath string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
 		info, infoErr := entry.Info()
 		if infoErr != nil || !info.Mode().IsRegular() {
-			continue
+			return nil
 		}
-		files = append(files, fileInfo{name: entry.Name(), modTime: info.ModTime()})
+		files = append(files, fileInfo{path: currentPath, modTime: info.ModTime()})
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
 	sort.Slice(files, func(i, j int) bool {
 		return files[i].modTime.After(files[j].modTime)
@@ -135,10 +141,13 @@ func cleanupDshUserDir(dir string, retention DshUploadRetention, now time.Time) 
 		if !expired && !overCap {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, file.name)); err == nil {
+		if err := os.Remove(file.path); err == nil {
 			removed++
 		}
 	}
+	// Leave nested directories in place. A concurrent upload may have just
+	// created one with MkdirAll and not yet opened its file; retaining empty
+	// directories is harmless and avoids deleting it out from under the upload.
 	return removed, nil
 }
 

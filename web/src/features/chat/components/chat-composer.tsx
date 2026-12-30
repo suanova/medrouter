@@ -1,6 +1,7 @@
 import {
   ArrowUp,
   ChevronDown,
+  FolderPlus,
   Loader2,
   Paperclip,
   Plus,
@@ -8,7 +9,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { apiErrorMessage } from '@/lib/api'
@@ -28,6 +29,11 @@ interface PendingAttachment {
   error?: string
 }
 
+interface UploadCandidate {
+  file: File
+  relativePath?: string
+}
+
 interface ChatComposerProps {
   disabled: boolean
   sending: boolean
@@ -38,6 +44,7 @@ interface ChatComposerProps {
   presetLocked: boolean
   onPresetChange: (preset: string) => void
   showPreset?: boolean
+  allowFolderUpload?: boolean
   apiBase?: string
   placeholder?: string
   models: ChatModel[]
@@ -64,6 +71,7 @@ export function ChatComposer({
   presetLocked,
   onPresetChange,
   showPreset = true,
+  allowFolderUpload = false,
   apiBase = '/chat',
   placeholder,
   models,
@@ -76,8 +84,17 @@ export function ChatComposer({
   const { t } = useTranslation()
   const [prompt, setPrompt] = useState('')
   const [pending, setPending] = useState<PendingAttachment[]>([])
+  const pendingRef = useRef<PendingAttachment[]>([])
+  const updatePending = useCallback(
+    (updater: (current: PendingAttachment[]) => PendingAttachment[]) => {
+      pendingRef.current = updater(pendingRef.current)
+      setPending(pendingRef.current)
+    },
+    []
+  )
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const folderInput = useRef<HTMLInputElement | null>(null)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
 
   const uploading = pending.some((item) => item.state === 'uploading')
@@ -98,35 +115,55 @@ export function ChatComposer({
     node.style.height = `${Math.min(node.scrollHeight, 168)}px`
   }, [prompt])
 
-  const addFiles = async (files: FileList) => {
+  const addFiles = async (candidates: UploadCandidate[]) => {
     if (!uploads?.enabled) {
       return
     }
     setError('')
-    const room = uploads.max_files - pending.length
-    const selected = Array.from(files).slice(0, Math.max(0, room))
-    if (Array.from(files).length > room) {
+    const room = Math.max(0, uploads.max_files - pendingRef.current.length)
+    if (candidates.length > room) {
       setError(t('chat.tooManyFiles', { count: uploads.max_files }))
     }
-    for (const file of selected) {
+    const batch: Array<{ id: string; name: string; file: File; relativePath?: string }> = []
+    for (const candidate of candidates) {
+      const { file, relativePath } = candidate
+      const name = relativePath || file.name
       if (file.size > uploads.max_bytes) {
         setError(t('chat.fileTooLarge', { mb: Math.floor(uploads.max_bytes / (1 << 20)) }))
         continue
       }
-      const id = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`
-      setPending((current) => [...current, { id, name: file.name, state: 'uploading' }])
+      if (batch.length >= room) {
+        break
+      }
+      batch.push({
+        id: `${name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`,
+        name,
+        file,
+        relativePath,
+      })
+    }
+    if (batch.length === 0) {
+      return
+    }
+    // Reserve every slot before the first await so another picker event cannot
+    // enqueue more attachments than the backend accepts.
+    updatePending((current) => [
+      ...current,
+      ...batch.map((item) => ({ id: item.id, name: item.name, state: 'uploading' as const })),
+    ])
+    for (const item of batch) {
       try {
-        const attachment = await uploadAttachment(file, apiBase)
-        setPending((current) =>
-          current.map((item) =>
-            item.id === id ? { ...item, state: 'ready', attachment } : item
+        const attachment = await uploadAttachment(item.file, apiBase, item.relativePath)
+        updatePending((current) =>
+          current.map((entry) =>
+            entry.id === item.id ? { ...entry, state: 'ready', attachment } : entry
           )
         )
       } catch (uploadError) {
         const message = apiErrorMessage(uploadError) ?? t('chat.uploadFailed')
-        setPending((current) =>
-          current.map((item) =>
-            item.id === id ? { ...item, state: 'error', error: message } : item
+        updatePending((current) =>
+          current.map((entry) =>
+            entry.id === item.id ? { ...entry, state: 'error', error: message } : entry
           )
         )
       }
@@ -144,7 +181,7 @@ export function ChatComposer({
     // user message to the conversation synchronously, so keeping the text made
     // a slow or failed submit look like an unsent message.
     setPrompt('')
-    setPending([])
+    updatePending(() => [])
     try {
       const failure = await onSend(message, attachments)
       if (failure) {
@@ -171,7 +208,7 @@ export function ChatComposer({
                 <button
                   type='button'
                   onClick={() =>
-                    setPending((current) => current.filter((entry) => entry.id !== item.id))
+                    updatePending((current) => current.filter((entry) => entry.id !== item.id))
                   }
                   aria-label={t('chat.removeAttachment', { name: item.name })}
                 >
@@ -229,11 +266,49 @@ export function ChatComposer({
               accept={uploads?.accept.join(',')}
               onChange={(event) => {
                 if (event.target.files) {
-                  void addFiles(event.target.files)
+                  void addFiles(Array.from(event.target.files).map((file) => ({ file })))
                 }
                 event.target.value = ''
               }}
             />
+            {allowFolderUpload ? (
+              <>
+                <button
+                  type='button'
+                  className='chat-round-btn'
+                  onClick={() => folderInput.current?.click()}
+                  disabled={
+                    disabled || !uploads?.enabled || pending.length >= (uploads?.max_files ?? 0)
+                  }
+                  title={uploads?.enabled ? t('chat.attachFolder') : t('chat.uploadsDisabled')}
+                  aria-label={t('chat.attachFolder')}
+                >
+                  <FolderPlus aria-hidden='true' />
+                </button>
+                <input
+                  ref={(node) => {
+                    folderInput.current = node
+                    if (node) {
+                      node.setAttribute('webkitdirectory', '')
+                      node.setAttribute('directory', '')
+                    }
+                  }}
+                  type='file'
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    if (event.target.files) {
+                      const files = Array.from(event.target.files).map((file) => ({
+                        file,
+                        relativePath: file.webkitRelativePath || file.name,
+                      }))
+                      void addFiles(files)
+                    }
+                    event.target.value = ''
+                  }}
+                />
+              </>
+            ) : null}
             {showPreset ? (
               <label
                 className={`chat-pill${presetLocked ? ' is-locked' : ''}`}

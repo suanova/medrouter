@@ -208,3 +208,76 @@ func TestScienceUploadsUseSeparateVolumeAndExtendedTypes(t *testing.T) {
 		t.Fatal("chat uploads must not accept science-only extensions")
 	}
 }
+
+func TestSaveDshAttachmentWithPathPreservesScienceFolder(t *testing.T) {
+	upload := dshUploadTestConfig(t, 1<<20, 5)
+	upload.Science = true
+	attachment, err := SaveDshAttachmentWithPath(upload, 7, multipartHeader(t, "sample.csv", "a,b\n1,2\n"), "study/sub/sample.csv")
+	if err != nil {
+		t.Fatalf("folder Save: %v", err)
+	}
+	if attachment.Name != "study/sub/sample.csv" {
+		t.Fatalf("name = %q", attachment.Name)
+	}
+	if !strings.HasPrefix(attachment.Path, "/data/uploads/7/study/sub/") {
+		t.Fatalf("path = %q", attachment.Path)
+	}
+	stored := filepath.Join(upload.Dir, "7", "study", "sub", filepath.Base(attachment.Path))
+	if info, err := os.Stat(stored); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("stored folder file missing: %v", err)
+	}
+	if err := ValidateDshAttachments(upload, 7, []DshAttachment{attachment}); err != nil {
+		t.Fatalf("Validate folder attachment: %v", err)
+	}
+}
+
+func TestSaveDshAttachmentWithPathRejectsUnsafeOrChatFolders(t *testing.T) {
+	science := dshUploadTestConfig(t, 1<<20, 5)
+	science.Science = true
+	for _, relativePath := range []string{
+		"../escape.csv",
+		"study/../../escape.csv",
+		"/absolute/sample.csv",
+		"study\\..\\escape.csv",
+	} {
+		if _, err := SaveDshAttachmentWithPath(science, 7, multipartHeader(t, "sample.csv", "x"), relativePath); err == nil {
+			t.Fatalf("expected rejection for %q", relativePath)
+		}
+	}
+	chat := dshUploadTestConfig(t, 1<<20, 5)
+	if _, err := SaveDshAttachmentWithPath(chat, 7, multipartHeader(t, "sample.txt", "x"), "folder/sample.txt"); err == nil {
+		t.Fatal("chat uploads must not accept folder paths")
+	}
+}
+
+func TestCleanupDshUploadsWalksNestedFolders(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "7", "study", "sub")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	now := time.Now()
+	oldPath := filepath.Join(dir, "old.csv")
+	newPath := filepath.Join(dir, "new.csv")
+	for path, age := range map[string]time.Duration{oldPath: 48 * time.Hour, newPath: time.Hour} {
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if err := os.Chtimes(path, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatalf("Chtimes: %v", err)
+		}
+	}
+	removed, err := CleanupDshUploads(root, DshUploadRetention{Age: 30 * time.Hour}, now)
+	if err != nil {
+		t.Fatalf("Cleanup: %v", err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed = %d, want 1", removed)
+	}
+	if _, err := os.Stat(newPath); err != nil {
+		t.Fatalf("new nested file was removed: %v", err)
+	}
+	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+		t.Fatalf("old nested file still exists: %v", err)
+	}
+}

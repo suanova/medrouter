@@ -131,3 +131,33 @@ func TestAgentModelCatalogHashTracksExternalChanges(t *testing.T) {
 		t.Fatal("removing external models must change the hash")
 	}
 }
+
+func TestScienceAgentModelsOnlyUseExternalCatalog(t *testing.T) {
+	path := writeExternalModelsFile(t, `{"models":[{"id":"cuberouter-chat","name":"CubeRouter Chat",
+		"model":"deepseek-v4.1-flash","baseURL":"https://cuberouter.cn/v1","apiKey":"sk-cube"}]}`)
+
+	picker, err := ListExternalAgentModels(path)
+	if err != nil {
+		t.Fatalf("ListExternalAgentModels: %v", err)
+	}
+	if len(picker) != 1 || picker[0].ID != "cuberouter-chat" || picker[0].Name != "CubeRouter Chat" {
+		t.Fatalf("picker = %+v", picker)
+	}
+
+	runtime, err := RuntimeExternalAgentModels(path, "mr-ext-")
+	if err != nil {
+		t.Fatalf("RuntimeExternalAgentModels: %v", err)
+	}
+	if len(runtime) != 1 || runtime[0].Provider != "mr-ext-cuberouter-chat" ||
+		runtime[0].Model != "deepseek-v4.1-flash" || runtime[0].BaseURL != "https://cuberouter.cn/v1" {
+		t.Fatalf("runtime = %+v", runtime)
+	}
+
+	route, ok, err := ResolveExternalAgentModelRoute(path, "mr-ext-", "cuberouter-chat")
+	if err != nil || !ok || route.Provider != "mr-ext-cuberouter-chat" || route.Model != "deepseek-v4.1-flash" {
+		t.Fatalf("external route = %+v ok=%v err=%v", route, ok, err)
+	}
+	if _, ok, err := ResolveExternalAgentModelRoute(path, "mr-ext-", "my-medrouter-service"); err != nil || ok {
+		t.Fatalf("science must reject MedRouter deployments: ok=%v err=%v", ok, err)
+	}
+}

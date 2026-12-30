@@ -91,7 +91,13 @@ func (cc *ChatController) Status(c *gin.Context) {
 	enabled := cc.enabled()
 	var models []service.AgentModel
 	if user := middleware.CurrentUser(c); user != nil {
-		found, err := service.ListChatAgentModels(user.ID, cc.cfg.DshExternalModelsFile)
+		var found []service.AgentModel
+		var err error
+		if cc.science {
+			found, err = service.ListExternalAgentModels(cc.cfg.DshExternalModelsFile)
+		} else {
+			found, err = service.ListChatAgentModels(user.ID, cc.cfg.DshExternalModelsFile)
+		}
 		if err != nil {
 			log.Printf("chat: list models for user %d: %v", user.ID, err)
 			common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
@@ -134,7 +140,13 @@ func (cc *ChatController) RuntimeModels(c *gin.Context) {
 		common.AbortFail(c, common.NewAPIErrorStatus(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid runtime token"))
 		return
 	}
-	models, err := service.RuntimeAgentModels(cc.cfg.DshExternalModelsFile, cc.cfg.DshExternalProviderPrefix)
+	var models []service.RuntimeAgentModel
+	var err error
+	if cc.science {
+		models, err = service.RuntimeExternalAgentModels(cc.cfg.DshExternalModelsFile, cc.cfg.DshExternalProviderPrefix)
+	} else {
+		models, err = service.RuntimeAgentModels(cc.cfg.DshExternalModelsFile, cc.cfg.DshExternalProviderPrefix)
+	}
 	if err != nil {
 		log.Printf("chat: list runtime models: %v", err)
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
@@ -212,8 +224,18 @@ func (cc *ChatController) Submit(c *gin.Context) {
 		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "Select a model"))
 		return
 	}
-	route, allowed, routeErr := service.ResolveAgentModelRoute(
-		user.ID, cc.cfg.DshExternalModelsFile, cc.cfg.DshExternalProviderPrefix, cc.cfg.DshProviderPrefix, model)
+	var route service.AgentModelRoute
+	var allowed bool
+	var routeErr error
+	if cc.science {
+		// Science only runs on platform-configured external endpoints
+		// (CubeRouter), never on models launched inside MedRouter.
+		route, allowed, routeErr = service.ResolveExternalAgentModelRoute(
+			cc.cfg.DshExternalModelsFile, cc.cfg.DshExternalProviderPrefix, model)
+	} else {
+		route, allowed, routeErr = service.ResolveAgentModelRoute(
+			user.ID, cc.cfg.DshExternalModelsFile, cc.cfg.DshExternalProviderPrefix, cc.cfg.DshProviderPrefix, model)
+	}
 	if routeErr != nil {
 		log.Printf("chat: resolve model for user %d: %v", user.ID, routeErr)
 		common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
@@ -227,7 +249,7 @@ func (cc *ChatController) Submit(c *gin.Context) {
 	// Deployments served by a non-chat engine (NER, embeddings, segmentation)
 	// would reach the AI gateway and fail there with an opaque 404. External
 	// models are platform-configured chat endpoints and skip this check.
-	if route.Provider == cc.cfg.DshProviderPrefix+model {
+	if !cc.science && route.Provider == cc.cfg.DshProviderPrefix+model {
 		found, chatCapable, capErr := service.RunningAgentModelChatCapable(user.ID, model)
 		if capErr != nil {
 			log.Printf("chat: check model capability for user %d: %v", user.ID, capErr)
@@ -385,7 +407,8 @@ func (cc *ChatController) Upload(c *gin.Context) {
 		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "Upload a single file in the file field"))
 		return
 	}
-	attachment, err := service.SaveDshAttachment(upload, user.ID, file)
+	relativePath := strings.TrimSpace(c.PostForm("path"))
+	attachment, err := service.SaveDshAttachmentWithPath(upload, user.ID, file, relativePath)
 	if err != nil {
 		common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
 		return

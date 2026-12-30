@@ -136,13 +136,20 @@ func dshUploadAccept(types map[string]bool) []string {
 // manifest entry the agent will read. The stored name gets a random prefix so
 // two users (or two files with the same name) never collide.
 func SaveDshAttachment(upload DshUploadConfig, userID int64, header *multipart.FileHeader) (DshAttachment, error) {
+	return SaveDshAttachmentWithPath(upload, userID, header, "")
+}
+
+// SaveDshAttachmentWithPath stores one upload with an optional relative path
+// from a folder selection. Science uploads preserve the folder structure under
+// the user's upload directory; regular file picks keep the flat layout.
+func SaveDshAttachmentWithPath(upload DshUploadConfig, userID int64, header *multipart.FileHeader, relativePath string) (DshAttachment, error) {
 	if userID <= 0 {
 		return DshAttachment{}, errors.New("invalid user")
 	}
 	if header.Size > upload.MaxBytes {
 		return DshAttachment{}, fmt.Errorf("files can be at most %d MB", upload.MaxBytes>>20)
 	}
-	name, err := sanitizeDshUploadName(header.Filename)
+	displayName, dirs, name, err := sanitizeDshUploadPath(header.Filename, relativePath, upload.Science)
 	if err != nil {
 		return DshAttachment{}, err
 	}
@@ -155,7 +162,15 @@ func SaveDshAttachment(upload DshUploadConfig, userID int64, header *multipart.F
 		return DshAttachment{}, fmt.Errorf("unsupported file type: %s", extension)
 	}
 	userDir := dshUserUploadDir(upload.Dir, userID)
-	if err := os.MkdirAll(userDir, 0o700); err != nil {
+	localDir := userDir
+	if len(dirs) > 0 {
+		localDir = filepath.Join(append([]string{userDir}, dirs...)...)
+		rel, relErr := filepath.Rel(userDir, localDir)
+		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return DshAttachment{}, errors.New("invalid folder path")
+		}
+	}
+	if err := os.MkdirAll(localDir, 0o700); err != nil {
 		return DshAttachment{}, fmt.Errorf("could not prepare the upload directory")
 	}
 	random := make([]byte, 8)
@@ -163,7 +178,7 @@ func SaveDshAttachment(upload DshUploadConfig, userID int64, header *multipart.F
 		return DshAttachment{}, fmt.Errorf("could not allocate an upload id")
 	}
 	storedName := hex.EncodeToString(random) + "-" + name
-	storedPath := filepath.Join(userDir, storedName)
+	storedPath := filepath.Join(localDir, storedName)
 
 	source, err := header.Open()
 	if err != nil {
@@ -190,9 +205,12 @@ func SaveDshAttachment(upload DshUploadConfig, userID int64, header *multipart.F
 	if mimeType == "" {
 		mimeType = mime.TypeByExtension(extension)
 	}
+	pathParts := []string{upload.Mount, strconv.FormatInt(userID, 10)}
+	pathParts = append(pathParts, dirs...)
+	pathParts = append(pathParts, storedName)
 	return DshAttachment{
-		Name:     name,
-		Path:     path.Join(upload.Mount, strconv.FormatInt(userID, 10), storedName),
+		Name:     displayName,
+		Path:     path.Join(pathParts...),
 		MimeType: mimeType,
 		Size:     written,
 	}, nil
@@ -229,6 +247,46 @@ func ValidateDshAttachments(upload DshUploadConfig, userID int64, attachments []
 		}
 	}
 	return nil
+}
+
+func sanitizeDshUploadPath(filename, relativePath string, allowFolders bool) (string, []string, string, error) {
+	if strings.TrimSpace(relativePath) == "" {
+		name, err := sanitizeDshUploadName(filename)
+		if err != nil {
+			return "", nil, "", err
+		}
+		return name, nil, name, nil
+	}
+	if !allowFolders {
+		return "", nil, "", errors.New("folder uploads are only supported for science attachments")
+	}
+	raw := strings.TrimSpace(strings.ReplaceAll(relativePath, "\\", "/"))
+	if raw == "" || strings.HasPrefix(raw, "/") || len(raw) > 512 {
+		return "", nil, "", errors.New("invalid folder path")
+	}
+	segments := strings.Split(raw, "/")
+	if len(segments) < 1 || len(segments) > 12 {
+		return "", nil, "", errors.New("folder path is too deep")
+	}
+	cleaned := make([]string, 0, len(segments))
+	for _, segment := range segments {
+		if segment == "" || segment == "." || segment == ".." || len(segment) > 180 {
+			return "", nil, "", errors.New("invalid folder path")
+		}
+		for _, char := range segment {
+			if char < 0x20 || char == 0x7f {
+				return "", nil, "", errors.New("invalid folder path")
+			}
+		}
+		cleaned = append(cleaned, segment)
+	}
+	name, err := sanitizeDshUploadName(cleaned[len(cleaned)-1])
+	if err != nil {
+		return "", nil, "", err
+	}
+	dirs := cleaned[:len(cleaned)-1]
+	displayParts := append(append([]string{}, dirs...), name)
+	return strings.Join(displayParts, "/"), dirs, name, nil
 }
 
 func sanitizeDshUploadName(raw string) (string, error) {

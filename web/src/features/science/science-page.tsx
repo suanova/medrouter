@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { AlertTriangle, Database, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -160,12 +159,7 @@ export function SciencePage() {
           {status && enabled && !hasModels ? (
             <div className='chat-banner is-warning' role='status'>
               <AlertTriangle aria-hidden='true' />
-              <span>
-                {t('chat.noModelsText')}{' '}
-                <Link to='/studio' className='chat-banner-link'>
-                  {t('chat.goStudio')}
-                </Link>
-              </span>
+              {t('science.noModelsText')}
             </div>
           ) : null}
           {actionError ? (
@@ -207,6 +201,7 @@ export function SciencePage() {
                 preset={defaultPreset}
                 presetLocked
                 showPreset={false}
+                allowFolderUpload
                 apiBase={API_BASE}
                 placeholder={t('science.placeholder')}
                 onPresetChange={() => undefined}

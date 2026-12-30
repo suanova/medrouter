@@ -39,8 +39,15 @@ export async function cancelTurn(taskId: string, basePath = '/chat'): Promise<vo
   await api.delete(`${basePath}/tasks/${encodeURIComponent(taskId)}`)
 }
 
-export async function uploadAttachment(file: File, basePath = '/chat'): Promise<ChatAttachment> {
+export async function uploadAttachment(
+  file: File,
+  basePath = '/chat',
+  relativePath?: string
+): Promise<ChatAttachment> {
   const form = new FormData()
+  if (relativePath) {
+    form.append('path', relativePath)
+  }
   form.append('file', file)
   // No explicit Content-Type: the browser must add the multipart boundary.
   // The shared client defaults to application/json. Axios turns a FormData
