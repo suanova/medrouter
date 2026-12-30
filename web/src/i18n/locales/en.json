@@ -527,7 +527,6 @@
       "records": "{{rows}} rows",
       "versions_one": "{{count}} version",
       "versions_other": "{{count}} versions",
-      "notReady": "Studio unavailable",
       "open": "Preview"
     },
     "cards": {
