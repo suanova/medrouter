@@ -66,8 +66,6 @@ spec:
               value: /data/workspace
             - name: DSH_VARIANT
               value: science
-            - name: DSH_PER_SESSION_WORKSPACE
-              value: "true"
             - name: TZ
               value: Asia/Shanghai
             - name: DSH_API_KEY
