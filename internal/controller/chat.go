@@ -203,18 +203,12 @@ func (cc *ChatController) Submit(c *gin.Context) {
 			common.Fail(c, common.NewAPIError("UPLOADS_DISABLED", "File uploads are not configured"))
 			return
 		}
-		var validateErr error
-		if cc.science {
-			if req.SessionID == "" {
-				common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", "A session id is required for science attachments"))
-				return
-			}
-			validateErr = service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments)
-		} else {
-			validateErr = service.ValidateDshAttachments(upload, user.ID, attachments)
+		if req.SessionID == "" {
+			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", "A session id is required for attachments"))
+			return
 		}
-		if validateErr != nil {
-			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", validateErr.Error()))
+		if err := service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments); err != nil {
+			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
 			return
 		}
 	}
@@ -421,16 +415,11 @@ func (cc *ChatController) Upload(c *gin.Context) {
 	}
 	relativePath := strings.TrimSpace(c.PostForm("path"))
 	sessionID := strings.TrimSpace(c.PostForm("sessionId"))
-	var attachment service.DshAttachment
-	if cc.science {
-		if !chatSessionIDPattern.MatchString(sessionID) {
-			common.Fail(c, common.NewAPIError("INVALID_REQUEST", "A valid session id is required"))
-			return
-		}
-		attachment, err = service.SaveDshAttachmentInSession(upload, user.ID, sessionID, file, relativePath)
-	} else {
-		attachment, err = service.SaveDshAttachmentWithPath(upload, user.ID, file, relativePath)
+	if !chatSessionIDPattern.MatchString(sessionID) {
+		common.Fail(c, common.NewAPIError("INVALID_REQUEST", "A valid session id is required"))
+		return
 	}
+	attachment, err := service.SaveDshAttachmentInSession(upload, user.ID, sessionID, file, relativePath)
 	if err != nil {
 		common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
 		return

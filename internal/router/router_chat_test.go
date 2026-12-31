@@ -265,8 +265,9 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 		t.Fatalf("display name = %q", status.Models[0].Name)
 	}
 
-	// Alice uploads one file and attaches it.
-	_, uploadEnv := app.upload("deck.pdf", "pdf")
+	// Alice uploads one file into her conversation and attaches it.
+	const aliceSession = "api-chat-session-alice"
+	_, uploadEnv := app.uploadAtWithSession("/api/chat/uploads", "deck.pdf", "pdf", "", aliceSession)
 	app.mustSuccess(uploadEnv, "alice upload")
 	var uploaded struct {
 		Attachment struct {
@@ -277,12 +278,14 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	if err := json.Unmarshal(uploadEnv.Data, &uploaded); err != nil {
 		t.Fatalf("decode upload: %v", err)
 	}
-	if !strings.HasPrefix(uploaded.Attachment.Path, "/data/uploads/") || !strings.HasSuffix(uploaded.Attachment.Path, "deck.pdf") {
+	if !strings.Contains(uploaded.Attachment.Path, "/"+aliceSession+"/") || !strings.HasSuffix(uploaded.Attachment.Path, "deck.pdf") {
 		t.Fatalf("attachment = %+v", uploaded.Attachment)
 	}
 
 	_, submitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "build a deck",
+		"sessionId":   aliceSession,
+		"newSession":  true,
 		"model":       aliceService,
 		"attachments": []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
 	})
@@ -403,6 +406,8 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 
 	_, stolenEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "steal",
+		"sessionId":   "api-chat-session-bob",
+		"newSession":  true,
 		"model":       aliceService,
 		"attachments": []map[string]any{{"path": uploaded.Attachment.Path}},
 	})
@@ -413,11 +418,13 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 		t.Fatalf("a rejected submit must not forward a bad identity: %q", user)
 	}
 
-	_, bobUploadEnv := app.upload("notes.txt", "hi")
+	_, bobUploadEnv := app.uploadAtWithSession("/api/chat/uploads", "notes.txt", "hi", "", "api-chat-session-bob")
 	app.mustSuccess(bobUploadEnv, "bob upload")
 	_, bobSubmitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
-		"prompt": "hello",
-		"model":  bobService,
+		"prompt":     "hello",
+		"sessionId":  "api-chat-session-bob",
+		"newSession": true,
+		"model":      bobService,
 	})
 	app.mustSuccess(bobSubmitEnv, "bob submit")
 	user, _, _, _, modelName, provider, _ = fake.snapshot()
@@ -696,10 +703,10 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	if _, missingSession := app.uploadAtWithPath("/api/science/uploads", "reads.fastq", "@read\nACGT\n", ""); missingSession.Success || missingSession.Code != "INVALID_REQUEST" {
 		t.Fatalf("science upload must require sessionId: %+v", missingSession)
 	}
-	if _, chatUploadEnv := app.upload("chat.fastq", "@read\nACGT\n"); chatUploadEnv.Success || chatUploadEnv.Code != "INVALID_ATTACHMENT" {
+	if _, chatUploadEnv := app.uploadAtWithSession("/api/chat/uploads", "chat.fastq", "@read\nACGT\n", "", "api-chat-session-check"); chatUploadEnv.Success || chatUploadEnv.Code != "INVALID_ATTACHMENT" {
 		t.Fatalf("chat upload should keep its own allowlist: %+v", chatUploadEnv)
 	}
-	if _, chatFolderEnv := app.uploadAtWithPath("/api/chat/uploads", "notes.txt", "hi", "folder/notes.txt"); chatFolderEnv.Success || chatFolderEnv.Code != "INVALID_ATTACHMENT" {
+	if _, chatFolderEnv := app.uploadAtWithSession("/api/chat/uploads", "notes.txt", "hi", "folder/notes.txt", "api-chat-session-check"); chatFolderEnv.Success || chatFolderEnv.Code != "INVALID_ATTACHMENT" {
 		t.Fatalf("chat upload should reject folder paths: %+v", chatFolderEnv)
 	}
 

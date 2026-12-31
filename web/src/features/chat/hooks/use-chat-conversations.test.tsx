@@ -19,7 +19,7 @@ describe('useChatConversations session ids', () => {
     expect(result.current.activeConversation?.sessionId).toMatch(/^api-/)
   })
 
-  it('keeps chat conversations unchanged until a task creates the session', async () => {
+  it('pre-generates a session id for new chat conversations too', async () => {
     const { result } = renderHook(() =>
       useChatConversations(7, 'standard', 'deepseek-v4.1-flash', 'chat')
     )
@@ -27,6 +27,6 @@ describe('useChatConversations session ids', () => {
     act(() => {
       result.current.createConversation({ preset: 'standard', model: 'deepseek-v4.1-flash' })
     })
-    expect(result.current.activeConversation?.sessionId).toBe('')
+    expect(result.current.activeConversation?.sessionId).toMatch(/^api-/)
   })
 })

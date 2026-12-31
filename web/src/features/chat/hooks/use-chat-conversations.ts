@@ -32,14 +32,14 @@ export function useChatConversations(
       return
     }
     const loaded = loadConversations(userId, scope).map((conversation) =>
-      scope === 'science' && !conversation.sessionId
-        ? {
+      conversation.sessionId
+        ? conversation
+        : {
             ...conversation,
             sessionId:
               conversation.turns.find((turn) => turn.sessionId)?.sessionId ||
               newChatId('api'),
           }
-        : conversation
     )
     setHistory({ userId, scope, conversations: loaded })
     setActiveId(loaded[0]?.id ?? null)
@@ -77,9 +77,9 @@ export function useChatConversations(
         title: '',
         preset: options?.preset ?? defaultPreset,
         model: options?.model ?? defaultModel,
-        // Science uploads and workspace directories are scoped by sessionId,
-        // and uploads can happen before the first submit creates the task.
-        sessionId: scope === 'science' ? newChatId('api') : '',
+        // Uploads and workspace directories are scoped by sessionId, and
+        // uploads can happen before the first submit creates the task.
+        sessionId: newChatId('api'),
         turns: [],
         createdAt: now,
         updatedAt: now,
@@ -88,7 +88,7 @@ export function useChatConversations(
       setActiveId(conversation.id)
       return conversation
     },
-    [defaultPreset, defaultModel, scope, updateConversations]
+    [defaultPreset, defaultModel, updateConversations]
   )
 
   const updateConversation = useCallback(

@@ -317,6 +317,10 @@ export function ChatPage() {
                     model={activeConversation?.model || defaultModel}
                     onModelChange={handleModelChange}
                     maxPromptChars={status?.max_prompt_chars ?? 100000}
+                    sessionId={activeConversation?.sessionId ?? ''}
+                    ensureSessionId={() =>
+                      (activeConversation ?? createConversation({ model: defaultModel })).sessionId
+                    }
                     onSend={handleSend}
                     onCancel={handleCancel}
                   />
