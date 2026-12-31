@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -156,13 +159,13 @@ func (cc *ChatController) RuntimeModels(c *gin.Context) {
 }
 
 type chatSubmitRequest struct {
-	Prompt              string                  `json:"prompt"`
-	SessionID           string                  `json:"sessionId"`
-	NewSession          bool                    `json:"newSession"`
-	TransferAttachments bool                    `json:"transferAttachments"`
-	Preset              string                  `json:"preset"`
-	Model               string                  `json:"model"`
-	Attachments         []service.DshAttachment `json:"attachments"`
+	Prompt         string                  `json:"prompt"`
+	SessionID      string                  `json:"sessionId"`
+	NewSession     bool                    `json:"newSession"`
+	RecoveryPrompt string                  `json:"recoveryPrompt"`
+	Preset         string                  `json:"preset"`
+	Model          string                  `json:"model"`
+	Attachments    []service.DshAttachment `json:"attachments"`
 }
 
 // Submit starts one turn. It returns as soon as dsh-api has queued the task;
@@ -208,14 +211,7 @@ func (cc *ChatController) Submit(c *gin.Context) {
 			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", "A session id is required for attachments"))
 			return
 		}
-		if req.TransferAttachments {
-			transferred, transferErr := service.PrepareDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments)
-			if transferErr != nil {
-				common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", transferErr.Error()))
-				return
-			}
-			attachments = transferred
-		} else if err := service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments); err != nil {
+		if err := service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments); err != nil {
 			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
 			return
 		}
@@ -285,18 +281,48 @@ func (cc *ChatController) Submit(c *gin.Context) {
 		Attachments: attachments,
 	})
 	if err != nil {
-		// A submit is the only place a 404 can mean the session is unknown.
-		// dsh-api first tries to resume the persisted session; a 404 means the
-		// session log is missing or belongs to another user. Tell the page to
-		// start a fresh session instead of retrying the same dead id forever.
+		// dsh-api answers 404 only after verifying the established session is
+		// missing/foreign. Recover here, on the server: allocate a fresh id,
+		// copy the user's attachments into that session and replay the recap
+		// prompt. A client cannot request attachment transfer by itself.
 		var dshErr *service.DshError
-		if req.SessionID != "" && errors.As(err, &dshErr) && dshErr.Status == http.StatusNotFound {
-			common.Fail(c, common.NewAPIErrorStatus(http.StatusNotFound, "SESSION_EXPIRED",
-				"The previous session is no longer available; send a new message to start a fresh one"))
+		if req.SessionID != "" && !req.NewSession && errors.As(err, &dshErr) && dshErr.Status == http.StatusNotFound {
+			freshSessionID, genErr := newRecoverySessionID()
+			if genErr != nil {
+				common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
+				return
+			}
+			if len(attachments) > 0 {
+				upload, uploadErr := cc.uploadConfig()
+				if uploadErr != nil {
+					common.Fail(c, common.NewAPIError("UPLOADS_DISABLED", "File uploads are not configured"))
+					return
+				}
+				transferred, transferErr := service.PrepareDshAttachmentsInSession(upload, user.ID, freshSessionID, attachments)
+				if transferErr != nil {
+					common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", transferErr.Error()))
+					return
+				}
+				attachments = transferred
+			}
+			recoveryPrompt := strings.TrimSpace(req.RecoveryPrompt)
+			if recoveryPrompt == "" {
+				recoveryPrompt = prompt
+			}
+			task, err = cc.dsh.Submit(c.Request.Context(), user.ID, service.DshSubmitInput{
+				Prompt:      recoveryPrompt,
+				SessionID:   freshSessionID,
+				NewSession:  true,
+				Preset:      preset,
+				Model:       route.Model,
+				Provider:    route.Provider,
+				Attachments: attachments,
+			})
+		}
+		if err != nil {
+			writeChatError(c, err)
 			return
 		}
-		writeChatError(c, err)
-		return
 	}
 	common.Success(c, gin.H{"task": task})
 }
@@ -505,4 +531,12 @@ func writeChatError(c *gin.Context, err error) {
 	}
 	log.Printf("chat: %v", err)
 	common.Fail(c, common.NewAPIErrorStatus(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"))
+}
+
+func newRecoverySessionID() (string, error) {
+	random := make([]byte, 6)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
+	return "api-" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + hex.EncodeToString(random), nil
 }

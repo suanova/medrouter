@@ -283,28 +283,14 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	}
 
 	crossHTTP, crossEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
-		"prompt":      "wrong session",
-		"sessionId":   "api-chat-session-other",
-		"newSession":  true,
-		"model":       aliceService,
-		"attachments": []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
-	})
-	app.mustCode(crossHTTP, crossEnv, http.StatusOK, "INVALID_ATTACHMENT", "same user different session")
-
-	// Session-expiry recovery moves attachments into a fresh session directory.
-	_, recoveredEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
-		"prompt":              "recover",
-		"sessionId":           "api-chat-session-recovered",
+		"prompt":              "wrong session",
+		"sessionId":           "api-chat-session-other",
 		"newSession":          true,
 		"transferAttachments": true,
 		"model":               aliceService,
 		"attachments":         []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
 	})
-	app.mustSuccess(recoveredEnv, "same user recovered session transfer")
-	_, recoveredPrompt, _, _, _, _, _ := fake.snapshot()
-	if !strings.Contains(recoveredPrompt, "/api-chat-session-recovered/") {
-		t.Fatalf("recovered prompt did not use the copied attachment: %q", recoveredPrompt)
-	}
+	app.mustCode(crossHTTP, crossEnv, http.StatusOK, "INVALID_ATTACHMENT", "same user different session")
 
 	_, submitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "build a deck",
@@ -489,22 +475,46 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	}
 }
 
-func TestChatSubmitReportsExpiredSession(t *testing.T) {
-	app := newChatTestApp(t, &dshFake{})
+func TestChatSubmitRecoversExpiredSessionOnServer(t *testing.T) {
+	fake := &dshFake{}
+	app := newChatTestApp(t, fake)
 	app.registerOrFail("dave", "dave@example.com", "Password1abc")
 	if _, env := app.login("dave", "Password1abc"); !env.Success {
 		t.Fatalf("login dave: %+v", env)
 	}
 	_, selfEnv := app.self()
-	seedInference(t, decodeUser(t, selfEnv).ID, "dave-u3-svc", "dave-model", model.WorkspaceRunning)
+	userID := decodeUser(t, selfEnv).ID
+	seedInference(t, userID, "dave-u3-svc", "dave-model", model.WorkspaceRunning)
 
-	resp, env := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
-		"prompt":    "continue",
-		"model":     "dave-u3-svc",
-		"sessionId": "sess-missing",
+	const expiredSession = "sess-missing"
+	_, uploadEnv := app.uploadAtWithSession("/api/chat/uploads", "notes.txt", "hi", "", expiredSession)
+	app.mustSuccess(uploadEnv, "upload under expired session")
+	var uploaded struct {
+		Attachment service.DshAttachment `json:"attachment"`
+	}
+	if err := json.Unmarshal(uploadEnv.Data, &uploaded); err != nil {
+		t.Fatalf("decode upload: %v", err)
+	}
+
+	_, env := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt":         "continue",
+		"recoveryPrompt": "[Previous conversation]\nUser: earlier\n[End previous conversation]\n\ncontinue",
+		"model":          "dave-u3-svc",
+		"sessionId":      expiredSession,
+		"attachments":    []map[string]any{{"name": "notes.txt", "path": uploaded.Attachment.Path}},
 	})
-	// The page clears the stored session on this code and starts a new one.
-	app.mustCode(resp, env, http.StatusNotFound, "SESSION_EXPIRED", "expired session submit")
+	app.mustSuccess(env, "server-side expired session recovery")
+	_, recoveredPrompt, recoveredSession, _, _, _, _ := fake.snapshot()
+	if recoveredSession == "" || recoveredSession == expiredSession {
+		t.Fatalf("recovery did not use a fresh session id: %q", recoveredSession)
+	}
+	if _, recoveredNew := fake.sessionPayload(); !recoveredNew {
+		t.Fatal("recovery retry must use newSession")
+	}
+	if !strings.Contains(recoveredPrompt, "[Previous conversation]") ||
+		!strings.Contains(recoveredPrompt, "/"+recoveredSession+"/") {
+		t.Fatalf("recovered prompt did not carry recap and transferred attachment: %q", recoveredPrompt)
+	}
 
 	// Without a session id the same prompt starts a fresh session.
 	_, fresh := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{

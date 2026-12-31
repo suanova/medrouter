@@ -76,9 +76,10 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
           prompt:
             preallocated && hasPriorTasks ? recapPrompt(conversation, prompt) : prompt,
           sessionId: conversation.sessionId || undefined,
-          // Only a preallocated/replacement id may silently create a session.
-          // Established sessions return 404 so the recap retry below runs.
+          // Only a preallocated/replacement id may create a session directly.
+          // Established sessions let the server verify expiry and recover.
           newSession: Boolean(conversation.sessionId) && preallocated,
+          recoveryPrompt: preallocated ? undefined : recapPrompt(conversation, prompt),
           preset: conversation.preset || undefined,
           model: conversation.model || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
@@ -102,57 +103,6 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         return null
       } catch (error) {
         const message = apiErrorMessage(error) ?? 'Could not start the turn'
-        const expired = apiErrorCode(error) === 'SESSION_EXPIRED'
-        if (expired) {
-          // The runtime no longer holds this session (restart or scale-in).
-          // Use a fresh session id and carry a compact transcript so the user
-          // does not have to resend the conversation. Attachments uploaded
-          // under the old session are copied into the new session directory
-          // by the gateway during submit.
-          const retrySessionId = newChatId('api')
-          try {
-            const task = await submitTurn({
-              prompt: recapPrompt(conversation, prompt),
-              sessionId: retrySessionId,
-              newSession: true,
-              transferAttachments: attachments.length > 0,
-              preset: conversation.preset || undefined,
-              model: conversation.model || undefined,
-              attachments: attachments.length > 0 ? attachments : undefined,
-            }, apiBase)
-            updateConversation(conversation.id, (current) => ({
-              ...current,
-              sessionId: task.sessionId || retrySessionId || '',
-              sessionFresh: false,
-              turns: current.turns.map((item) =>
-                item.id === turn.id
-                  ? {
-                      ...item,
-                      taskId: task.taskId,
-                      sessionId: task.sessionId || item.sessionId,
-                      rawStatus: task.status,
-                    }
-                  : item
-              ),
-              updatedAt: Date.now(),
-            }))
-            return null
-          } catch (retryError) {
-            const retryMessage = apiErrorMessage(retryError) ?? message
-            updateConversation(conversation.id, (current) => ({
-              ...updateTurn(current, turn.id, (item) => ({
-                ...item,
-                state: 'failed',
-                error: retryMessage,
-                errorCode: apiErrorCode(retryError) ?? undefined,
-                finishedAt: Date.now(),
-              })),
-              sessionId: '',
-              sessionFresh: false,
-            }))
-            return retryMessage
-          }
-        }
         updateConversation(conversation.id, (current) => ({
           ...updateTurn(current, turn.id, (item) => ({
             ...item,
