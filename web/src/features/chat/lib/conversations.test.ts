@@ -54,8 +54,8 @@ describe('turnStateFromTask', () => {
   it('maps every dsh status the runtime reports', () => {
     expect(turnStateFromTask(task({ status: 'running' }))).toBe('running')
     expect(turnStateFromTask(task({ status: 'completed' }))).toBe('done')
-    // max-tokens still carries a usable reply and is settled as success.
-    expect(turnStateFromTask(task({ status: 'max-tokens' }))).toBe('done')
+    // A truncated turn is an incomplete reply, not a successful finish.
+    expect(turnStateFromTask(task({ status: 'max-tokens' }))).toBe('failed')
     expect(turnStateFromTask(task({ status: 'canceled' }))).toBe('canceled')
     expect(turnStateFromTask(task({ status: 'failed' }))).toBe('failed')
     expect(turnStateFromTask(task({ status: 'timeout' }))).toBe('failed')
@@ -191,5 +191,20 @@ describe('loadConversations', () => {
   it('ignores corrupt storage', () => {
     window.localStorage.setItem(chatStorageKey(7), '{not json')
     expect(loadConversations(7)).toEqual([])
+  })
+})
+
+
+describe('applyTaskToTurn max-tokens handling', () => {
+  it('surfaces MAX_TOKENS as an error while keeping partial reply text', () => {
+    const updated = applyTaskToTurn(turn(), task({
+      status: 'max-tokens',
+      reply: 'partial answer',
+      turnEnd: 'max-tokens',
+    }))
+    expect(updated.state).toBe('failed')
+    expect(updated.reply).toBe('partial answer')
+    expect(updated.errorCode).toBe('MAX_TOKENS')
+    expect(updated.error).toContain('output token limit')
   })
 })
