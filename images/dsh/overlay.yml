@@ -53,7 +53,6 @@
       config:
         apiKey: !!js process.env.DSH_API_KEY || ''
         defaultCwd: !!js process.env.DSH_WORKSPACE || '/data/workspace'
-        perSessionWorkspace: !!js process.env.DSH_PER_SESSION_WORKSPACE === 'true'
         # Every value below has the image default in the expression; the chart
         # overrides it through the dsh.agent values.
         defaultPreset: !!js process.env.DSH_DEFAULT_PRESET || 'standard'

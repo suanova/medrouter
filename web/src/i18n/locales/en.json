@@ -1273,8 +1273,7 @@
     "errors": {
       "noRoute": "The gateway has no route for this model yet. Ask an administrator to configure it.",
       "notChat": "This model does not provide a chat interface. Use it in Studio instead.",
-      "notAvailable": "That model is not available right now; pick another one from the list.",
-      "maxTokens": "The reply reached the output token limit before finishing. Submit the task again; the partial text is kept above."
+      "notAvailable": "That model is not available right now; pick another one from the list."
     },
     "questionTitle": "The agent needs more information",
     "questionAnswer": "Type your answer",

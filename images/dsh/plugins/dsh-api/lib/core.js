@@ -370,13 +370,11 @@ function normalizeAbsolutePath(value) {
 }
 
 // resolveWorkspace owns the cwd rules:
-//   continuation       - reuses the previous task's cwd; a differing request is
-//                        an error because resume() reopens the stored header cwd.
-//   new + owner        - <root>/<owner> (or <root>/<owner>/<sessionId> when
-//                        perSessionWorkspace is enabled), and an explicit cwd
-//                        must stay inside it.
-//   new, no owner      - legacy: the requested cwd or the shared default.
-function resolveWorkspace(root, owner, requestedCwd, previousCwd, continuation, sessionId, perSessionWorkspace = false) {
+//   continuation     - reuses the previous task's cwd; a differing request is
+//                      an error because resume() reopens the stored header cwd.
+//   new + owner      - <root>/<owner>, and an explicit cwd must stay inside it.
+//   new, no owner    - legacy: the requested cwd or the shared default.
+function resolveWorkspace(root, owner, requestedCwd, previousCwd, continuation) {
   if (continuation) {
     if (!previousCwd) return { error: 'continuation is missing its working directory' }
     if (requestedCwd !== undefined && requestedCwd !== '') {
@@ -394,10 +392,7 @@ function resolveWorkspace(root, owner, requestedCwd, previousCwd, continuation, 
   }
   if (!base) return { error: 'default working directory must be an absolute path' }
   const ownerRoot = base === '/' ? '/' + owner : base + '/' + owner
-  if (requestedCwd === undefined || requestedCwd === '') {
-    if (perSessionWorkspace && sessionId) return { cwd: ownerRoot + '/' + sessionId }
-    return { cwd: ownerRoot }
-  }
+  if (requestedCwd === undefined || requestedCwd === '') return { cwd: ownerRoot }
   const normalized = normalizeAbsolutePath(requestedCwd)
   if (!normalized) return { error: 'field "cwd" must be an absolute path without ".." segments' }
   if (normalized !== ownerRoot && !normalized.startsWith(ownerRoot + '/')) {
@@ -1289,8 +1284,6 @@ function mountApi(ctx, cfg) {
       body.cwd,
       continuation && knownTask ? knownTask.cwd : undefined,
       continuation,
-      sessionId,
-      cfg.perSessionWorkspace === true,
     )
     if (workspace.error) return sendJson(res, 400, apiError('bad_cwd', workspace.error))
     if (state.running >= cfg.maxConcurrent) {
