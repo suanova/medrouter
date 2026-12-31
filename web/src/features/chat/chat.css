@@ -1537,8 +1537,25 @@
   padding-left: 1.5em;
 }
 
+.chat-markdown ul {
+  list-style: disc;
+}
+
+.chat-markdown ol {
+  list-style: decimal;
+}
+
 .chat-markdown li {
   margin: 0.2em 0;
+}
+
+.chat-markdown .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.chat-markdown .task-list-item {
+  list-style: none;
 }
 
 .chat-markdown li > p {

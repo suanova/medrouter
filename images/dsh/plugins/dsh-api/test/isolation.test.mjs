@@ -401,3 +401,65 @@ test('artifact collection keeps files referenced by the reply ahead of the cap',
   )
   assert.equal(artifacts.length, 128)
 })
+
+
+test('reply references support parentheses, angle brackets, reference links and suffixes', async () => {
+  const files = new Map([
+    ['/ws', { type: 'directory' }],
+    ['/ws/figures', { type: 'directory' }],
+    ['/ws/figures/plot(1).png', { type: 'file', version: 'v1', size: 10 }],
+    ['/ws/figures/with space.png', { type: 'file', version: 'v1', size: 10 }],
+    ['/ws/reports', { type: 'directory' }],
+    ['/ws/reports/out.pdf', { type: 'file', version: 'v1', size: 10 }],
+  ])
+  const fs = {
+    async resolve(path) { return { displayPath: path, path } },
+    async listDir(target) {
+      const base = target.displayPath
+      const prefix = base === '/' ? '/' : base + '/'
+      return [...files.keys()].filter((path) => path.startsWith(prefix) && !path.slice(prefix.length).includes('/')).map((path) => ({
+        name: path.slice(prefix.length),
+        type: files.get(path).type,
+        version: files.get(path).version,
+        target: { displayPath: path, path },
+      }))
+    },
+    async stat(target) {
+      const meta = files.get(target.displayPath)
+      return meta ? { ...meta, size: meta.size } : undefined
+    },
+  }
+  const reply = [
+    '![p](figures/plot(1).png)',
+    '![s](<figures/with space.png>)',
+    '[report][r]',
+    '',
+    '[r]: reports/out.pdf?v=1#page=2',
+  ].join('\n')
+  const artifacts = await collectArtifacts(fs, '/ws', [], new Map(), reply)
+  assert.deepEqual(
+    artifacts.map((artifact) => artifact.relativePath),
+    ['figures/plot(1).png', 'figures/with space.png', 'reports/out.pdf'],
+  )
+})
+
+test('reply references cannot escape the task workspace', async () => {
+  const fs = {
+    async resolve(path) {
+      if (path.includes('linked.png')) return { displayPath: '/etc/passwd', path: '/etc/passwd' }
+      return { displayPath: path, path }
+    },
+    async listDir() { return [] },
+    async stat(target) {
+      if (target.displayPath === '/etc/passwd') return { type: 'file', size: 10 }
+      return undefined
+    },
+  }
+  const reply = [
+    '![a](../secret.png)',
+    '![b](%2Fetc%2Fpasswd)',
+    '![c](figures/linked.png)',
+  ].join('\n')
+  const artifacts = await collectArtifacts(fs, '/ws', [], new Map(), reply)
+  assert.deepEqual(artifacts, [])
+})

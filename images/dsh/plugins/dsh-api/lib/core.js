@@ -592,30 +592,131 @@ async function snapshotCwd(fs, cwd) {
   }
 }
 
+/** Normalize a filesystem path for prefix comparisons. */
+function normalizeFsPath(value) {
+  return String(value || '').replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
 /** Path of an artifact relative to the task workspace, for resolving reply links. */
 function relativeArtifactPath(cwd, displayPath) {
-  const normalize = (value) => String(value || '').replace(/\\/g, '/').replace(/\/+$/, '')
-  const path = normalize(displayPath)
-  const root = normalize(cwd)
+  const path = normalizeFsPath(displayPath)
+  const root = normalizeFsPath(cwd)
   if (root && path.startsWith(root + '/')) return path.slice(root.length + 1)
   return path.replace(/^\.\//, '')
+}
+
+/** Read one Markdown link destination after `](`, honoring <...> and balanced parens. */
+function parseMarkdownDestination(text, start) {
+  let index = start
+  while (index < text.length && /\s/.test(text[index])) index += 1
+  if (text[index] === '<') {
+    let value = ''
+    for (index += 1; index < text.length; index += 1) {
+      const char = text[index]
+      if (char === '\\' && index + 1 < text.length) {
+        value += text[index + 1]
+        index += 1
+      } else if (char === '>') {
+        return value
+      } else if (char === '\n') {
+        return null
+      } else {
+        value += char
+      }
+    }
+    return null
+  }
+  let value = ''
+  let depth = 0
+  for (; index < text.length; index += 1) {
+    const char = text[index]
+    if (char === '\\' && index + 1 < text.length) {
+      value += text[index + 1]
+      index += 1
+      continue
+    }
+    if (/\s/.test(char) && depth === 0) break
+    if (char === '(') {
+      depth += 1
+      value += char
+      continue
+    }
+    if (char === ')') {
+      if (depth === 0) break
+      depth -= 1
+      value += char
+      continue
+    }
+    value += char
+  }
+  return value || null
+}
+
+/** Collect inline and reference-style Markdown link/image destinations. */
+function markdownDestinations(reply) {
+  const text = String(reply || '')
+  const destinations = []
+  const definitions = new Map()
+  for (const line of text.split(/\r?\n/)) {
+    const definition = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/)
+    if (!definition) continue
+    const raw = definition[2].trim()
+    const destination = raw.startsWith('<')
+      ? raw.slice(1, raw.indexOf('>') > 0 ? raw.indexOf('>') : undefined)
+      : raw.split(/\s+/, 1)[0]
+    if (destination) definitions.set(definition[1].trim().toLowerCase(), destination)
+  }
+  for (let index = 0; index < text.length - 1; index += 1) {
+    if (text[index] !== ']' || text[index + 1] !== '(') continue
+    const destination = parseMarkdownDestination(text, index + 2)
+    if (destination) destinations.push(destination)
+  }
+  for (const match of text.matchAll(/!?\[[^\]\n]*\]\[([^\]\n]*)\]/g)) {
+    const label = (match[1] || '').trim().toLowerCase()
+    if (definitions.has(label)) destinations.push(definitions.get(label))
+  }
+  for (const match of text.matchAll(/!?\[([^\]\n]+)\](?![\[(])/g)) {
+    const label = match[1].trim().toLowerCase()
+    if (definitions.has(label)) destinations.push(definitions.get(label))
+  }
+  return destinations
 }
 
 /** Workspace files the final reply links to or embeds with Markdown syntax. */
 function referencedPaths(reply) {
   const paths = []
   const seen = new Set()
-  const pattern = /!?\[[^\]\n]*\]\(\s*<?([^)>\s]+)>?(?:\s+["'][^"']*["'])?\s*\)/g
-  for (const match of String(reply || '').matchAll(pattern)) {
-    let path = match[1]
-    if (!path || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('#') || path.startsWith('/')) continue
-    try { path = decodeURIComponent(path) } catch { /* keep raw path */ }
-    path = path.replace(/^\.\//, '')
-    if (path === '' || seen.has(path)) continue
+  for (const rawDestination of markdownDestinations(reply)) {
+    const raw = String(rawDestination || '')
+    if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('#') || raw.startsWith('//')) continue
+    // URL query/fragment suffixes are not part of the filename; strip them
+    // before percent-decoding so an encoded `%23` stays a literal `#`.
+    let path = raw.split(/[?#]/, 1)[0]
+    try { path = decodeURIComponent(path) } catch { continue }
+    path = path.replace(/\\/g, '/').replace(/^\.\//, '')
+    if (
+      path === ''
+      || path.startsWith('/')
+      || /^[a-z]:\//i.test(path)
+      || path.split('/').includes('..')
+      || path.includes('\0')
+    ) continue
+    if (seen.has(path)) continue
     seen.add(path)
     paths.push(path)
   }
   return paths
+}
+
+function isPathInsideWorkspace(cwd, target) {
+  const root = normalizeFsPath(cwd)
+  if (!root) return true
+  const candidates = [target && target.path, target && target.displayPath]
+    .filter((value) => typeof value === 'string')
+    .map(normalizeFsPath)
+    .filter((value) => value.startsWith('/') || /^[a-z]:\//i.test(value))
+  if (candidates.length === 0) return true
+  return candidates.every((value) => value === root || value.startsWith(root + '/'))
 }
 
 /** Resolve, stat and keep the produced paths that still name a regular file. */
@@ -633,7 +734,12 @@ async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   // Files the reply explicitly embeds or links are the most important ones;
   // keep them even when a noisy science workspace creates more files than the
   // artifact cap allows.
-  for (const path of referencedPaths(reply)) remember(path)
+  const replyReferences = new Set()
+  for (const path of referencedPaths(reply)) {
+    const relative = relativeArtifactPath(cwd, path)
+    if (relative && !relative.startsWith('../')) replyReferences.add(relative)
+    remember(path)
+  }
   for (const path of produced || []) remember(path)
   if (snapshot) {
     try {
@@ -662,6 +768,7 @@ async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
       info = await fs.stat(target)
     } catch { /* unresolvable or outside this filesystem's reach */ }
     if (!info || info.type !== 'file' || !(info.size > 0)) continue
+    if (replyReferences.has(path) && !isPathInsideWorkspace(cwd, target)) continue
     const name = basenameOf(target.displayPath)
     const extension = extensionOf(name)
     artifacts.push({

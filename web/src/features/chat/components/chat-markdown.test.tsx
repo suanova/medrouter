@@ -38,13 +38,57 @@ describe('findReplyArtifact', () => {
     )
   })
 
-  it('falls back to the basename for older stored artifacts without a path', () => {
+  it('falls back to the basename only when one pathless artifact matches', () => {
     expect(
       findReplyArtifact(
         [{ key: 'plot.png', type: 'image', name: 'plot.png' }],
         'figures/plot.png'
       )?.key
     ).toBe('plot.png')
+    expect(
+      findReplyArtifact(
+        [
+          { key: 'a.png', type: 'image', name: 'plot.png' },
+          { key: 'b.png', type: 'image', name: 'plot.png' },
+        ],
+        'figures/plot.png'
+      )
+    ).toBeUndefined()
+  })
+
+  it('never matches a different nested artifact for a missing relative path', () => {
+    expect(
+      findReplyArtifact(
+        [{ key: 'plot.png', type: 'image', name: 'plot.png', path: 'other/plot.png' }],
+        'results/plot.png'
+      )
+    ).toBeUndefined()
+  })
+
+  it('matches absolute workspace links by the longest path suffix', () => {
+    expect(
+      findReplyArtifact(artifacts, '/data/workspace/2/figures/buri_trajectories.png')?.key
+    ).toBe('buri_trajectories-2.png')
+    expect(
+      findReplyArtifact(
+        [
+          { key: 'short.png', type: 'image', name: 'a.png', path: 'a.png' },
+          { key: 'long.png', type: 'image', name: 'a.png', path: 'nested/a.png' },
+        ],
+        '/data/workspace/2/nested/a.png'
+      )?.key
+    ).toBe('long.png')
+  })
+
+  it('preserves literal hash and question characters in filenames', () => {
+    const names: ChatArtifact[] = [
+      { key: 'hash-1.png', type: 'image', name: 'plot#1.png', path: 'figures/plot#1.png' },
+      { key: 'hash-2.png', type: 'image', name: 'plot#2.png', path: 'figures/plot#2.png' },
+    ]
+    expect(findReplyArtifact(names, 'figures/plot%232.png')?.key).toBe('hash-2.png')
+    expect(findReplyArtifact([...names, artifacts[2]], 'reports/buri_walkthrough.pdf?v=2#top')?.key).toBe(
+      'buri_walkthrough.pdf'
+    )
   })
 })
 
@@ -77,6 +121,60 @@ describe('ChatMarkdown', () => {
     expect(image.getAttribute('src')).toContain('/science/tasks/task-1/files/buri_trajectories-2.png')
     const link = screen.getByRole('link', { name: 'report' })
     expect(link.getAttribute('href')).toContain('/science/tasks/task-1/files/buri_walkthrough.pdf')
+  })
+
+  it('keeps external protocol-relative links and images usable', () => {
+    render(
+      <ChatMarkdown
+        text={'[source](//example.org/paper)\n\n![remote](//cdn.example.org/a.png)'}
+        taskId='task-1'
+        artifacts={[]}
+        apiBase='/science'
+      />
+    )
+    const link = screen.getByRole('link', { name: 'source' })
+    expect(link.getAttribute('href')).toBe('//example.org/paper')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(screen.getByRole('img', { name: 'remote' }).getAttribute('src')).toBe(
+      '//cdn.example.org/a.png'
+    )
+  })
+
+  it('does not nest anchors when a Markdown link wraps an image', () => {
+    const { container } = render(
+      <ChatMarkdown
+        text={'[![trajectories](figures/buri_trajectories.png)](https://example.org/report)'}
+        taskId='task-1'
+        artifacts={artifacts}
+        apiBase='/science'
+      />
+    )
+    expect(container.querySelectorAll('a')).toHaveLength(1)
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.org/report')
+    const image = screen.getByRole('img', { name: 'trajectories' })
+    expect(image.getAttribute('src')).toContain('/science/tasks/task-1/files/buri_trajectories-2.png')
+  })
+
+  it('keeps component identity stable when only unrelated props change', () => {
+    const { container, rerender } = render(
+      <ChatMarkdown
+        text={'[report](reports/buri_walkthrough.pdf)'}
+        taskId='task-1'
+        artifacts={artifacts}
+        apiBase='/science'
+      />
+    )
+    const link = container.querySelector('a')
+    expect(link).not.toBeNull()
+    rerender(
+      <ChatMarkdown
+        text={'[report](reports/buri_walkthrough.pdf)'}
+        taskId='task-1'
+        artifacts={artifacts}
+        apiBase='/science'
+      />
+    )
+    expect(container.querySelector('a')).toBe(link)
   })
 
   it('does not link relative files the task did not produce', () => {
