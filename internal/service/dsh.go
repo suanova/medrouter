@@ -130,6 +130,9 @@ type DshArtifact struct {
 	Type     string `json:"type"`
 	MimeType string `json:"mimeType"`
 	Name     string `json:"name"`
+	// Path is the workspace-relative path, used by the UI to resolve the
+	// Markdown image and file links in the reply to their download keys.
+	Path string `json:"path,omitempty"`
 }
 
 // DshAttachment is a file already stored in the volume shared with the dsh
