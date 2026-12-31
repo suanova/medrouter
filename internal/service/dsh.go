@@ -149,6 +149,7 @@ type DshAttachment struct {
 type DshSubmitInput struct {
 	Prompt      string
 	SessionID   string
+	NewSession  bool
 	Preset      string
 	Model       string
 	Provider    string
@@ -216,6 +217,9 @@ func (c *DshClient) Submit(ctx context.Context, userID int64, input DshSubmitInp
 	body := map[string]any{"prompt": dshPromptWithAttachments(input.Prompt, input.Attachments)}
 	if input.SessionID != "" {
 		body["sessionId"] = input.SessionID
+	}
+	if input.NewSession {
+		body["newSession"] = true
 	}
 	if input.Preset != "" {
 		body["preset"] = input.Preset

@@ -281,3 +281,28 @@ func TestCleanupDshUploadsWalksNestedFolders(t *testing.T) {
 		t.Fatalf("old nested file still exists: %v", err)
 	}
 }
+
+func TestSaveDshAttachmentInSessionIsolatesConversations(t *testing.T) {
+	upload := dshUploadTestConfig(t, 1<<20, 5)
+	upload.Science = true
+	first, err := SaveDshAttachmentInSession(upload, 7, "api-session-a", multipartHeader(t, "sample.csv", "a,b\n1,2\n"), "study/sub/sample.csv")
+	if err != nil {
+		t.Fatalf("Save first session upload: %v", err)
+	}
+	if !strings.HasPrefix(first.Path, "/data/uploads/7/api-session-a/study/sub/") {
+		t.Fatalf("first session path = %q", first.Path)
+	}
+	stored := filepath.Join(upload.Dir, "7", "api-session-a", "study", "sub", filepath.Base(first.Path))
+	if info, err := os.Stat(stored); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("session upload missing: %v", err)
+	}
+	if err := ValidateDshAttachmentsInSession(upload, 7, "api-session-a", []DshAttachment{first}); err != nil {
+		t.Fatalf("same-session validation: %v", err)
+	}
+	if err := ValidateDshAttachmentsInSession(upload, 7, "api-session-b", []DshAttachment{first}); err == nil {
+		t.Fatal("another session must not accept this attachment")
+	}
+	if _, err := SaveDshAttachmentInSession(upload, 7, "../escape", multipartHeader(t, "sample.csv", "x"), ""); err == nil {
+		t.Fatal("invalid session id must be rejected")
+	}
+}

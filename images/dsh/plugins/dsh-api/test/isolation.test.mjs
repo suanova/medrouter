@@ -64,6 +64,20 @@ test('resolveWorkspace places owned tasks under the user directory', () => {
   assert.deepEqual(resolveWorkspace('/', '7', undefined, undefined, false), { cwd: '/7' })
 })
 
+test('resolveWorkspace can isolate owned sessions by session id', () => {
+  assert.deepEqual(
+    resolveWorkspace('/data/workspace', '7', undefined, undefined, false, 'api-abc', true),
+    { cwd: '/data/workspace/7/api-abc' },
+  )
+  assert.ok(
+    resolveWorkspace('/data/workspace', '7', undefined, undefined, false, '../escape', true).error,
+  )
+  assert.deepEqual(
+    resolveWorkspace('/data/workspace', '7', undefined, '/data/workspace/7/api-abc', true, 'api-abc', true),
+    { cwd: '/data/workspace/7/api-abc' },
+  )
+})
+
 test('resolveWorkspace confines an explicit cwd to the user directory', () => {
   const root = '/data/workspace'
   for (const requested of [

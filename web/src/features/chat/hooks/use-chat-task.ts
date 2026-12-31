@@ -73,6 +73,9 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         const task = await submitTurn({
           prompt,
           sessionId: conversation.sessionId || undefined,
+          newSession:
+            Boolean(conversation.sessionId) &&
+            !conversation.turns.some((item) => item.taskId),
           preset: conversation.preset || undefined,
           model: conversation.model || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
@@ -103,6 +106,8 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
           try {
             const task = await submitTurn({
               prompt: recapPrompt(conversation, prompt),
+              sessionId: conversation.sessionId || undefined,
+              newSession: Boolean(conversation.sessionId),
               preset: conversation.preset || undefined,
               model: conversation.model || undefined,
               attachments: attachments.length > 0 ? attachments : undefined,

@@ -369,12 +369,22 @@ function normalizeAbsolutePath(value) {
   return '/' + segments.join('/')
 }
 
+// Session ids are also directory names (uploads/workspace), so keep them to a
+// conservative alphabet just like MedRouter's chatSessionIDPattern.
+const SESSION_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/
+
+function isValidSessionId(value) {
+  return typeof value === 'string' && value !== '.' && value !== '..' && SESSION_ID_PATTERN.test(value)
+}
+
 // resolveWorkspace owns the cwd rules:
-//   continuation     - reuses the previous task's cwd; a differing request is
-//                      an error because resume() reopens the stored header cwd.
-//   new + owner      - <root>/<owner>, and an explicit cwd must stay inside it.
-//   new, no owner    - legacy: the requested cwd or the shared default.
-function resolveWorkspace(root, owner, requestedCwd, previousCwd, continuation) {
+//   continuation       - reuses the previous task's cwd; a differing request is
+//                        an error because resume() reopens the stored header cwd.
+//   new + owner        - <root>/<owner> (or <root>/<owner>/<sessionId> when
+//                        perSessionWorkspace is enabled), and an explicit cwd
+//                        must stay inside it.
+//   new, no owner      - legacy: the requested cwd or the shared default.
+function resolveWorkspace(root, owner, requestedCwd, previousCwd, continuation, sessionId, perSessionWorkspace = false) {
   if (continuation) {
     if (!previousCwd) return { error: 'continuation is missing its working directory' }
     if (requestedCwd !== undefined && requestedCwd !== '') {
@@ -392,7 +402,13 @@ function resolveWorkspace(root, owner, requestedCwd, previousCwd, continuation) 
   }
   if (!base) return { error: 'default working directory must be an absolute path' }
   const ownerRoot = base === '/' ? '/' + owner : base + '/' + owner
-  if (requestedCwd === undefined || requestedCwd === '') return { cwd: ownerRoot }
+  if (requestedCwd === undefined || requestedCwd === '') {
+    if (perSessionWorkspace) {
+      if (!isValidSessionId(sessionId)) return { error: 'session id is invalid for a per-session workspace' }
+      return { cwd: ownerRoot + '/' + sessionId }
+    }
+    return { cwd: ownerRoot }
+  }
   const normalized = normalizeAbsolutePath(requestedCwd)
   if (!normalized) return { error: 'field "cwd" must be an absolute path without ".." segments' }
   if (normalized !== ownerRoot && !normalized.startsWith(ownerRoot + '/')) {
@@ -1232,32 +1248,42 @@ function mountApi(ctx, cfg) {
     if (ownerResult.error) return sendJson(res, 400, apiError('invalid_user', ownerResult.error))
     const owner = ownerResult.owner
 
-    // Continuation: the session must be known to this API.
+    // Continuations reference an existing session. A new conversation may
+    // supply its own sessionId with newSession=true (so uploads created before
+    // the first submit and the workspace share the same directory name);
+    // without that flag an unknown id is still rejected.
     let sessionId
     let continuation = false
     let knownTask
     if (typeof body.sessionId === 'string' && body.sessionId !== '') {
       sessionId = body.sessionId
+      if (!isValidSessionId(sessionId)) {
+        return sendJson(res, 400, apiError('bad_session_id', 'sessionId contains characters outside [A-Za-z0-9._-]'))
+      }
+      const wantsNewSession = body.newSession === true
       knownTask = state.bySession.has(sessionId) ? state.tasks.get(state.bySession.get(sessionId)) : undefined
       if (!knownTask) {
         const persisted = await persistedSessionMeta(ctx, cfg, sessionId, owner)
-        if (!persisted) {
+        if (persisted) {
+          knownTask = { owner, cwd: persisted.cwd, preset: persisted.preset, status: 'idle' }
+        } else if (!wantsNewSession) {
           return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
         }
-        knownTask = { owner, cwd: persisted.cwd, preset: persisted.preset, status: 'idle' }
       }
-      // Same wording as an unknown session: a different owner must not learn
-      // that this session exists.
-      if (knownTask.owner !== owner) {
-        return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
+      if (knownTask) {
+        // Same wording as an unknown session: a different owner must not learn
+        // that this session exists.
+        if (knownTask.owner !== owner) {
+          return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
+        }
+        if (knownTask.status === 'running') {
+          return sendJson(res, 409, apiError('session_busy', 'session ' + sessionId + ' already has a running task'))
+        }
+        if (typeof body.preset === 'string' && knownTask.preset && body.preset !== knownTask.preset) {
+          return sendJson(res, 409, apiError('preset_conflict', 'session runs preset "' + knownTask.preset + '"; cannot switch to "' + body.preset + '"'))
+        }
+        continuation = true
       }
-      if (knownTask.status === 'running') {
-        return sendJson(res, 409, apiError('session_busy', 'session ' + sessionId + ' already has a running task'))
-      }
-      if (typeof body.preset === 'string' && knownTask.preset && body.preset !== knownTask.preset) {
-        return sendJson(res, 409, apiError('preset_conflict', 'session runs preset "' + knownTask.preset + '"; cannot switch to "' + body.preset + '"'))
-      }
-      continuation = true
     } else {
       sessionId = mintId('api')
     }
@@ -1284,6 +1310,8 @@ function mountApi(ctx, cfg) {
       body.cwd,
       continuation && knownTask ? knownTask.cwd : undefined,
       continuation,
+      sessionId,
+      cfg.perSessionWorkspace === true,
     )
     if (workspace.error) return sendJson(res, 400, apiError('bad_cwd', workspace.error))
     if (state.running >= cfg.maxConcurrent) {

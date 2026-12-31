@@ -46,6 +46,10 @@ interface ChatComposerProps {
   showPreset?: boolean
   allowFolderUpload?: boolean
   apiBase?: string
+  /** Science uploads are stored under uploads/<userId>/<sessionId>/ */
+  sessionId?: string
+  /** Create an empty conversation when uploading before one exists. */
+  ensureSessionId?: () => string
   placeholder?: string
   models: ChatModel[]
   model: string
@@ -73,6 +77,8 @@ export function ChatComposer({
   showPreset = true,
   allowFolderUpload = false,
   apiBase = '/chat',
+  sessionId = '',
+  ensureSessionId,
   placeholder,
   models,
   model,
@@ -151,9 +157,15 @@ export function ChatComposer({
       ...current,
       ...batch.map((item) => ({ id: item.id, name: item.name, state: 'uploading' as const })),
     ])
+    const uploadSessionId = sessionId || ensureSessionId?.() || undefined
     for (const item of batch) {
       try {
-        const attachment = await uploadAttachment(item.file, apiBase, item.relativePath)
+        const attachment = await uploadAttachment(
+          item.file,
+          apiBase,
+          item.relativePath,
+          uploadSessionId
+        )
         updatePending((current) =>
           current.map((entry) =>
             entry.id === item.id ? { ...entry, state: 'ready', attachment } : entry

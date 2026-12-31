@@ -203,6 +203,13 @@ export function SciencePage() {
                 showPreset={false}
                 allowFolderUpload
                 apiBase={API_BASE}
+                sessionId={activeConversation?.sessionId ?? ''}
+                ensureSessionId={() =>
+                  (
+                    activeConversation ??
+                    createConversation({ preset: defaultPreset, model: defaultModel })
+                  ).sessionId
+                }
                 placeholder={t('science.placeholder')}
                 onPresetChange={() => undefined}
                 models={models}

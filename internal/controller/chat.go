@@ -158,6 +158,7 @@ func (cc *ChatController) RuntimeModels(c *gin.Context) {
 type chatSubmitRequest struct {
 	Prompt      string                  `json:"prompt"`
 	SessionID   string                  `json:"sessionId"`
+	NewSession  bool                    `json:"newSession"`
 	Preset      string                  `json:"preset"`
 	Model       string                  `json:"model"`
 	Attachments []service.DshAttachment `json:"attachments"`
@@ -202,8 +203,18 @@ func (cc *ChatController) Submit(c *gin.Context) {
 			common.Fail(c, common.NewAPIError("UPLOADS_DISABLED", "File uploads are not configured"))
 			return
 		}
-		if err := service.ValidateDshAttachments(upload, user.ID, attachments); err != nil {
-			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
+		var validateErr error
+		if cc.science {
+			if req.SessionID == "" {
+				common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", "A session id is required for science attachments"))
+				return
+			}
+			validateErr = service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments)
+		} else {
+			validateErr = service.ValidateDshAttachments(upload, user.ID, attachments)
+		}
+		if validateErr != nil {
+			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", validateErr.Error()))
 			return
 		}
 	}
@@ -265,6 +276,7 @@ func (cc *ChatController) Submit(c *gin.Context) {
 	task, err := cc.dsh.Submit(c.Request.Context(), user.ID, service.DshSubmitInput{
 		Prompt:      prompt,
 		SessionID:   req.SessionID,
+		NewSession:  req.NewSession,
 		Preset:      preset,
 		Model:       route.Model,
 		Provider:    route.Provider,
@@ -408,7 +420,17 @@ func (cc *ChatController) Upload(c *gin.Context) {
 		return
 	}
 	relativePath := strings.TrimSpace(c.PostForm("path"))
-	attachment, err := service.SaveDshAttachmentWithPath(upload, user.ID, file, relativePath)
+	sessionID := strings.TrimSpace(c.PostForm("sessionId"))
+	var attachment service.DshAttachment
+	if cc.science {
+		if !chatSessionIDPattern.MatchString(sessionID) {
+			common.Fail(c, common.NewAPIError("INVALID_REQUEST", "A valid session id is required"))
+			return
+		}
+		attachment, err = service.SaveDshAttachmentInSession(upload, user.ID, sessionID, file, relativePath)
+	} else {
+		attachment, err = service.SaveDshAttachmentWithPath(upload, user.ID, file, relativePath)
+	}
 	if err != nil {
 		common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
 		return

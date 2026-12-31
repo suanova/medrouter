@@ -18,6 +18,8 @@ export async function fetchChatStatus(basePath = '/chat'): Promise<ChatStatus> {
 export interface SubmitTurnInput {
   prompt: string
   sessionId?: string
+  /** Create a new session using the supplied client-generated sessionId. */
+  newSession?: boolean
   preset?: string
   model?: string
   attachments?: ChatAttachment[]
@@ -42,11 +44,15 @@ export async function cancelTurn(taskId: string, basePath = '/chat'): Promise<vo
 export async function uploadAttachment(
   file: File,
   basePath = '/chat',
-  relativePath?: string
+  relativePath?: string,
+  sessionId?: string
 ): Promise<ChatAttachment> {
   const form = new FormData()
   if (relativePath) {
     form.append('path', relativePath)
+  }
+  if (sessionId) {
+    form.append('sessionId', sessionId)
   }
   form.append('file', file)
   // No explicit Content-Type: the browser must add the multipart boundary.
