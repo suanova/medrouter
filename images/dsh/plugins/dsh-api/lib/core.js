@@ -433,7 +433,7 @@ async function ensureDirectory(fs, dir, markerId) {
 // that appeared or changed during the turn join the list. Files created
 // outside the cwd by shell commands stay outside both vocabularies.
 // ---------------------------------------------------------------------------
-const MAX_ARTIFACTS = 32
+const MAX_ARTIFACTS = 128
 
 // cwd-diff candidates only: enough to catch a document or media output, narrow
 // enough to skip caches, logs and editor scratch files.
@@ -592,23 +592,56 @@ async function snapshotCwd(fs, cwd) {
   }
 }
 
+/** Path of an artifact relative to the task workspace, for resolving reply links. */
+function relativeArtifactPath(cwd, displayPath) {
+  const normalize = (value) => String(value || '').replace(/\\/g, '/').replace(/\/+$/, '')
+  const path = normalize(displayPath)
+  const root = normalize(cwd)
+  if (root && path.startsWith(root + '/')) return path.slice(root.length + 1)
+  return path.replace(/^\.\//, '')
+}
+
+/** Workspace files the final reply links to or embeds with Markdown syntax. */
+function referencedPaths(reply) {
+  const paths = []
+  const seen = new Set()
+  const pattern = /!?\[[^\]\n]*\]\(\s*<?([^)>\s]+)>?(?:\s+["'][^"']*["'])?\s*\)/g
+  for (const match of String(reply || '').matchAll(pattern)) {
+    let path = match[1]
+    if (!path || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('#') || path.startsWith('/')) continue
+    try { path = decodeURIComponent(path) } catch { /* keep raw path */ }
+    path = path.replace(/^\.\//, '')
+    if (path === '' || seen.has(path)) continue
+    seen.add(path)
+    paths.push(path)
+  }
+  return paths
+}
+
 /** Resolve, stat and keep the produced paths that still name a regular file. */
-async function collectArtifacts(fs, cwd, produced, snapshot) {
+async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   if (!fs) return []
   const paths = []
   const seen = new Set()
   const remember = (path) => {
-    if (typeof path !== 'string' || path === '' || seen.has(path)) return
-    seen.add(path)
-    paths.push(path)
+    if (typeof path !== 'string' || path === '') return
+    const relative = relativeArtifactPath(cwd, path)
+    if (relative === '' || seen.has(relative)) return
+    seen.add(relative)
+    paths.push(relative)
   }
+  // Files the reply explicitly embeds or links are the most important ones;
+  // keep them even when a noisy science workspace creates more files than the
+  // artifact cap allows.
+  for (const path of referencedPaths(reply)) remember(path)
   for (const path of produced || []) remember(path)
   if (snapshot) {
     try {
       const current = await scanArtifactFiles(fs, cwd)
       const changed = []
-      for (const [path, version] of current) {
+      for (const path of current.keys()) {
         const previous = snapshot.get(path)
+        const version = current.get(path)
         if (previous === undefined || (version !== undefined && previous !== version)) changed.push(path)
       }
       changed.sort()
@@ -618,12 +651,14 @@ async function collectArtifacts(fs, cwd, produced, snapshot) {
 
   const artifacts = []
   const used = new Set()
+  const root = String(cwd || '').replace(/\\/g, '/').replace(/\/+$/, '')
   for (const path of paths) {
     if (artifacts.length >= MAX_ARTIFACTS) break
+    const resolvedPath = path.startsWith('/') || !root ? path : root + '/' + path
     let target
     let info
     try {
-      target = await fs.resolve(path, { cwd })
+      target = await fs.resolve(resolvedPath, { cwd })
       info = await fs.stat(target)
     } catch { /* unresolvable or outside this filesystem's reach */ }
     if (!info || info.type !== 'file' || !(info.size > 0)) continue
@@ -635,12 +670,13 @@ async function collectArtifacts(fs, cwd, produced, snapshot) {
       size: info.size,
       mimeType: ARTIFACT_MIME_TYPES[extension] || 'application/octet-stream',
       path: target.displayPath,
+      relativePath: relativeArtifactPath(cwd, target.displayPath),
     })
   }
   return artifacts
 }
 
-/** The public artifact shape: what the file is, not where it lives. */
+/** The public artifact shape: what the file is, not where it lives on disk. */
 function publicArtifacts(task) {
   if (!Array.isArray(task.artifacts)) return []
   return task.artifacts.map((artifact) => ({
@@ -648,6 +684,7 @@ function publicArtifacts(task) {
     name: artifact.name,
     size: artifact.size,
     mimeType: artifact.mimeType,
+    path: artifact.relativePath,
   }))
 }
 
@@ -878,7 +915,7 @@ async function runTask(ctx, state, task) {
       transcript: outcome.transcript,
       toolCalls: outcome.toolCalls,
       produced: outcome.produced,
-      artifacts: await collectArtifacts(ctx.get('fs'), task.cwd, outcome.produced, cwdSnapshot),
+      artifacts: await collectArtifacts(ctx.get('fs'), task.cwd, outcome.produced, cwdSnapshot, outcome.reply),
       turnEnd: turnKind,
       error,
       provider: providerUsed || provider,

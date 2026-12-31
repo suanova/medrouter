@@ -13,6 +13,8 @@ export interface ChatArtifact {
   type: string
   mimeType?: string
   name?: string
+  /** Workspace-relative path, used to resolve links in the reply Markdown. */
+  path?: string
 }
 
 export interface ChatTaskError {

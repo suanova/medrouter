@@ -344,4 +344,60 @@ test('artifact collection includes figures created in nested workspace folders',
     ['new.png', 'old.png'],
   )
   assert.equal(artifacts.find((artifact) => artifact.name === 'new.png')?.mimeType, 'image/png')
+  assert.equal(artifacts.find((artifact) => artifact.name === 'new.png')?.relativePath, 'figures/new.png')
+})
+
+test('artifact collection keeps files referenced by the reply ahead of the cap', async () => {
+  const files = new Map([
+    ['/ws', { type: 'directory' }],
+    ['/ws/figures', { type: 'directory' }],
+    ['/ws/figures/result.png', { type: 'file', version: 'v1', size: 123 }],
+    ['/ws/reports', { type: 'directory' }],
+    ['/ws/reports/report.pdf', { type: 'file', version: 'v1', size: 456 }],
+  ])
+  for (let index = 0; index < 150; index += 1) {
+    files.set(`/ws/artifacts/a${index}.json`, { type: 'file', version: 'v1', size: 1 })
+  }
+  const fs = {
+    async resolve(path) {
+      return { displayPath: path, path }
+    },
+    async listDir(target) {
+      const base = target.displayPath
+      const prefix = base === '/' ? '/' : base + '/'
+      const entries = []
+      for (const [path, meta] of files) {
+        if (!path.startsWith(prefix)) continue
+        const rest = path.slice(prefix.length)
+        const slash = rest.indexOf('/')
+        if (slash >= 0) {
+          const name = rest.slice(0, slash)
+          if (!entries.some((entry) => entry.name === name)) {
+            entries.push({ name, type: 'directory', target: { displayPath: `${prefix}${name}`, path: `${prefix}${name}` } })
+          }
+          continue
+        }
+        if (!rest) continue
+        entries.push({ name: rest, type: meta.type, version: meta.version, target: { displayPath: path, path } })
+      }
+      return entries
+    },
+    async stat(target) {
+      const meta = files.get(target.displayPath)
+      return meta ? { type: meta.type, version: meta.version, size: meta.size } : undefined
+    },
+  }
+
+  const artifacts = await collectArtifacts(
+    fs,
+    '/ws',
+    [],
+    new Map(),
+    '![result](figures/result.png) and [report](reports/report.pdf)',
+  )
+  assert.deepEqual(
+    artifacts.slice(0, 2).map((artifact) => artifact.relativePath),
+    ['figures/result.png', 'reports/report.pdf'],
+  )
+  assert.equal(artifacts.length, 128)
 })
