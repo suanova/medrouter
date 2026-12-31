@@ -89,8 +89,9 @@ export function SciencePage() {
       updateConversation(activeConversation.id, (conversation) => ({
         ...conversation,
         sessionId,
+        sessionFresh: true,
       }))
-      return { ...activeConversation, sessionId }
+      return { ...activeConversation, sessionId, sessionFresh: true }
     }
     return createConversation({
       preset: defaultPreset,

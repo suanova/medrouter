@@ -39,6 +39,7 @@ export function useChatConversations(
             sessionId:
               conversation.turns.find((turn) => turn.sessionId)?.sessionId ||
               newChatId('api'),
+            sessionFresh: !conversation.turns.some((turn) => turn.sessionId || turn.taskId),
           }
     )
     setHistory({ userId, scope, conversations: loaded })
@@ -80,6 +81,7 @@ export function useChatConversations(
         // Uploads and workspace directories are scoped by sessionId, and
         // uploads can happen before the first submit creates the task.
         sessionId: newChatId('api'),
+        sessionFresh: true,
         turns: [],
         createdAt: now,
         updatedAt: now,

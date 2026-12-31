@@ -179,8 +179,9 @@ export function ChatPage() {
       updateConversation(activeConversation.id, (conversation) => ({
         ...conversation,
         sessionId,
+        sessionFresh: true,
       }))
-      return { ...activeConversation, sessionId }
+      return { ...activeConversation, sessionId, sessionFresh: true }
     }
     return createConversation({ model: defaultModel })
   }, [activeConversation, createConversation, defaultModel, updateConversation])

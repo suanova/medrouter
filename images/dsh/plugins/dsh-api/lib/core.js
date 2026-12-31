@@ -379,10 +379,10 @@ function isValidSessionId(value) {
 
 /** Reserve a new client-supplied sessionId synchronously before any await. */
 function claimSessionReservation(state, sessionId, wantsNewSession) {
-  if (!wantsNewSession || state.bySession.has(sessionId)) return ''
-  if (state.reservations.has(sessionId)) return 'session_busy'
+  if (!wantsNewSession || state.bySession.has(sessionId)) return { reserved: false }
+  if (state.reservations.has(sessionId)) return { busy: true }
   state.reservations.add(sessionId)
-  return sessionId
+  return { reserved: true, sessionId }
 }
 
 // resolveWorkspace owns the cwd rules:
@@ -1289,11 +1289,11 @@ function mountApi(ctx, cfg) {
         return sendJson(res, 400, apiError('bad_session_id', 'sessionId contains characters outside [A-Za-z0-9._-]'))
       }
       const wantsNewSession = body.newSession === true
-      const claimed = claimSessionReservation(state, sessionId, wantsNewSession)
-      if (claimed === 'session_busy') {
+      const claim = claimSessionReservation(state, sessionId, wantsNewSession)
+      if (claim.busy) {
         return sendJson(res, 409, apiError('session_busy', 'session ' + sessionId + ' already has a submission in flight'))
       }
-      if (claimed) reservedSessionId = claimed
+      if (claim.reserved) reservedSessionId = claim.sessionId
       knownTask = state.bySession.has(sessionId) ? state.tasks.get(state.bySession.get(sessionId)) : undefined
       if (!knownTask) {
         const probe = await probePersistedSession(ctx, cfg, sessionId, owner)

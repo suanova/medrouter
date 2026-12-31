@@ -70,12 +70,15 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
       }))
       setSending(true)
       try {
+        const hasPriorTasks = conversation.turns.some((item) => item.taskId && item.reply)
+        const preallocated = conversation.sessionFresh === true
         const task = await submitTurn({
-          prompt,
+          prompt:
+            preallocated && hasPriorTasks ? recapPrompt(conversation, prompt) : prompt,
           sessionId: conversation.sessionId || undefined,
-          // Always allow a missing session to be recreated under this id;
-          // dsh-api treats an existing session as a continuation.
-          newSession: Boolean(conversation.sessionId),
+          // Only a preallocated/replacement id may silently create a session.
+          // Established sessions return 404 so the recap retry below runs.
+          newSession: Boolean(conversation.sessionId) && preallocated,
           preset: conversation.preset || undefined,
           model: conversation.model || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
@@ -83,6 +86,7 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         updateConversation(conversation.id, (current) => ({
           ...current,
           sessionId: task.sessionId || current.sessionId,
+          sessionFresh: false,
           turns: current.turns.map((item) =>
             item.id === turn.id
               ? {
@@ -121,6 +125,7 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
             updateConversation(conversation.id, (current) => ({
               ...current,
               sessionId: task.sessionId || retrySessionId || '',
+              sessionFresh: false,
               turns: current.turns.map((item) =>
                 item.id === turn.id
                   ? {
@@ -145,6 +150,7 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
                 finishedAt: Date.now(),
               })),
               sessionId: '',
+              sessionFresh: false,
             }))
             return retryMessage
           }
@@ -254,6 +260,7 @@ export function useChatPolling(
             // The task lived on a pod that no longer knows it; continuation
             // would fail the same way, so the next message starts fresh.
             sessionId: notFound ? '' : current.sessionId,
+            sessionFresh: false,
           }))
         }
       }

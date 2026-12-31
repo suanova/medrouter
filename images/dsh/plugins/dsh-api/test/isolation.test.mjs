@@ -508,9 +508,10 @@ test('probePersistedSession distinguishes missing, forbidden and resume errors',
 
 test('claimSessionReservation rejects overlapping new-session submissions', () => {
   const state = { bySession: new Map(), reservations: new Set() }
-  assert.equal(claimSessionReservation(state, 'api-new', true), 'api-new')
-  assert.equal(claimSessionReservation(state, 'api-new', true), 'session_busy')
-  assert.equal(claimSessionReservation(state, 'api-new', false), '')
+  assert.deepEqual(claimSessionReservation(state, 'api-new', true), { reserved: true, sessionId: 'api-new' })
+  assert.deepEqual(claimSessionReservation(state, 'api-new', true), { busy: true })
+  assert.deepEqual(claimSessionReservation(state, 'session_busy', true), { reserved: true, sessionId: 'session_busy' })
+  assert.deepEqual(claimSessionReservation(state, 'api-new', false), { reserved: false })
   state.reservations.delete('api-new')
-  assert.equal(claimSessionReservation(state, 'api-new', true), 'api-new')
+  assert.deepEqual(claimSessionReservation(state, 'api-new', true), { reserved: true, sessionId: 'api-new' })
 })
