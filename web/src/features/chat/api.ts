@@ -20,6 +20,8 @@ export interface SubmitTurnInput {
   sessionId?: string
   /** Create a new session using the supplied client-generated sessionId. */
   newSession?: boolean
+  /** Copy attachments from a previous session into the new session directory. */
+  transferAttachments?: boolean
   preset?: string
   model?: string
   attachments?: ChatAttachment[]

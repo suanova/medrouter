@@ -1183,9 +1183,10 @@ async function probePersistedSession(ctx, cfg, sessionId, owner) {
     handle = await agents.resume({ resumeSessionId: sessionId })
   } catch (error) {
     const message = error && error.message ? String(error.message) : String(error || '')
-    if (/not found|does not exist|not exist|no such|unknown|missing|cannot find|enoent|no session/i.test(message)) {
-      return { state: 'missing' }
-    }
+    const missing =
+      (error && error.name === 'SessionPersistenceNotFoundError') ||
+      (typeof message === 'string' && message === 'session "' + sessionId + '" not found')
+    if (missing) return { state: 'missing' }
     return { state: 'error', message: message || 'resume failed' }
   }
   if (!handle) return { state: 'missing' }

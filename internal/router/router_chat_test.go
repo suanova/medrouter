@@ -291,6 +291,21 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	})
 	app.mustCode(crossHTTP, crossEnv, http.StatusOK, "INVALID_ATTACHMENT", "same user different session")
 
+	// Session-expiry recovery moves attachments into a fresh session directory.
+	_, recoveredEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt":              "recover",
+		"sessionId":           "api-chat-session-recovered",
+		"newSession":          true,
+		"transferAttachments": true,
+		"model":               aliceService,
+		"attachments":         []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
+	})
+	app.mustSuccess(recoveredEnv, "same user recovered session transfer")
+	_, recoveredPrompt, _, _, _, _, _ := fake.snapshot()
+	if !strings.Contains(recoveredPrompt, "/api-chat-session-recovered/") {
+		t.Fatalf("recovered prompt did not use the copied attachment: %q", recoveredPrompt)
+	}
+
 	_, submitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "build a deck",
 		"sessionId":   aliceSession,

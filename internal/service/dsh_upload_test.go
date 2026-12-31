@@ -306,3 +306,32 @@ func TestSaveDshAttachmentInSessionIsolatesConversations(t *testing.T) {
 		t.Fatal("invalid session id must be rejected")
 	}
 }
+
+func TestPrepareDshAttachmentsCopiesIntoRecoveredSession(t *testing.T) {
+	upload := dshUploadTestConfig(t, 1<<20, 5)
+	upload.Science = true
+	original, err := SaveDshAttachmentInSession(upload, 7, "api-old-session", multipartHeader(t, "sample.csv", "a,b\n1,2\n"), "study/sample.csv")
+	if err != nil {
+		t.Fatalf("Save old session upload: %v", err)
+	}
+	moved, err := PrepareDshAttachmentsInSession(upload, 7, "api-new-session", []DshAttachment{original})
+	if err != nil {
+		t.Fatalf("Prepare recovery attachments: %v", err)
+	}
+	if len(moved) != 1 || !strings.HasPrefix(moved[0].Path, "/data/uploads/7/api-new-session/") {
+		t.Fatalf("moved = %+v", moved)
+	}
+	if moved[0].Name != original.Name || moved[0].Path == original.Path {
+		t.Fatalf("moved metadata = %+v, original = %+v", moved[0], original)
+	}
+	copied := filepath.Join(upload.Dir, "7", "api-new-session", filepath.Base(moved[0].Path))
+	if info, err := os.Stat(copied); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("copied attachment missing: %v", err)
+	}
+	if err := ValidateDshAttachmentsInSession(upload, 7, "api-new-session", moved); err != nil {
+		t.Fatalf("recovered session validation: %v", err)
+	}
+	if _, err := PrepareDshAttachmentsInSession(upload, 8, "api-new-session", []DshAttachment{original}); err == nil {
+		t.Fatal("another user's attachment must not be transferred")
+	}
+}

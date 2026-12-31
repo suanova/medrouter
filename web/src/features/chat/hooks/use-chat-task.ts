@@ -105,19 +105,17 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         const expired = apiErrorCode(error) === 'SESSION_EXPIRED'
         if (expired) {
           // The runtime no longer holds this session (restart or scale-in).
-          // Start a fresh session transparently and carry a compact transcript
-          // so the user does not have to resend the conversation. Uploaded
-          // attachments live under the old session directory, so keep that ID
-          // when attachments are present to preserve attachment ownership.
-          const retrySessionId =
-            conversation.sessionId && attachments.length === 0
-              ? newChatId('api')
-              : conversation.sessionId
+          // Use a fresh session id and carry a compact transcript so the user
+          // does not have to resend the conversation. Attachments uploaded
+          // under the old session are copied into the new session directory
+          // by the gateway during submit.
+          const retrySessionId = newChatId('api')
           try {
             const task = await submitTurn({
               prompt: recapPrompt(conversation, prompt),
-              sessionId: retrySessionId || undefined,
-              newSession: Boolean(retrySessionId),
+              sessionId: retrySessionId,
+              newSession: true,
+              transferAttachments: attachments.length > 0,
               preset: conversation.preset || undefined,
               model: conversation.model || undefined,
               attachments: attachments.length > 0 ? attachments : undefined,

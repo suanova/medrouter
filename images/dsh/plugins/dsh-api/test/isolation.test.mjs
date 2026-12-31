@@ -484,9 +484,14 @@ test('reply references cannot escape the task workspace', async () => {
 test('probePersistedSession distinguishes missing, forbidden and resume errors', async () => {
   const ctxFor = (resume) => ({ get: (name) => (name === 'agents' ? { resume } : undefined) })
   const cfg = { defaultCwd: '/data/workspace' }
+  const missingError = Object.assign(new Error('session "api-x" not found'), { name: 'SessionPersistenceNotFoundError' })
   assert.equal(
-    (await probePersistedSession(ctxFor(async () => { throw new Error('session not found') }), cfg, 'api-x', '7')).state,
+    (await probePersistedSession(ctxFor(async () => { throw missingError }), cfg, 'api-x', '7')).state,
     'missing',
+  )
+  assert.equal(
+    (await probePersistedSession(ctxFor(async () => { throw new Error('unknown storage error') }), cfg, 'api-x', '7')).state,
+    'error',
   )
   assert.equal(
     (await probePersistedSession(ctxFor(async () => { throw new Error('backend unavailable') }), cfg, 'api-x', '7')).state,

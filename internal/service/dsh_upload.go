@@ -279,6 +279,78 @@ func ValidateDshAttachments(upload DshUploadConfig, userID int64, attachments []
 	return nil
 }
 
+// PrepareDshAttachmentsInSession validates that every attachment belongs to
+// the user and, when a turn recovers under a fresh session id, copies files
+// uploaded under the previous session into the new session directory so the
+// new workspace owns its attachment files and the prompt can reference them.
+func PrepareDshAttachmentsInSession(upload DshUploadConfig, userID int64, sessionID string, attachments []DshAttachment) ([]DshAttachment, error) {
+	if !validUploadSessionID(sessionID) {
+		return nil, errors.New("invalid session id")
+	}
+	if len(attachments) > upload.MaxFiles {
+		return nil, fmt.Errorf("at most %d files can be attached", upload.MaxFiles)
+	}
+	if len(attachments) == 0 {
+		return attachments, nil
+	}
+	userPrefix := path.Join(upload.Mount, strconv.FormatInt(userID, 10)) + "/"
+	sessionPrefix := path.Join(upload.Mount, strconv.FormatInt(userID, 10), sessionID) + "/"
+	sessionDir := filepath.Join(dshUserUploadDir(upload.Dir, userID), sessionID)
+	result := make([]DshAttachment, 0, len(attachments))
+	for _, attachment := range attachments {
+		raw := strings.TrimSpace(attachment.Path)
+		if raw == "" {
+			return nil, errors.New("attachment path is required")
+		}
+		cleaned := path.Clean(raw)
+		if !strings.HasPrefix(cleaned, userPrefix) {
+			return nil, errors.New("attachment paths must come from this user's uploads")
+		}
+		source := filepath.Join(upload.Dir, strings.TrimPrefix(cleaned, upload.Mount))
+		info, err := os.Stat(source)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("attachment path does not name an uploaded file")
+		}
+		if info.Size() > upload.MaxBytes {
+			return nil, fmt.Errorf("files can be at most %d MB", upload.MaxBytes>>20)
+		}
+		if strings.HasPrefix(cleaned, sessionPrefix) {
+			result = append(result, attachment)
+			continue
+		}
+		if err := os.MkdirAll(sessionDir, 0o700); err != nil {
+			return nil, fmt.Errorf("could not prepare the upload directory")
+		}
+		random := make([]byte, 8)
+		if _, err := rand.Read(random); err != nil {
+			return nil, errors.New("could not allocate an upload id")
+		}
+		storedName := hex.EncodeToString(random) + "-" + filepath.Base(source)
+		targetPath := filepath.Join(sessionDir, storedName)
+		in, err := os.Open(source)
+		if err != nil {
+			return nil, fmt.Errorf("could not read the uploaded file")
+		}
+		out, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			_ = in.Close()
+			return nil, fmt.Errorf("could not store the uploaded file")
+		}
+		_, copyErr := io.Copy(out, io.LimitReader(in, upload.MaxBytes+1))
+		closeErr := out.Close()
+		_ = in.Close()
+		if copyErr != nil || closeErr != nil {
+			_ = os.Remove(targetPath)
+			return nil, fmt.Errorf("could not store the uploaded file")
+		}
+		updated := attachment
+		updated.Path = path.Join(upload.Mount, strconv.FormatInt(userID, 10), sessionID, storedName)
+		updated.Size = info.Size()
+		result = append(result, updated)
+	}
+	return result, nil
+}
+
 // ValidateDshAttachmentsInSession narrows the upload check to one conversation
 // directory (uploads/<userId>/<sessionId>/). It is used by Science submits
 // when a session id is known.

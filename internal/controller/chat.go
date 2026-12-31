@@ -156,12 +156,13 @@ func (cc *ChatController) RuntimeModels(c *gin.Context) {
 }
 
 type chatSubmitRequest struct {
-	Prompt      string                  `json:"prompt"`
-	SessionID   string                  `json:"sessionId"`
-	NewSession  bool                    `json:"newSession"`
-	Preset      string                  `json:"preset"`
-	Model       string                  `json:"model"`
-	Attachments []service.DshAttachment `json:"attachments"`
+	Prompt              string                  `json:"prompt"`
+	SessionID           string                  `json:"sessionId"`
+	NewSession          bool                    `json:"newSession"`
+	TransferAttachments bool                    `json:"transferAttachments"`
+	Preset              string                  `json:"preset"`
+	Model               string                  `json:"model"`
+	Attachments         []service.DshAttachment `json:"attachments"`
 }
 
 // Submit starts one turn. It returns as soon as dsh-api has queued the task;
@@ -207,7 +208,14 @@ func (cc *ChatController) Submit(c *gin.Context) {
 			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", "A session id is required for attachments"))
 			return
 		}
-		if err := service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments); err != nil {
+		if req.TransferAttachments {
+			transferred, transferErr := service.PrepareDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments)
+			if transferErr != nil {
+				common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", transferErr.Error()))
+				return
+			}
+			attachments = transferred
+		} else if err := service.ValidateDshAttachmentsInSession(upload, user.ID, req.SessionID, attachments); err != nil {
 			common.Fail(c, common.NewAPIError("INVALID_ATTACHMENT", err.Error()))
 			return
 		}
