@@ -12,6 +12,9 @@
  *   defaultCwd       working directory for tasks that name none
  *                    (default: process.cwd(), same as Web sessions); tasks
  *                    carrying a userId use <defaultCwd>/<userId> instead
+ *   perSessionWorkspace give each new owned session its own subdirectory
+ *                    <defaultCwd>/<userId>/<sessionId> instead of sharing the
+ *                    user root (default: false)
  *   defaultTimeoutMs per-task budget, default 1200000 (20 min)
  *   maxTimeoutMs     hard cap for any task, default 7200000 (2 h)
  *   questionTimeoutMs how long ask_user_question waits for a human before the
@@ -36,6 +39,7 @@ const DEFAULTS = {
   apiKey: '',
   defaultPreset: undefined,
   defaultCwd: undefined,
+  perSessionWorkspace: false,
   defaultTimeoutMs: 1200000,
   maxTimeoutMs: 7200000,
   questionTimeoutMs: 600000,

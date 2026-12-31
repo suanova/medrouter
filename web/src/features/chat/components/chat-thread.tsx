@@ -63,6 +63,7 @@ const CHAT_ERROR_KEYS: Record<string, string> = {
   MODEL_NO_ROUTE: 'chat.errors.noRoute',
   MODEL_NOT_CHAT_CAPABLE: 'chat.errors.notChat',
   MODEL_NOT_AVAILABLE: 'chat.errors.notAvailable',
+  MAX_TOKENS: 'chat.errors.maxTokens',
 }
 
 function Turn({ turn, apiBase }: { turn: ChatTurn; apiBase: string }) {

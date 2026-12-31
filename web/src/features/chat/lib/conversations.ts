@@ -91,8 +91,9 @@ export function turnStateFromTask(task: ChatTask): ChatTurnState {
     case 'canceled':
       return 'canceled'
     case 'completed':
-    case 'max-tokens':
       return 'done'
+    case 'max-tokens':
+      return 'failed'
     default:
       return 'running'
   }
@@ -102,6 +103,9 @@ function taskErrorText(task: ChatTask): string {
   if (task.error && (task.error.code || task.error.message)) {
     const code = task.error.code ? ` (${task.error.code})` : ''
     return `${task.error.message ?? 'The agent stopped'}${code}`
+  }
+  if (task.status === 'max-tokens') {
+    return 'The reply reached the output token limit before finishing.'
   }
   if (task.turnEnd && task.turnEnd !== task.status) {
     return task.turnEnd
@@ -124,6 +128,9 @@ function taskErrorCode(task: ChatTask): string | undefined {
   }
   if (/\b404\b/.test(message) && /not found/i.test(message)) {
     return 'MODEL_NOT_CHAT_CAPABLE'
+  }
+  if (task.status === 'max-tokens') {
+    return 'MAX_TOKENS'
   }
   return task.error?.code || undefined
 }
