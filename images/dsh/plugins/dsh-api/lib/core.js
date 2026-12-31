@@ -377,6 +377,14 @@ function isValidSessionId(value) {
   return typeof value === 'string' && value !== '.' && value !== '..' && SESSION_ID_PATTERN.test(value)
 }
 
+/** Reserve a new client-supplied sessionId synchronously before any await. */
+function claimSessionReservation(state, sessionId, wantsNewSession) {
+  if (!wantsNewSession || state.bySession.has(sessionId)) return ''
+  if (state.reservations.has(sessionId)) return 'session_busy'
+  state.reservations.add(sessionId)
+  return sessionId
+}
+
 // resolveWorkspace owns the cwd rules:
 //   continuation       - reuses the previous task's cwd; a differing request is
 //                        an error because resume() reopens the stored header cwd.
@@ -1163,33 +1171,39 @@ function taskSummary(task) {
  * the persistence volume. Probe the persisted session so the continuation can
  * resume it instead of returning unknown_session.
  *
- * The probe resumes the agent, reads the session header, and disposes the
- * handle; the real continuation resumes it again with the preset setup. That
- * costs one extra log load only on the first message after a restart.
+ * The probe distinguishes a genuinely missing session (safe to create with a
+ * client-provided newSession id) from an ownership rejection or a resume
+ * failure (never safe to create under that id).
  */
-async function persistedSessionMeta(ctx, cfg, sessionId, owner) {
+async function probePersistedSession(ctx, cfg, sessionId, owner) {
   const agents = ctx.get('agents')
-  if (!agents || typeof agents.resume !== 'function') return null
+  if (!agents || typeof agents.resume !== 'function') return { state: 'unavailable' }
   let handle
   try {
     handle = await agents.resume({ resumeSessionId: sessionId })
-  } catch {
-    return null
+  } catch (error) {
+    const message = error && error.message ? String(error.message) : String(error || '')
+    if (/not found|does not exist|not exist|no such|unknown|missing|cannot find|enoent|no session/i.test(message)) {
+      return { state: 'missing' }
+    }
+    return { state: 'error', message: message || 'resume failed' }
   }
+  if (!handle) return { state: 'missing' }
   try {
     const header = handle && handle.agent && handle.agent.session && handle.agent.session.header
     const cwd = header && typeof header.cwd === 'string' ? header.cwd : ''
-    if (!cwd) return null
+    if (!cwd) return { state: 'error', message: 'persisted session has no working directory' }
     const root = String(cfg.defaultCwd || '').replace(/\/+$/, '')
-    if (!root) return null
+    if (!root) return { state: 'error', message: 'default working directory is missing' }
     if (owner) {
       const owned = root + '/' + owner
-      if (cwd !== owned && !cwd.startsWith(owned + '/')) return null
+      if (cwd !== owned && !cwd.startsWith(owned + '/')) return { state: 'forbidden' }
     } else if (cwd !== root) {
       // Do not let an ownerless client resume a user-owned session.
-      return null
+      return { state: 'forbidden' }
     }
     return {
+      state: 'found',
       cwd,
       preset: header && typeof header.agentPreset === 'string' ? header.agentPreset : '',
     }
@@ -1200,15 +1214,21 @@ async function persistedSessionMeta(ctx, cfg, sessionId, owner) {
   }
 }
 
+async function persistedSessionMeta(ctx, cfg, sessionId, owner) {
+  const probe = await probePersistedSession(ctx, cfg, sessionId, owner)
+  return probe.state === 'found' ? { cwd: probe.cwd, preset: probe.preset } : null
+}
+
 /**
  * Register the API routes and return the task store state.
  */
 function mountApi(ctx, cfg) {
   const state = {
     cfg,
-    tasks: new Map(),      // taskId -> task
-    bySession: new Map(),  // sessionId -> last taskId
-    handles: new Map(),    // sessionId -> { agent, handle, cleanup }
+    tasks: new Map(),        // taskId -> task
+    bySession: new Map(),    // sessionId -> last taskId
+    reservations: new Set(), // sessionIds claimed by an in-flight new submission
+    handles: new Map(),      // sessionId -> { agent, handle, cleanup }
     running: 0,
   }
   const webServer = ctx.get('webServer')
@@ -1248,6 +1268,14 @@ function mountApi(ctx, cfg) {
     if (ownerResult.error) return sendJson(res, 400, apiError('invalid_user', ownerResult.error))
     const owner = ownerResult.owner
 
+    let reservedSessionId = ''
+    const releaseReservation = () => {
+      if (reservedSessionId) {
+        state.reservations.delete(reservedSessionId)
+        reservedSessionId = ''
+      }
+    }
+    try {
     // Continuations reference an existing session. A new conversation may
     // supply its own sessionId with newSession=true (so uploads created before
     // the first submit and the workspace share the same directory name);
@@ -1261,11 +1289,20 @@ function mountApi(ctx, cfg) {
         return sendJson(res, 400, apiError('bad_session_id', 'sessionId contains characters outside [A-Za-z0-9._-]'))
       }
       const wantsNewSession = body.newSession === true
+      const claimed = claimSessionReservation(state, sessionId, wantsNewSession)
+      if (claimed === 'session_busy') {
+        return sendJson(res, 409, apiError('session_busy', 'session ' + sessionId + ' already has a submission in flight'))
+      }
+      if (claimed) reservedSessionId = claimed
       knownTask = state.bySession.has(sessionId) ? state.tasks.get(state.bySession.get(sessionId)) : undefined
       if (!knownTask) {
-        const persisted = await persistedSessionMeta(ctx, cfg, sessionId, owner)
-        if (persisted) {
-          knownTask = { owner, cwd: persisted.cwd, preset: persisted.preset, status: 'idle' }
+        const probe = await probePersistedSession(ctx, cfg, sessionId, owner)
+        if (probe.state === 'found') {
+          knownTask = { owner, cwd: probe.cwd, preset: probe.preset, status: 'idle' }
+        } else if (probe.state === 'forbidden') {
+          return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
+        } else if (probe.state === 'error' || probe.state === 'unavailable') {
+          return sendJson(res, 503, apiError('session_unavailable', 'could not verify session ' + sessionId))
         } else if (!wantsNewSession) {
           return sendJson(res, 404, apiError('unknown_session', 'session ' + sessionId + ' was not created through this API'))
         }
@@ -1358,6 +1395,7 @@ function mountApi(ctx, cfg) {
     }
     state.tasks.set(task.taskId, task)
     state.bySession.set(task.sessionId, task.taskId)
+    releaseReservation()
     task._completion = new Promise((resolve) => { task._resolve = resolve })
     runTask(ctx, state, task)
 
@@ -1383,6 +1421,9 @@ function mountApi(ctx, cfg) {
       ok: true,
       data: { taskId: task.taskId, sessionId: task.sessionId, status: 'running' },
     })
+    } finally {
+      releaseReservation()
+    }
   }
 
   // Artifact download: the same key-authenticated surface as polling, plus the
@@ -1567,6 +1608,8 @@ export {
   resolveWorkspace,
   ensureDirectory,
   persistedSessionMeta,
+  probePersistedSession,
+  claimSessionReservation,
   snapshotCwd,
   collectArtifacts,
 }

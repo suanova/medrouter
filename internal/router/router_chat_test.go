@@ -282,6 +282,15 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 		t.Fatalf("attachment = %+v", uploaded.Attachment)
 	}
 
+	crossHTTP, crossEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt":      "wrong session",
+		"sessionId":   "api-chat-session-other",
+		"newSession":  true,
+		"model":       aliceService,
+		"attachments": []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
+	})
+	app.mustCode(crossHTTP, crossEnv, http.StatusOK, "INVALID_ATTACHMENT", "same user different session")
+
 	_, submitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "build a deck",
 		"sessionId":   aliceSession,

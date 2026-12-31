@@ -73,9 +73,9 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         const task = await submitTurn({
           prompt,
           sessionId: conversation.sessionId || undefined,
-          newSession:
-            Boolean(conversation.sessionId) &&
-            !conversation.turns.some((item) => item.taskId),
+          // Always allow a missing session to be recreated under this id;
+          // dsh-api treats an existing session as a continuation.
+          newSession: Boolean(conversation.sessionId),
           preset: conversation.preset || undefined,
           model: conversation.model || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
@@ -102,19 +102,25 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         if (expired) {
           // The runtime no longer holds this session (restart or scale-in).
           // Start a fresh session transparently and carry a compact transcript
-          // so the user does not have to resend the conversation.
+          // so the user does not have to resend the conversation. Uploaded
+          // attachments live under the old session directory, so keep that ID
+          // when attachments are present to preserve attachment ownership.
+          const retrySessionId =
+            conversation.sessionId && attachments.length === 0
+              ? newChatId('api')
+              : conversation.sessionId
           try {
             const task = await submitTurn({
               prompt: recapPrompt(conversation, prompt),
-              sessionId: conversation.sessionId || undefined,
-              newSession: Boolean(conversation.sessionId),
+              sessionId: retrySessionId || undefined,
+              newSession: Boolean(retrySessionId),
               preset: conversation.preset || undefined,
               model: conversation.model || undefined,
               attachments: attachments.length > 0 ? attachments : undefined,
             }, apiBase)
             updateConversation(conversation.id, (current) => ({
               ...current,
-              sessionId: task.sessionId || '',
+              sessionId: task.sessionId || retrySessionId || '',
               turns: current.turns.map((item) =>
                 item.id === turn.id
                   ? {
