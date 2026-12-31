@@ -64,6 +64,8 @@ spec:
               value: /data
             - name: DSH_WORKSPACE
               value: /data/workspace
+            - name: DSH_VARIANT
+              value: science
             - name: TZ
               value: Asia/Shanghai
             - name: DSH_API_KEY

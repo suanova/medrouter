@@ -4,6 +4,8 @@
 set -eu
 
 export DSH_HOME="${DSH_HOME:-/data}"
+variant="${DSH_VARIANT:-chat}"
+export DSH_WORKSPACE="${DSH_WORKSPACE:-$DSH_HOME/workspace}"
 
 # dsh's credentials-local plugin creates the file with 660 on a fresh volume
 # but refuses to load a non-600 file on later starts. Normalise it before exec
@@ -19,24 +21,64 @@ fi
 
 # pnpm 以相对路径记录本地插件链接；数据卷深度变化后可能失效。每次启动都把
 # 镜像内的本地插件重新链接过去，已有数据卷也能拿到随镜像升级的新插件。
+# medrouter-skills 只属于 chat 变体，科研运行时只保留 dsh-api。
 if [ -d "$DSH_HOME/profiles/web" ]; then
     mkdir -p "$DSH_HOME/profiles/web/node_modules"
-    for plugin in dsh-api medrouter-skills; do
-        ln -sfn "/opt/dsh-plugins/$plugin" "$DSH_HOME/profiles/web/node_modules/$plugin"
-    done
+    ln -sfn /opt/dsh-plugins/dsh-api "$DSH_HOME/profiles/web/node_modules/dsh-api"
+    if [ "$variant" != "science" ] && [ -d /opt/dsh-plugins/medrouter-skills ]; then
+        ln -sfn /opt/dsh-plugins/medrouter-skills "$DSH_HOME/profiles/web/node_modules/medrouter-skills"
+    fi
 fi
 
-export DSH_WORKSPACE="${DSH_WORKSPACE:-$DSH_HOME/workspace}"
 mkdir -p "$DSH_WORKSPACE"
-if [ ! -f "$DSH_WORKSPACE/AGENTS.md" ]; then
-    cp /opt/dsh/workspace-AGENTS.md "$DSH_WORKSPACE/AGENTS.md"
-fi
+if [ "$variant" = "science" ]; then
+    # 已有科研数据卷是从旧镜像复制的种子 profile，可能带着 chat 专用的
+    # Office / medrouter-skills 以及 Office 版 AGENTS.md。启动时清理掉，
+    # 让科研运行时只加载 DSH 基础 + dsh-science。
+    for agents in "$DSH_HOME/AGENTS.md" "$DSH_WORKSPACE/AGENTS.md"; do
+        if [ -f "$agents" ] && [ -f /opt/dsh/workspace-AGENTS.md ] && cmp -s "$agents" /opt/dsh/workspace-AGENTS.md; then
+            rm -f "$agents"
+        fi
+    done
+    if [ -f "$DSH_HOME/profiles/web/package.json" ]; then
+        python3 - "$DSH_HOME/profiles/web/package.json" "$DSH_HOME/profiles/web/node_modules" <<'PYCLEAN'
+import json
+import os
+import shutil
+import sys
 
-# 按用户拆分的任务目录（$DSH_WORKSPACE/<userId>）不是共享根的子孙项目，
-# AGENTS.md 的项目根发现走不到共享根那份约定；DSH_HOME/AGENTS.md 是 user-global
-# 指令文件，任何 cwd 都会加载。共享根那份保留给旧任务。
-if [ ! -f "$DSH_HOME/AGENTS.md" ]; then
-    cp /opt/dsh/workspace-AGENTS.md "$DSH_HOME/AGENTS.md"
+package_path, modules = sys.argv[1], sys.argv[2]
+with open(package_path, encoding="utf-8") as handle:
+    data = json.load(handle)
+deps = data.get("dependencies") or {}
+changed = False
+for name in ("@deepseek-ai/dsh-skill-office", "medrouter-skills"):
+    if name in deps:
+        deps.pop(name)
+        changed = True
+    target = os.path.join(modules, *name.split("/"))
+    if os.path.islink(target) or os.path.isfile(target):
+        os.unlink(target)
+    elif os.path.isdir(target):
+        shutil.rmtree(target)
+if changed:
+    data["dependencies"] = deps
+    with open(package_path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+PYCLEAN
+    fi
+else
+    if [ ! -f "$DSH_WORKSPACE/AGENTS.md" ]; then
+        cp /opt/dsh/workspace-AGENTS.md "$DSH_WORKSPACE/AGENTS.md"
+    fi
+
+    # 按用户拆分的任务目录（$DSH_WORKSPACE/<userId>）不是共享根的子孙项目，
+    # AGENTS.md 的项目根发现走不到共享根那份约定；DSH_HOME/AGENTS.md 是 user-global
+    # 指令文件，任何 cwd 都会加载。共享根那份保留给旧任务。
+    if [ ! -f "$DSH_HOME/AGENTS.md" ]; then
+        cp /opt/dsh/workspace-AGENTS.md "$DSH_HOME/AGENTS.md"
+    fi
 fi
 
 # dsh 0.2.2 起拒绝 0.0.0.0 等通配地址，只接受具体网卡的 IP 字面量。容器内取
@@ -192,9 +234,13 @@ if [ -s "$EXTERNAL_ENV_FILE" ]; then
 fi
 
 # 启动器自己的选项（--patch）必须排在应用参数之前：解析器遇到第一个不认识的
-# 参数后，其余全部原样交给 web 应用（--no-open 等）。第二个 patch 是刚生成的
-# 模型目录。
-set -- web --patch /opt/dsh/overlay.yml --patch "$MODELS_FILE" --no-open
+# 参数后，其余全部原样交给 web 应用（--no-open 等）。chat 变体再追加
+# overlay-chat.yml（Office / medrouter-skills / chat 预设），最后是刚生成的模型目录。
+set -- web --patch /opt/dsh/overlay.yml
+if [ "$variant" != "science" ] && [ -f /opt/dsh/overlay-chat.yml ]; then
+    set -- "$@" --patch /opt/dsh/overlay-chat.yml
+fi
+set -- "$@" --patch "$MODELS_FILE" --no-open
 
 # 通过非 loopback 主机名访问 Web UI 时，浏览器信任栅栏要求显式声明该 authority
 # （空格分隔的 host 或 host:port 列表）。

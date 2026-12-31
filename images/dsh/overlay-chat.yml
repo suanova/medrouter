@@ -1,0 +1,39 @@
+# Chat 专用插件：Office 技能、MedRouter 医药/演示文稿技能、轻量 chat 预设。
+# 只在 DSH_VARIANT=chat 时由 entrypoint 追加加载；科研运行时只加载 DSH +
+# dsh-science，不会注册这些 skill。
+
+# Office 技能：Word / PowerPoint / Excel 的创建、编辑与 OOXML 结构校验。
+#    对应 @deepseek-ai/dsh-skill-office 包内置的 office-docx / office-pptx /
+#    office-xlsx 三个技能，镜像里已安装 python-pptx / python-docx / openpyxl。
+- insert:
+    - id: skill-office
+      name: '@deepseek-ai/dsh-skill-office'
+
+# MedRouter 自带技能：医药/临床写作、临床试验口径、医学科普课件与演示文稿
+#     设计规范（slides-design / medical-slides / medical-writing /
+#     pharma-trials）。包本体在 /opt/dsh-plugins/medrouter-skills。
+- insert:
+    - id: medrouter-skills
+      name: medrouter-skills
+
+# 轻量对话预设：给指令跟随弱的小模型用。standard 会注入 coding-agent 人设、
+#     skills、AGENTS.md 和工具 schema，7B 基座模型跟不上，会顺着上下文续写。
+#     chat 只挂一句 persona（complete: true 让 system prompt 只剩这句），并关闭
+#     可选的 runtime context。当前 BioMistral-7B 使用这个预设。
+- insert:
+    - id: preset-chat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: chat
+        name: Chat (plain QA)
+        description: Plain question answering for small models; no tools, skills or runtime context.
+        order: 0
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are a helpful assistant. Answer the user's question directly and
+                concisely, in the language of the question. Do not use tools.
+              complete: true
+              includeRuntimeContext: false
