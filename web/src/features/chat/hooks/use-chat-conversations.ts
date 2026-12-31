@@ -31,7 +31,17 @@ export function useChatConversations(
       setActiveId(null)
       return
     }
-    const loaded = loadConversations(userId, scope)
+    const loaded = loadConversations(userId, scope).map((conversation) =>
+      conversation.sessionId
+        ? conversation
+        : {
+            ...conversation,
+            sessionId:
+              conversation.turns.find((turn) => turn.sessionId)?.sessionId ||
+              newChatId('api'),
+            sessionFresh: !conversation.turns.some((turn) => turn.sessionId || turn.taskId),
+          }
+    )
     setHistory({ userId, scope, conversations: loaded })
     setActiveId(loaded[0]?.id ?? null)
   }, [userId, scope])
@@ -68,7 +78,10 @@ export function useChatConversations(
         title: '',
         preset: options?.preset ?? defaultPreset,
         model: options?.model ?? defaultModel,
-        sessionId: '',
+        // Uploads and workspace directories are scoped by sessionId, and
+        // uploads can happen before the first submit creates the task.
+        sessionId: newChatId('api'),
+        sessionFresh: true,
         turns: [],
         createdAt: now,
         updatedAt: now,

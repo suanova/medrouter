@@ -11,6 +11,7 @@ import { apiErrorMessage } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { fetchChatStatus } from './api'
+import { newChatId } from './lib/conversations'
 import { ChatComposer } from './components/chat-composer'
 import { ChatThread } from './components/chat-thread'
 import { ConversationList } from './components/conversation-list'
@@ -169,13 +170,28 @@ export function ChatPage() {
     createConversation({ model: activeConversation?.model || defaultModel })
   }, [activeConversation, createConversation, defaultModel])
 
+  const ensureConversation = useCallback(() => {
+    if (activeConversation) {
+      if (activeConversation.sessionId) {
+        return activeConversation
+      }
+      const sessionId = newChatId('api')
+      updateConversation(activeConversation.id, (conversation) => ({
+        ...conversation,
+        sessionId,
+        sessionFresh: true,
+      }))
+      return { ...activeConversation, sessionId, sessionFresh: true }
+    }
+    return createConversation({ model: defaultModel })
+  }, [activeConversation, createConversation, defaultModel, updateConversation])
+
   const handleSend = useCallback(
     async (prompt: string, attachments: ChatAttachment[]): Promise<string | null> => {
-      const conversation =
-        activeConversation ?? createConversation({ model: defaultModel })
+      const conversation = ensureConversation()
       return sendPrompt(conversation, prompt, attachments)
     },
-    [activeConversation, createConversation, defaultModel, sendPrompt]
+    [ensureConversation, sendPrompt]
   )
 
   const handlePresetChange = useCallback(
@@ -317,6 +333,9 @@ export function ChatPage() {
                     model={activeConversation?.model || defaultModel}
                     onModelChange={handleModelChange}
                     maxPromptChars={status?.max_prompt_chars ?? 100000}
+                    conversationId={activeConversation?.id}
+                    sessionId={activeConversation?.sessionId ?? ''}
+                    ensureSessionId={() => ensureConversation().sessionId}
                     onSend={handleSend}
                     onCancel={handleCancel}
                   />

@@ -10,6 +10,7 @@ import { ConversationList } from '@/features/chat/components/conversation-list'
 import { useChatConversations } from '@/features/chat/hooks/use-chat-conversations'
 import { useChatPolling, useChatTask } from '@/features/chat/hooks/use-chat-task'
 import { fetchChatStatus } from '@/features/chat/api'
+import { newChatId } from '@/features/chat/lib/conversations'
 import type { ChatAttachment } from '@/features/chat/types'
 import { apiErrorMessage } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
@@ -79,17 +80,41 @@ export function SciencePage() {
     })
   }, [activeConversation, createConversation, defaultModel, defaultPreset])
 
+  const ensureConversation = useCallback(() => {
+    if (activeConversation) {
+      if (activeConversation.sessionId) {
+        return activeConversation
+      }
+      const sessionId = newChatId('api')
+      updateConversation(activeConversation.id, (conversation) => ({
+        ...conversation,
+        sessionId,
+        sessionFresh: true,
+      }))
+      return { ...activeConversation, sessionId, sessionFresh: true }
+    }
+    return createConversation({
+      preset: defaultPreset,
+      model: activeConversation?.model || defaultModel,
+    })
+  }, [
+    activeConversation,
+    createConversation,
+    defaultModel,
+    defaultPreset,
+    updateConversation,
+  ])
+
   const handleSend = useCallback(
     async (prompt: string, attachments: ChatAttachment[]): Promise<string | null> => {
       if (running) {
         return null
       }
       setActionError('')
-      const conversation =
-        activeConversation ?? createConversation({ preset: defaultPreset, model: defaultModel })
+      const conversation = ensureConversation()
       return sendPrompt(conversation, prompt, attachments)
     },
-    [activeConversation, createConversation, defaultModel, defaultPreset, running, sendPrompt]
+    [ensureConversation, running, sendPrompt]
   )
 
   const handleModelChange = useCallback(
@@ -203,6 +228,9 @@ export function SciencePage() {
                 showPreset={false}
                 allowFolderUpload
                 apiBase={API_BASE}
+                conversationId={activeConversation?.id}
+                sessionId={activeConversation?.sessionId ?? ''}
+                ensureSessionId={() => ensureConversation().sessionId}
                 placeholder={t('science.placeholder')}
                 onPresetChange={() => undefined}
                 models={models}

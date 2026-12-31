@@ -70,9 +70,16 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
       }))
       setSending(true)
       try {
+        const hasPriorTasks = conversation.turns.some((item) => item.taskId && item.reply)
+        const preallocated = conversation.sessionFresh === true
         const task = await submitTurn({
-          prompt,
+          prompt:
+            preallocated && hasPriorTasks ? recapPrompt(conversation, prompt) : prompt,
           sessionId: conversation.sessionId || undefined,
+          // Only a preallocated/replacement id may create a session directly.
+          // Established sessions let the server verify expiry and recover.
+          newSession: Boolean(conversation.sessionId) && preallocated,
+          recoveryPrompt: preallocated ? undefined : recapPrompt(conversation, prompt),
           preset: conversation.preset || undefined,
           model: conversation.model || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
@@ -80,6 +87,7 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         updateConversation(conversation.id, (current) => ({
           ...current,
           sessionId: task.sessionId || current.sessionId,
+          sessionFresh: false,
           turns: current.turns.map((item) =>
             item.id === turn.id
               ? {
@@ -95,49 +103,6 @@ export function useChatTask(updateConversation: UpdateConversation, apiBase = '/
         return null
       } catch (error) {
         const message = apiErrorMessage(error) ?? 'Could not start the turn'
-        const expired = apiErrorCode(error) === 'SESSION_EXPIRED'
-        if (expired) {
-          // The runtime no longer holds this session (restart or scale-in).
-          // Start a fresh session transparently and carry a compact transcript
-          // so the user does not have to resend the conversation.
-          try {
-            const task = await submitTurn({
-              prompt: recapPrompt(conversation, prompt),
-              preset: conversation.preset || undefined,
-              model: conversation.model || undefined,
-              attachments: attachments.length > 0 ? attachments : undefined,
-            }, apiBase)
-            updateConversation(conversation.id, (current) => ({
-              ...current,
-              sessionId: task.sessionId || '',
-              turns: current.turns.map((item) =>
-                item.id === turn.id
-                  ? {
-                      ...item,
-                      taskId: task.taskId,
-                      sessionId: task.sessionId || item.sessionId,
-                      rawStatus: task.status,
-                    }
-                  : item
-              ),
-              updatedAt: Date.now(),
-            }))
-            return null
-          } catch (retryError) {
-            const retryMessage = apiErrorMessage(retryError) ?? message
-            updateConversation(conversation.id, (current) => ({
-              ...updateTurn(current, turn.id, (item) => ({
-                ...item,
-                state: 'failed',
-                error: retryMessage,
-                errorCode: apiErrorCode(retryError) ?? undefined,
-                finishedAt: Date.now(),
-              })),
-              sessionId: '',
-            }))
-            return retryMessage
-          }
-        }
         updateConversation(conversation.id, (current) => ({
           ...updateTurn(current, turn.id, (item) => ({
             ...item,
@@ -243,6 +208,7 @@ export function useChatPolling(
             // The task lived on a pod that no longer knows it; continuation
             // would fail the same way, so the next message starts fresh.
             sessionId: notFound ? '' : current.sessionId,
+            sessionFresh: false,
           }))
         }
       }

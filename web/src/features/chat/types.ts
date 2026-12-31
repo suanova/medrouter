@@ -123,6 +123,8 @@ export interface ChatConversation {
   preset: string
   model: string
   sessionId: string
+  /** True while sessionId is pre-allocated and no task has used it yet. */
+  sessionFresh?: boolean
   turns: ChatTurn[]
   createdAt: number
   updatedAt: number

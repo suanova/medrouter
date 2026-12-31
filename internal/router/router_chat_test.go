@@ -21,16 +21,17 @@ import (
 // dshFake records what MedRouter forwarded to the agent runtime and answers
 // the dsh-api task endpoints.
 type dshFake struct {
-	mu           sync.Mutex
-	lastUser     string
-	lastPrompt   string
-	lastSession  string
-	lastPreset   string
-	lastModel    string
-	lastProvider string
-	cancelCalled bool
-	answerCall   string
-	answerBody   string
+	mu             sync.Mutex
+	lastUser       string
+	lastPrompt     string
+	lastSession    string
+	lastNewSession bool
+	lastPreset     string
+	lastModel      string
+	lastProvider   string
+	cancelCalled   bool
+	answerCall     string
+	answerBody     string
 }
 
 func (f *dshFake) handler() http.Handler {
@@ -49,6 +50,7 @@ func (f *dshFake) handler() http.Handler {
 			f.mu.Lock()
 			f.lastPrompt, _ = body["prompt"].(string)
 			f.lastSession, _ = body["sessionId"].(string)
+			f.lastNewSession, _ = body["newSession"].(bool)
 			f.lastPreset, _ = body["preset"].(string)
 			f.lastModel, _ = body["model"].(string)
 			f.lastProvider, _ = body["provider"].(string)
@@ -90,6 +92,12 @@ func (f *dshFake) snapshot() (user, prompt, session, preset, model, provider str
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastUser, f.lastPrompt, f.lastSession, f.lastPreset, f.lastModel, f.lastProvider, f.cancelCalled
+}
+
+func (f *dshFake) sessionPayload() (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastSession, f.lastNewSession
 }
 
 func newChatTestApp(t *testing.T, fake *dshFake) *testApp {
@@ -152,11 +160,21 @@ func (a *testApp) uploadAt(endpoint, filename, content string) (*http.Response, 
 
 func (a *testApp) uploadAtWithPath(endpoint, filename, content, relativePath string) (*http.Response, envelope) {
 	a.t.Helper()
+	return a.uploadAtWithSession(endpoint, filename, content, relativePath, "")
+}
+
+func (a *testApp) uploadAtWithSession(endpoint, filename, content, relativePath, sessionID string) (*http.Response, envelope) {
+	a.t.Helper()
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 	if relativePath != "" {
 		if err := writer.WriteField("path", relativePath); err != nil {
 			a.t.Fatalf("WriteField path: %v", err)
+		}
+	}
+	if sessionID != "" {
+		if err := writer.WriteField("sessionId", sessionID); err != nil {
+			a.t.Fatalf("WriteField sessionId: %v", err)
 		}
 	}
 	part, err := writer.CreateFormFile("file", filename)
@@ -247,8 +265,9 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 		t.Fatalf("display name = %q", status.Models[0].Name)
 	}
 
-	// Alice uploads one file and attaches it.
-	_, uploadEnv := app.upload("deck.pdf", "pdf")
+	// Alice uploads one file into her conversation and attaches it.
+	const aliceSession = "api-chat-session-alice"
+	_, uploadEnv := app.uploadAtWithSession("/api/chat/uploads", "deck.pdf", "pdf", "", aliceSession)
 	app.mustSuccess(uploadEnv, "alice upload")
 	var uploaded struct {
 		Attachment struct {
@@ -259,12 +278,24 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	if err := json.Unmarshal(uploadEnv.Data, &uploaded); err != nil {
 		t.Fatalf("decode upload: %v", err)
 	}
-	if !strings.HasPrefix(uploaded.Attachment.Path, "/data/uploads/") || !strings.HasSuffix(uploaded.Attachment.Path, "deck.pdf") {
+	if !strings.Contains(uploaded.Attachment.Path, "/"+aliceSession+"/") || !strings.HasSuffix(uploaded.Attachment.Path, "deck.pdf") {
 		t.Fatalf("attachment = %+v", uploaded.Attachment)
 	}
 
+	crossHTTP, crossEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt":              "wrong session",
+		"sessionId":           "api-chat-session-other",
+		"newSession":          true,
+		"transferAttachments": true,
+		"model":               aliceService,
+		"attachments":         []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
+	})
+	app.mustCode(crossHTTP, crossEnv, http.StatusOK, "INVALID_ATTACHMENT", "same user different session")
+
 	_, submitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "build a deck",
+		"sessionId":   aliceSession,
+		"newSession":  true,
 		"model":       aliceService,
 		"attachments": []map[string]any{{"name": "deck.pdf", "path": uploaded.Attachment.Path}},
 	})
@@ -385,6 +416,8 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 
 	_, stolenEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
 		"prompt":      "steal",
+		"sessionId":   "api-chat-session-bob",
+		"newSession":  true,
 		"model":       aliceService,
 		"attachments": []map[string]any{{"path": uploaded.Attachment.Path}},
 	})
@@ -395,11 +428,13 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 		t.Fatalf("a rejected submit must not forward a bad identity: %q", user)
 	}
 
-	_, bobUploadEnv := app.upload("notes.txt", "hi")
+	_, bobUploadEnv := app.uploadAtWithSession("/api/chat/uploads", "notes.txt", "hi", "", "api-chat-session-bob")
 	app.mustSuccess(bobUploadEnv, "bob upload")
 	_, bobSubmitEnv := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
-		"prompt": "hello",
-		"model":  bobService,
+		"prompt":     "hello",
+		"sessionId":  "api-chat-session-bob",
+		"newSession": true,
+		"model":      bobService,
 	})
 	app.mustSuccess(bobSubmitEnv, "bob submit")
 	user, _, _, _, modelName, provider, _ = fake.snapshot()
@@ -440,22 +475,46 @@ func TestChatFlowScopesEveryCallToTheSignedInUser(t *testing.T) {
 	}
 }
 
-func TestChatSubmitReportsExpiredSession(t *testing.T) {
-	app := newChatTestApp(t, &dshFake{})
+func TestChatSubmitRecoversExpiredSessionOnServer(t *testing.T) {
+	fake := &dshFake{}
+	app := newChatTestApp(t, fake)
 	app.registerOrFail("dave", "dave@example.com", "Password1abc")
 	if _, env := app.login("dave", "Password1abc"); !env.Success {
 		t.Fatalf("login dave: %+v", env)
 	}
 	_, selfEnv := app.self()
-	seedInference(t, decodeUser(t, selfEnv).ID, "dave-u3-svc", "dave-model", model.WorkspaceRunning)
+	userID := decodeUser(t, selfEnv).ID
+	seedInference(t, userID, "dave-u3-svc", "dave-model", model.WorkspaceRunning)
 
-	resp, env := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
-		"prompt":    "continue",
-		"model":     "dave-u3-svc",
-		"sessionId": "sess-missing",
+	const expiredSession = "sess-missing"
+	_, uploadEnv := app.uploadAtWithSession("/api/chat/uploads", "notes.txt", "hi", "", expiredSession)
+	app.mustSuccess(uploadEnv, "upload under expired session")
+	var uploaded struct {
+		Attachment service.DshAttachment `json:"attachment"`
+	}
+	if err := json.Unmarshal(uploadEnv.Data, &uploaded); err != nil {
+		t.Fatalf("decode upload: %v", err)
+	}
+
+	_, env := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
+		"prompt":         "continue",
+		"recoveryPrompt": "[Previous conversation]\nUser: earlier\n[End previous conversation]\n\ncontinue",
+		"model":          "dave-u3-svc",
+		"sessionId":      expiredSession,
+		"attachments":    []map[string]any{{"name": "notes.txt", "path": uploaded.Attachment.Path}},
 	})
-	// The page clears the stored session on this code and starts a new one.
-	app.mustCode(resp, env, http.StatusNotFound, "SESSION_EXPIRED", "expired session submit")
+	app.mustSuccess(env, "server-side expired session recovery")
+	_, recoveredPrompt, recoveredSession, _, _, _, _ := fake.snapshot()
+	if recoveredSession == "" || recoveredSession == expiredSession {
+		t.Fatalf("recovery did not use a fresh session id: %q", recoveredSession)
+	}
+	if _, recoveredNew := fake.sessionPayload(); !recoveredNew {
+		t.Fatal("recovery retry must use newSession")
+	}
+	if !strings.Contains(recoveredPrompt, "[Previous conversation]") ||
+		!strings.Contains(recoveredPrompt, "/"+recoveredSession+"/") {
+		t.Fatalf("recovered prompt did not carry recap and transferred attachment: %q", recoveredPrompt)
+	}
 
 	// Without a session id the same prompt starts a fresh session.
 	_, fresh := app.request(http.MethodPost, "/api/chat/tasks", map[string]any{
@@ -662,7 +721,8 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 		t.Fatalf("science accept list is missing .fastq: %v", status.Uploads.Accept)
 	}
 
-	_, uploadEnv := app.uploadAtWithPath("/api/science/uploads", "reads.fastq", "@read\nACGT\n+\nIIII\n", "study/sub/reads.fastq")
+	const scienceSession = "api-science-session-1"
+	_, uploadEnv := app.uploadAtWithSession("/api/science/uploads", "reads.fastq", "@read\nACGT\n+\nIIII\n", "study/sub/reads.fastq", scienceSession)
 	app.mustSuccess(uploadEnv, "science folder upload")
 	var uploaded struct {
 		Attachment service.DshAttachment `json:"attachment"`
@@ -671,13 +731,16 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 		t.Fatalf("decode science upload: %v", err)
 	}
 	if uploaded.Attachment.Size == 0 || uploaded.Attachment.Name != "study/sub/reads.fastq" ||
-		!strings.Contains(uploaded.Attachment.Path, "/study/sub/") {
+		!strings.Contains(uploaded.Attachment.Path, "/"+scienceSession+"/study/sub/") {
 		t.Fatalf("science folder attachment = %+v", uploaded.Attachment)
 	}
-	if _, chatUploadEnv := app.upload("chat.fastq", "@read\nACGT\n"); chatUploadEnv.Success || chatUploadEnv.Code != "INVALID_ATTACHMENT" {
+	if _, missingSession := app.uploadAtWithPath("/api/science/uploads", "reads.fastq", "@read\nACGT\n", ""); missingSession.Success || missingSession.Code != "INVALID_REQUEST" {
+		t.Fatalf("science upload must require sessionId: %+v", missingSession)
+	}
+	if _, chatUploadEnv := app.uploadAtWithSession("/api/chat/uploads", "chat.fastq", "@read\nACGT\n", "", "api-chat-session-check"); chatUploadEnv.Success || chatUploadEnv.Code != "INVALID_ATTACHMENT" {
 		t.Fatalf("chat upload should keep its own allowlist: %+v", chatUploadEnv)
 	}
-	if _, chatFolderEnv := app.uploadAtWithPath("/api/chat/uploads", "notes.txt", "hi", "folder/notes.txt"); chatFolderEnv.Success || chatFolderEnv.Code != "INVALID_ATTACHMENT" {
+	if _, chatFolderEnv := app.uploadAtWithSession("/api/chat/uploads", "notes.txt", "hi", "folder/notes.txt", "api-chat-session-check"); chatFolderEnv.Success || chatFolderEnv.Code != "INVALID_ATTACHMENT" {
 		t.Fatalf("chat upload should reject folder paths: %+v", chatFolderEnv)
 	}
 
@@ -690,6 +753,8 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 
 	_, submitEnv := app.request(http.MethodPost, "/api/science/tasks", map[string]any{
 		"prompt":      "compare the reads",
+		"sessionId":   scienceSession,
+		"newSession":  true,
 		"preset":      "chat",
 		"model":       "cuberouter-chat",
 		"attachments": []map[string]any{{"name": uploaded.Attachment.Name, "path": uploaded.Attachment.Path}},
@@ -704,6 +769,9 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "[Uploaded files]") || !strings.Contains(prompt, uploaded.Attachment.Path) {
 		t.Fatalf("science prompt = %q", prompt)
+	}
+	if fakeSession, fakeNew := fake.sessionPayload(); fakeSession != scienceSession || !fakeNew {
+		t.Fatalf("science submit forwarded sessionId/newSession = %q/%v", fakeSession, fakeNew)
 	}
 
 	_, answerEnv := app.request(http.MethodPost, "/api/science/tasks/task-1/questions/call-1/answer", map[string]any{

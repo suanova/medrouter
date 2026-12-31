@@ -8,11 +8,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  claimSessionReservation,
   collectArtifacts,
   ensureDirectory,
   installQuestionTimeout,
   ownerFrom,
   persistedSessionMeta,
+  probePersistedSession,
   resolveWorkspace,
   snapshotCwd,
   validateQuestionAnswers,
@@ -62,6 +64,20 @@ test('resolveWorkspace places owned tasks under the user directory', () => {
     { cwd: '/data/workspace/7/deck' },
   )
   assert.deepEqual(resolveWorkspace('/', '7', undefined, undefined, false), { cwd: '/7' })
+})
+
+test('resolveWorkspace can isolate owned sessions by session id', () => {
+  assert.deepEqual(
+    resolveWorkspace('/data/workspace', '7', undefined, undefined, false, 'api-abc', true),
+    { cwd: '/data/workspace/7/api-abc' },
+  )
+  assert.ok(
+    resolveWorkspace('/data/workspace', '7', undefined, undefined, false, '../escape', true).error,
+  )
+  assert.deepEqual(
+    resolveWorkspace('/data/workspace', '7', undefined, '/data/workspace/7/api-abc', true, 'api-abc', true),
+    { cwd: '/data/workspace/7/api-abc' },
+  )
 })
 
 test('resolveWorkspace confines an explicit cwd to the user directory', () => {
@@ -462,4 +478,45 @@ test('reply references cannot escape the task workspace', async () => {
   ].join('\n')
   const artifacts = await collectArtifacts(fs, '/ws', [], new Map(), reply)
   assert.deepEqual(artifacts, [])
+})
+
+
+test('probePersistedSession distinguishes missing, forbidden and resume errors', async () => {
+  const ctxFor = (resume) => ({ get: (name) => (name === 'agents' ? { resume } : undefined) })
+  const cfg = { defaultCwd: '/data/workspace' }
+  const missingError = Object.assign(new Error('session "api-x" not found'), { name: 'SessionPersistenceNotFoundError' })
+  assert.equal(
+    (await probePersistedSession(ctxFor(async () => { throw missingError }), cfg, 'api-x', '7')).state,
+    'missing',
+  )
+  assert.equal(
+    (await probePersistedSession(ctxFor(async () => { throw new Error('unknown storage error') }), cfg, 'api-x', '7')).state,
+    'error',
+  )
+  assert.equal(
+    (await probePersistedSession(ctxFor(async () => { throw new Error('backend unavailable') }), cfg, 'api-x', '7')).state,
+    'error',
+  )
+  const handle = (cwd) => ({
+    agent: { session: { header: { cwd } } },
+    dispose: async () => {},
+  })
+  assert.equal(
+    (await probePersistedSession(ctxFor(async () => handle('/data/workspace/8/api-x')), cfg, 'api-x', '7')).state,
+    'forbidden',
+  )
+  assert.equal(
+    (await probePersistedSession(ctxFor(async () => handle('/data/workspace/7/api-x')), cfg, 'api-x', '7')).state,
+    'found',
+  )
+})
+
+test('claimSessionReservation rejects overlapping new-session submissions', () => {
+  const state = { bySession: new Map(), reservations: new Set() }
+  assert.deepEqual(claimSessionReservation(state, 'api-new', true), { reserved: true, sessionId: 'api-new' })
+  assert.deepEqual(claimSessionReservation(state, 'api-new', true), { busy: true })
+  assert.deepEqual(claimSessionReservation(state, 'session_busy', true), { reserved: true, sessionId: 'session_busy' })
+  assert.deepEqual(claimSessionReservation(state, 'api-new', false), { reserved: false })
+  state.reservations.delete('api-new')
+  assert.deepEqual(claimSessionReservation(state, 'api-new', true), { reserved: true, sessionId: 'api-new' })
 })

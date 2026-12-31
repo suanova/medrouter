@@ -281,3 +281,57 @@ func TestCleanupDshUploadsWalksNestedFolders(t *testing.T) {
 		t.Fatalf("old nested file still exists: %v", err)
 	}
 }
+
+func TestSaveDshAttachmentInSessionIsolatesConversations(t *testing.T) {
+	upload := dshUploadTestConfig(t, 1<<20, 5)
+	upload.Science = true
+	first, err := SaveDshAttachmentInSession(upload, 7, "api-session-a", multipartHeader(t, "sample.csv", "a,b\n1,2\n"), "study/sub/sample.csv")
+	if err != nil {
+		t.Fatalf("Save first session upload: %v", err)
+	}
+	if !strings.HasPrefix(first.Path, "/data/uploads/7/api-session-a/study/sub/") {
+		t.Fatalf("first session path = %q", first.Path)
+	}
+	stored := filepath.Join(upload.Dir, "7", "api-session-a", "study", "sub", filepath.Base(first.Path))
+	if info, err := os.Stat(stored); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("session upload missing: %v", err)
+	}
+	if err := ValidateDshAttachmentsInSession(upload, 7, "api-session-a", []DshAttachment{first}); err != nil {
+		t.Fatalf("same-session validation: %v", err)
+	}
+	if err := ValidateDshAttachmentsInSession(upload, 7, "api-session-b", []DshAttachment{first}); err == nil {
+		t.Fatal("another session must not accept this attachment")
+	}
+	if _, err := SaveDshAttachmentInSession(upload, 7, "../escape", multipartHeader(t, "sample.csv", "x"), ""); err == nil {
+		t.Fatal("invalid session id must be rejected")
+	}
+}
+
+func TestPrepareDshAttachmentsCopiesIntoRecoveredSession(t *testing.T) {
+	upload := dshUploadTestConfig(t, 1<<20, 5)
+	upload.Science = true
+	original, err := SaveDshAttachmentInSession(upload, 7, "api-old-session", multipartHeader(t, "sample.csv", "a,b\n1,2\n"), "study/sample.csv")
+	if err != nil {
+		t.Fatalf("Save old session upload: %v", err)
+	}
+	moved, err := PrepareDshAttachmentsInSession(upload, 7, "api-new-session", []DshAttachment{original})
+	if err != nil {
+		t.Fatalf("Prepare recovery attachments: %v", err)
+	}
+	if len(moved) != 1 || !strings.HasPrefix(moved[0].Path, "/data/uploads/7/api-new-session/") {
+		t.Fatalf("moved = %+v", moved)
+	}
+	if moved[0].Name != original.Name || moved[0].Path == original.Path {
+		t.Fatalf("moved metadata = %+v, original = %+v", moved[0], original)
+	}
+	copied := filepath.Join(upload.Dir, "7", "api-new-session", filepath.Base(moved[0].Path))
+	if info, err := os.Stat(copied); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("copied attachment missing: %v", err)
+	}
+	if err := ValidateDshAttachmentsInSession(upload, 7, "api-new-session", moved); err != nil {
+		t.Fatalf("recovered session validation: %v", err)
+	}
+	if _, err := PrepareDshAttachmentsInSession(upload, 8, "api-new-session", []DshAttachment{original}); err == nil {
+		t.Fatal("another user's attachment must not be transferred")
+	}
+}

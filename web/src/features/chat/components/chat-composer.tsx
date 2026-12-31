@@ -46,6 +46,12 @@ interface ChatComposerProps {
   showPreset?: boolean
   allowFolderUpload?: boolean
   apiBase?: string
+  /** The selected conversation id, used to scope attachment drafts. */
+  conversationId?: string
+  /** Uploads are stored under uploads/<userId>/<sessionId>/ */
+  sessionId?: string
+  /** Create an empty conversation when uploading before one exists. */
+  ensureSessionId?: () => string
   placeholder?: string
   models: ChatModel[]
   model: string
@@ -73,6 +79,9 @@ export function ChatComposer({
   showPreset = true,
   allowFolderUpload = false,
   apiBase = '/chat',
+  conversationId,
+  sessionId = '',
+  ensureSessionId,
   placeholder,
   models,
   model,
@@ -93,6 +102,7 @@ export function ChatComposer({
     []
   )
   const [error, setError] = useState('')
+  const conversationIdRef = useRef(conversationId ?? '')
   const fileInput = useRef<HTMLInputElement | null>(null)
   const folderInput = useRef<HTMLInputElement | null>(null)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
@@ -104,6 +114,22 @@ export function ChatComposer({
   const overLimit = prompt.length > maxPromptChars
   const canSend =
     !disabled && !sending && !uploading && prompt.trim().length > 0 && !overLimit
+
+  // Attachment drafts belong to one conversation. A switch clears the draft;
+  // the one exception is the initial upload that caused ensureSessionId to
+  // create the very first conversation.
+  useEffect(() => {
+    const previous = conversationIdRef.current
+    const next = conversationId ?? ''
+    if (previous !== next) {
+      if (!(previous === '' && next !== '')) {
+        pendingRef.current = []
+        setPending([])
+        setError('')
+      }
+      conversationIdRef.current = next
+    }
+  }, [conversationId])
 
   // Grow with the message up to a limit, then scroll.
   useEffect(() => {
@@ -151,17 +177,34 @@ export function ChatComposer({
       ...current,
       ...batch.map((item) => ({ id: item.id, name: item.name, state: 'uploading' as const })),
     ])
+    const uploadConversationId = conversationIdRef.current
+    const uploadSessionId = sessionId || ensureSessionId?.() || undefined
+    const updateUpload = (updater: (current: PendingAttachment[]) => PendingAttachment[]) => {
+      // Ignore completions after the user moved to another conversation.
+      if (
+        uploadConversationId !== '' &&
+        conversationIdRef.current !== uploadConversationId
+      ) {
+        return
+      }
+      updatePending(updater)
+    }
     for (const item of batch) {
       try {
-        const attachment = await uploadAttachment(item.file, apiBase, item.relativePath)
-        updatePending((current) =>
+        const attachment = await uploadAttachment(
+          item.file,
+          apiBase,
+          item.relativePath,
+          uploadSessionId
+        )
+        updateUpload((current) =>
           current.map((entry) =>
             entry.id === item.id ? { ...entry, state: 'ready', attachment } : entry
           )
         )
       } catch (uploadError) {
         const message = apiErrorMessage(uploadError) ?? t('chat.uploadFailed')
-        updatePending((current) =>
+        updateUpload((current) =>
           current.map((entry) =>
             entry.id === item.id ? { ...entry, state: 'error', error: message } : entry
           )
