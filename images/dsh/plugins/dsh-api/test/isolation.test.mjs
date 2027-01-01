@@ -10,6 +10,7 @@ import test from 'node:test'
 import {
   claimSessionReservation,
   collectArtifacts,
+  collectReportSiteEntries,
   ensureDirectory,
   installQuestionTimeout,
   ownerFrom,
@@ -656,4 +657,52 @@ test('buildStoredZip packages a report site with all relative assets', () => {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
   assert.equal(view.getUint16(zip.length - 12, true), 3)
   assert.equal(view.getUint16(zip.length - 2, true), 0)
+})
+
+
+test('collectReportSiteEntries returns explicit statuses instead of partial sites', async () => {
+  const data = new TextEncoder().encode('hello')
+  const listFiles = (count) => async () => Array.from({ length: count }, (_, index) => ({
+    type: 'file',
+    name: `f${index}.txt`,
+    target: { path: `/ws/reports/_site/f${index}.txt` },
+  }))
+  const baseFs = {
+    resolve: async (path) => ({ path }),
+    stat: async () => ({ type: 'directory' }),
+    listDir: listFiles(1),
+    readBytes: async () => data,
+  }
+  const ok = await collectReportSiteEntries(baseFs, '/ws', 'nested/reports/_site', 10)
+  assert.equal(ok.status, 'ok')
+  assert.equal(ok.entries[0].name, 'f0.txt')
+
+  const missingFs = { ...baseFs, stat: async () => { throw Object.assign(new Error('no such file'), { code: 'ENOENT' }) } }
+  assert.equal((await collectReportSiteEntries(missingFs, '/ws', 'reports/_site', 10)).status, 'missing')
+
+  const tooLarge = await collectReportSiteEntries(baseFs, '/ws', 'reports/_site', 1)
+  assert.equal(tooLarge.status, 'too_large')
+
+  const tooMany = await collectReportSiteEntries({ ...baseFs, listDir: listFiles(1001) }, '/ws', 'reports/_site', 1_000_000)
+  assert.equal(tooMany.status, 'too_many_files')
+
+  const brokenFs = { ...baseFs, listDir: async () => { throw new Error('read failure') } }
+  await assert.rejects(() => collectReportSiteEntries(brokenFs, '/ws', 'reports/_site', 10), /read failure/)
+})
+
+test('collectArtifacts prioritizes a bare report path ahead of noisy figures', async () => {
+  const files = new Map()
+  for (let i = 0; i < 130; i += 1) files.set(`/ws/figures/f${String(i).padStart(3, '0')}.png`, 1)
+  files.set('/ws/reports/_site/index.html', 10)
+  const fs = {
+    resolve: async (path) => ({ path, displayPath: path }),
+    stat: async (target) => {
+      if (!files.has(target.path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
+      return { type: 'file', size: files.get(target.path) }
+    },
+  }
+  const produced = [...files.keys()].filter((path) => path.endsWith('.png'))
+  const artifacts = await collectArtifacts(fs, '/ws', produced, null, '报告：reports/_site/index.html')
+  assert.equal(artifacts.length, 128)
+  assert.equal(artifacts[0].relativePath, 'reports/_site/index.html')
 })

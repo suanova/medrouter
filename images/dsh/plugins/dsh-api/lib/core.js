@@ -777,7 +777,12 @@ async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   }
   // Files the reply explicitly embeds or links are the most important ones;
   // keep them even when a noisy science workspace creates more files than the
-  // artifact cap allows.
+  // artifact cap allows. Prioritize the rendered report entry even when the
+  // reply mentions it as a bare path rather than a Markdown link.
+  const bareReportPath = String(reply || '').match(
+    /(?:[A-Za-z]:)?(?:(?:\/|[A-Za-z0-9_.-]+\/)+)?reports\/_site\/index\.html/i,
+  )
+  if (bareReportPath) remember(bareReportPath[0])
   const replyReferences = new Set()
   for (const path of referencedPaths(reply)) {
     const relative = relativeArtifactPath(cwd, path)
@@ -940,50 +945,51 @@ function buildStoredZip(entries) {
   return out
 }
 
-async function collectReportSiteEntries(fs, cwd, maxBytes) {
+async function collectReportSiteEntries(fs, cwd, siteDir, maxBytes) {
   let root
   try {
-    root = await fs.resolve('reports/_site', { cwd })
-  } catch {
-    return []
+    root = await fs.resolve(siteDir, { cwd })
+  } catch (error) {
+    if (error && (error.code === 'ENOENT' || /no such file|not found/i.test(String(error.message || '')))) {
+      return { status: 'missing' }
+    }
+    throw error
   }
   let rootInfo
   try {
     rootInfo = await fs.stat(root)
-  } catch {
-    return []
+  } catch (error) {
+    if (error && (error.code === 'ENOENT' || /no such file|not found/i.test(String(error.message || '')))) {
+      return { status: 'missing' }
+    }
+    throw error
   }
-  if (!rootInfo || rootInfo.type !== 'directory') return []
+  if (!rootInfo || rootInfo.type !== 'directory') return { status: 'missing' }
   const entries = []
   const pending = [{ target: root, prefix: '' }]
   let total = 0
-  while (pending.length > 0 && entries.length < 1000) {
+  while (pending.length > 0) {
     const current = pending.pop()
-    let children
-    try {
-      children = await fs.listDir(current.target)
-    } catch {
-      continue
-    }
+    // Do not swallow directory-listing failures: a partial archive is worse
+    // than an explicit error, because missing assets break the report silently.
+    const children = await fs.listDir(current.target)
     for (const child of children) {
-      if (entries.length >= 1000) break
       if (child.type === 'directory') {
         pending.push({ target: child.target, prefix: current.prefix + child.name + '/' })
       } else if (child.type === 'file') {
-        let data
-        try {
-          data = await fs.readBytes(child.target, undefined, maxBytes)
-        } catch {
-          continue
-        }
+        if (entries.length >= 1000) return { status: 'too_many_files' }
+        const data = await fs.readBytes(child.target, undefined, maxBytes)
         total += data.length
-        if (total > maxBytes) return []
-        entries.push({ name: current.prefix + child.name, data: data instanceof Uint8Array ? data : new Uint8Array(data) })
+        if (total > maxBytes) return { status: 'too_large' }
+        entries.push({
+          name: current.prefix + child.name,
+          data: data instanceof Uint8Array ? data : new Uint8Array(data),
+        })
       }
     }
   }
   entries.sort((left, right) => left.name.localeCompare(right.name))
-  return entries
+  return { status: 'ok', entries }
 }
 
 // ---------------------------------------------------------------------------
@@ -1622,17 +1628,27 @@ function mountApi(ctx, cfg) {
 
     // A Quarto report is a multi-page site with relative site_libs/styles.css/
     // page assets. Downloading index.html alone opens a broken page, so serve
-    // the whole reports/_site tree as a zip when any report page is requested.
+    // the whole site tree (derived from the selected artifact) as a zip.
     const artifactPath = String(artifact.path || '').replace(/\\/g, '/')
     if (/(^|\/)reports\/_site\/[^/]+\.html$/i.test(artifactPath)) {
-      let entries = []
+      const slash = artifactPath.lastIndexOf('/')
+      const siteDir = slash >= 0 ? artifactPath.slice(0, slash) : 'reports/_site'
+      let collected
       try {
-        entries = await collectReportSiteEntries(fs, task.cwd, cfg.maxArtifactBytes)
-      } catch { entries = [] }
-      if (entries.length === 0) {
+        collected = await collectReportSiteEntries(fs, task.cwd, siteDir, cfg.maxArtifactBytes)
+      } catch {
+        return sendJson(res, 500, apiError('artifact_read_failed', 'failed to read report site'))
+      }
+      if (collected.status === 'missing') {
         return sendJson(res, 404, apiError('artifact_not_found', 'report site is no longer available'))
       }
-      const archive = buildStoredZip(entries)
+      if (collected.status === 'too_many_files') {
+        return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds 1000 files'))
+      }
+      if (collected.status === 'too_large') {
+        return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds maxArtifactBytes'))
+      }
+      const archive = buildStoredZip(collected.entries)
       if (archive.length > cfg.maxArtifactBytes) {
         return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds maxArtifactBytes'))
       }
@@ -1813,6 +1829,7 @@ export {
   selectAgentModel,
   runTask,
   buildStoredZip,
+  collectReportSiteEntries,
   snapshotCwd,
   collectArtifacts,
 }
