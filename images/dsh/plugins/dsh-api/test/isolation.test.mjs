@@ -15,6 +15,7 @@ import {
   ownerFrom,
   persistedSessionMeta,
   probePersistedSession,
+  selectAgentModel,
   resolveWorkspace,
   snapshotCwd,
   validateQuestionAnswers,
@@ -519,4 +520,20 @@ test('claimSessionReservation rejects overlapping new-session submissions', () =
   assert.deepEqual(claimSessionReservation(state, 'api-new', false), { reserved: false })
   state.reservations.delete('api-new')
   assert.deepEqual(claimSessionReservation(state, 'api-new', true), { reserved: true, sessionId: 'api-new' })
+})
+
+
+test('selectAgentModel commits a changed route before step preparation', () => {
+  let current = { provider: 'mr-ext-deepseek-chat', model: 'deepseek-v4.1-flash' }
+  const selected = []
+  const agent = {
+    model: {
+      current: () => current,
+      select: (route) => { selected.push(route); current = route },
+    },
+  }
+  assert.equal(selectAgentModel(agent, { provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }), true)
+  assert.deepEqual(selected, [{ provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }])
+  assert.equal(selectAgentModel(agent, { provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }), false)
+  assert.equal(selectAgentModel({}, { model: 'deepseek-flash' }), false)
 })

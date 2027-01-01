@@ -120,6 +120,26 @@ function installModelSelectionLocal(agentCtx, selection) {
   }
 }
 
+/**
+ * Record the task's route on the agent before its next turn. DSH fixes the
+ * request route during step preparation, so an explicit model/provider change
+ * on a resumed or live session must be committed via agent.model.select();
+ * overriding only agent/request afterwards is rejected as UNKNOWN.
+ */
+function selectAgentModel(agent, task) {
+  if (!agent || !agent.model || typeof agent.model.select !== 'function') return false
+  let current
+  try {
+    current = typeof agent.model.current === 'function' ? agent.model.current() : undefined
+  } catch { current = undefined }
+  const provider = task.provider || (current && current.provider)
+  const model = task.model || (current && current.model)
+  if (!provider || !model) return false
+  if (current && current.provider === provider && current.model === model) return false
+  agent.model.select({ provider, model })
+  return true
+}
+
 // ---------------------------------------------------------------------------
 // Question deadline — tasks run over HTTP, so nobody is guaranteed to be in
 // front of the Web UI when the model calls ask_user_question. The blocking
@@ -946,6 +966,10 @@ async function runTask(ctx, state, task) {
       // last resumed), and point it at the new task before the turn starts.
       activeTaskRef = live.questionTaskRef || taskRef
       activeTaskRef.current = task
+      if (live.selectionRef) {
+        live.selectionRef.current = selRef.current
+        live.selectionRef.assembled = undefined
+      }
       if (live.cleanup) { try { live.cleanup() } catch { /* ignore */ } live.cleanup = undefined }
     } else if (task.continuation) {
       handle = await agents.resume({ resumeSessionId: task.sessionId, agentOptions, setup })
@@ -961,7 +985,8 @@ async function runTask(ctx, state, task) {
       })
     }
     const agent = handle.agent
-    state.handles.set(task.sessionId, { agent, handle, cleanup: undefined, questionTaskRef: activeTaskRef })
+    state.handles.set(task.sessionId, { agent, handle, cleanup: undefined, questionTaskRef: activeTaskRef, selectionRef: selRef })
+    selectAgentModel(agent, task)
 
     // Timeout guard: cancel the agent when the budget expires.
     const timeoutMs = Math.min(Math.max(Number(task.timeoutMs) || cfg.defaultTimeoutMs, 1000), cfg.maxTimeoutMs)
@@ -1611,6 +1636,7 @@ export {
   persistedSessionMeta,
   probePersistedSession,
   claimSessionReservation,
+  selectAgentModel,
   snapshotCwd,
   collectArtifacts,
 }
