@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { artifactUrl } from '../api'
 import type { ChatArtifact, ChatConversation, ChatTurn } from '../types'
+import { selectVisibleArtifacts, type ArtifactScope } from '../lib/artifacts'
 import { AskUserQuestion } from './ask-user-question'
 import { ChatMarkdown } from './chat-markdown'
 
@@ -13,6 +14,8 @@ interface ChatThreadProps {
   apiBase?: string
   emptyTitle?: string
   emptyText?: string
+  /** Which deliverables should appear in the turn artifact list. */
+  artifactScope?: ArtifactScope
 }
 
 export function ChatThread({
@@ -21,6 +24,7 @@ export function ChatThread({
   apiBase = '/chat',
   emptyTitle,
   emptyText,
+  artifactScope = 'chat',
 }: ChatThreadProps) {
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -52,7 +56,7 @@ export function ChatThread({
   return (
     <div className='chat-thread' ref={scrollRef} aria-live='polite'>
       {turns.map((turn) => (
-        <Turn key={turn.id} turn={turn} apiBase={apiBase} />
+        <Turn key={turn.id} turn={turn} apiBase={apiBase} artifactScope={artifactScope} />
       ))}
     </div>
   )
@@ -65,9 +69,18 @@ const CHAT_ERROR_KEYS: Record<string, string> = {
   MODEL_NOT_AVAILABLE: 'chat.errors.notAvailable',
 }
 
-function Turn({ turn, apiBase }: { turn: ChatTurn; apiBase: string }) {
+function Turn({
+  turn,
+  apiBase,
+  artifactScope,
+}: {
+  turn: ChatTurn
+  apiBase: string
+  artifactScope: ArtifactScope
+}) {
   const { t } = useTranslation()
   const errorKey = turn.errorCode ? CHAT_ERROR_KEYS[turn.errorCode] : undefined
+  const visibleArtifacts = selectVisibleArtifacts(turn.artifacts, artifactScope)
   return (
     <article className='chat-turn'>
       <div className='chat-msg chat-msg-user'>
@@ -119,8 +132,8 @@ function Turn({ turn, apiBase }: { turn: ChatTurn; apiBase: string }) {
           </p>
         ) : null}
         {turn.toolCalls.length > 0 ? <ToolCalls calls={turn.toolCalls} /> : null}
-        {turn.artifacts.length > 0 && turn.taskId ? (
-          <Artifacts taskId={turn.taskId} artifacts={turn.artifacts} apiBase={apiBase} />
+        {visibleArtifacts.length > 0 && turn.taskId ? (
+          <Artifacts taskId={turn.taskId} artifacts={visibleArtifacts} apiBase={apiBase} />
         ) : null}
       </div>
     </article>

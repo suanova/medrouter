@@ -214,6 +214,7 @@ export function SciencePage() {
                 conversation={activeConversation}
                 enabled={enabled}
                 apiBase={API_BASE}
+                artifactScope='science'
                 emptyTitle={t('science.emptyTitle')}
                 emptyText={t('science.emptyText')}
               />
