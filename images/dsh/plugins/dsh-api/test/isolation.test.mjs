@@ -15,6 +15,8 @@ import {
   ownerFrom,
   persistedSessionMeta,
   probePersistedSession,
+  selectAgentModel,
+  runTask,
   resolveWorkspace,
   snapshotCwd,
   validateQuestionAnswers,
@@ -519,4 +521,120 @@ test('claimSessionReservation rejects overlapping new-session submissions', () =
   assert.deepEqual(claimSessionReservation(state, 'api-new', false), { reserved: false })
   state.reservations.delete('api-new')
   assert.deepEqual(claimSessionReservation(state, 'api-new', true), { reserved: true, sessionId: 'api-new' })
+})
+
+
+test('selectAgentModel commits a changed route before step preparation', () => {
+  let current = { provider: 'mr-ext-deepseek-chat', model: 'deepseek-v4.1-flash' }
+  const selected = []
+  const agent = {
+    model: {
+      current: () => current,
+      select: (route) => { selected.push(route); current = route },
+    },
+  }
+  assert.equal(selectAgentModel(agent, { provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }), true)
+  assert.deepEqual(selected, [{ provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }])
+  assert.equal(selectAgentModel(agent, { provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }), false)
+  assert.equal(selectAgentModel({}, { provider: 'mr-ext-deepseek-chat', model: 'deepseek-flash' }), false)
+})
+
+
+test('live continuation A -> B -> A keeps the installed request hook in sync', async () => {
+  const handlers = new Map()
+  const agentCtx = {
+    on(event, fn) {
+      if (!handlers.has(event)) handlers.set(event, [])
+      handlers.get(event).push(fn)
+      return () => {}
+    },
+    get() { return undefined },
+  }
+  let current = { provider: 'p', model: 'A' }
+  let defaultSelection = { provider: 'p', model: 'A' }
+  const agent = {
+    status: 'idle',
+    model: {
+      current: () => current,
+      select: (route) => { current = route },
+    },
+    session: {
+      seq: 0,
+      snapshotEvents: () => [],
+      requestHeader: () => ({ config: current }),
+      append: () => {},
+    },
+    whenIdle: async () => {},
+    followup: () => {},
+    inject: () => {},
+    cancel: () => {},
+  }
+  const agents = {
+    create: async ({ agentOptions, setup }) => {
+      current = { provider: agentOptions.provider, model: agentOptions.model }
+      await setup(agentCtx)
+      return { agent, dispose: async () => {} }
+    },
+    resume: async () => { throw new Error('should reuse live agent') },
+  }
+  const state = {
+    cfg: { questionTimeoutMs: 0, imageReviewLimit: 0, defaultTimeoutMs: 60000, maxTimeoutMs: 120000 },
+    handles: new Map(),
+    running: 0,
+  }
+  const ctx = {
+    get(name) {
+      if (name === 'agents') return agents
+      if (name === 'agentDefaultModel') return { currentSelection: () => defaultSelection }
+      if (name === 'timer') return { timeout: () => () => {} }
+      return undefined
+    },
+    timeout: () => () => {},
+  }
+  const baseTask = (model, continuation) => ({
+    taskId: 'task-' + model + '-' + continuation,
+    sessionId: 'sess-a',
+    prompt: 'hi',
+    continuation,
+    provider: 'p',
+    model,
+    pendingQuestions: [],
+    transcript: [],
+    toolCalls: [],
+    produced: [],
+    artifacts: [],
+  })
+  const requestRoute = async () => {
+    let assembled = {}
+    for (const fn of handlers.get('system-prompt/assemble') || []) {
+      assembled = await fn({}, {}, async () => assembled)
+    }
+    let resolved = { provider: 'p', model: 'unset' }
+    for (const fn of handlers.get('agent/request') || []) {
+      resolved = await fn({}, async () => resolved)
+    }
+    return resolved
+  }
+
+  const first = baseTask('A', false)
+  await runTask(ctx, state, first)
+  assert.deepEqual(await requestRoute(), { provider: 'p', model: 'A' })
+  const second = baseTask('B', true)
+  await runTask(ctx, state, second)
+  assert.deepEqual(current, { provider: 'p', model: 'B' })
+  assert.deepEqual(await requestRoute(), { provider: 'p', model: 'B' })
+  const third = baseTask('A', true)
+  await runTask(ctx, state, third)
+  assert.deepEqual(current, { provider: 'p', model: 'A' })
+  assert.deepEqual(await requestRoute(), { provider: 'p', model: 'A' })
+
+  // A continuation that omits provider/model follows the new default route.
+  defaultSelection = { provider: 'p', model: 'B' }
+  const omitted = baseTask(undefined, true)
+  delete omitted.provider
+  delete omitted.model
+  await runTask(ctx, state, omitted)
+  assert.deepEqual(current, { provider: 'p', model: 'B' })
+  assert.deepEqual(await requestRoute(), { provider: 'p', model: 'B' })
+  assert.equal(state.handles.get('sess-a').agent, agent)
 })
