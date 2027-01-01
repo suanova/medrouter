@@ -763,6 +763,18 @@ function isPathInsideWorkspace(cwd, target) {
   return candidates.every((value) => value === root || value.startsWith(root + '/'))
 }
 
+/** Find a bare (non-Markdown) report index path without regex backtracking. */
+function findBareReportPath(reply) {
+  const marker = 'reports/_site/index.html'
+  const text = String(reply || '')
+  const index = text.toLowerCase().indexOf(marker)
+  if (index < 0) return null
+  let start = index
+  while (start > 0 && /[A-Za-z0-9_.\-/\\]/.test(text[start - 1])) start -= 1
+  if (start >= 2 && text[start - 1] === ':' && /[A-Za-z]/.test(text[start - 2])) start -= 2
+  return text.slice(start, index + marker.length)
+}
+
 /** Resolve, stat and keep the produced paths that still name a regular file. */
 async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   if (!fs) return []
@@ -779,11 +791,12 @@ async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   // keep them even when a noisy science workspace creates more files than the
   // artifact cap allows. Prioritize the rendered report entry even when the
   // reply mentions it as a bare path rather than a Markdown link.
-  const bareReportPath = String(reply || '').match(
-    /(?:[A-Za-z]:)?(?:(?:\/|[A-Za-z0-9_.-]+\/)+)?reports\/_site\/index\.html/i,
-  )
-  if (bareReportPath) remember(bareReportPath[0])
   const replyReferences = new Set()
+  const bareReportPath = findBareReportPath(reply)
+  if (bareReportPath) {
+    replyReferences.add(relativeArtifactPath(cwd, bareReportPath))
+    remember(bareReportPath)
+  }
   for (const path of referencedPaths(reply)) {
     const relative = relativeArtifactPath(cwd, path)
     if (relative && !relative.startsWith('../')) replyReferences.add(relative)
@@ -978,6 +991,9 @@ async function collectReportSiteEntries(fs, cwd, siteDir, maxBytes) {
         pending.push({ target: child.target, prefix: current.prefix + child.name + '/' })
       } else if (child.type === 'file') {
         if (entries.length >= 1000) return { status: 'too_many_files' }
+        const childInfo = await fs.stat(child.target)
+        const size = Number(childInfo && childInfo.size) || 0
+        if (size > maxBytes || total + size > maxBytes) return { status: 'too_large' }
         const data = await fs.readBytes(child.target, undefined, maxBytes)
         total += data.length
         if (total > maxBytes) return { status: 'too_large' }
@@ -1830,6 +1846,7 @@ export {
   runTask,
   buildStoredZip,
   collectReportSiteEntries,
+  findBareReportPath,
   snapshotCwd,
   collectArtifacts,
 }

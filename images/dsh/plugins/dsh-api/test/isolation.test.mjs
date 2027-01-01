@@ -11,6 +11,7 @@ import {
   claimSessionReservation,
   collectArtifacts,
   collectReportSiteEntries,
+  findBareReportPath,
   ensureDirectory,
   installQuestionTimeout,
   ownerFrom,
@@ -669,7 +670,11 @@ test('collectReportSiteEntries returns explicit statuses instead of partial site
   }))
   const baseFs = {
     resolve: async (path) => ({ path }),
-    stat: async () => ({ type: 'directory' }),
+    stat: async (target) => (
+      target.path === 'reports/_site' || target.path === 'nested/reports/_site'
+        ? { type: 'directory' }
+        : { type: 'file', size: data.length }
+    ),
     listDir: listFiles(1),
     readBytes: async () => data,
   }
@@ -688,6 +693,37 @@ test('collectReportSiteEntries returns explicit statuses instead of partial site
 
   const brokenFs = { ...baseFs, listDir: async () => { throw new Error('read failure') } }
   await assert.rejects(() => collectReportSiteEntries(brokenFs, '/ws', 'reports/_site', 10), /read failure/)
+
+  // Host readBytes may throw when a single asset exceeds the limit. The size
+  // check must detect it first and map it to 413 rather than a 500 error.
+  const oversizedFs = {
+    ...baseFs,
+    stat: async (target) => (target.path === 'reports/_site'
+      ? { type: 'directory' }
+      : { type: 'file', size: 100 }),
+    readBytes: async () => { throw new Error('file exceeds limit') },
+  }
+  assert.equal((await collectReportSiteEntries(oversizedFs, '/ws', 'reports/_site', 10)).status, 'too_large')
+})
+
+test('findBareReportPath is linear and supports nested paths', () => {
+  assert.equal(findBareReportPath('see reports/_site/index.html'), 'reports/_site/index.html')
+  assert.equal(findBareReportPath('报告：nested/reports/_site/index.html。'), 'nested/reports/_site/index.html')
+  assert.equal(findBareReportPath('/data/workspace/2/x/reports/_site/index.html'), '/data/workspace/2/x/reports/_site/index.html')
+  const started = Date.now()
+  assert.equal(findBareReportPath('A'.repeat(32000)), null)
+  assert.ok(Date.now() - started < 100, 'long non-matching reply must be scanned linearly')
+})
+
+test('bare report paths outside task.cwd are rejected by the workspace check', async () => {
+  const fs = {
+    resolve: async (path) => ({ path, displayPath: path }),
+    stat: async (target) => ({ type: 'file', size: 10 }),
+  }
+  const artifacts = await collectArtifacts(fs, '/data/workspace/7', [], null, 'see /data/workspace/8/reports/_site/index.html')
+  // The path is remembered as a reply reference, then rejected because it is
+  // outside the task workspace.
+  assert.equal(artifacts.length, 0)
 })
 
 test('collectArtifacts prioritizes a bare report path ahead of noisy figures', async () => {
