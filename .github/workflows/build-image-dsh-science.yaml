@@ -30,8 +30,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: image-dsh-science-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded builds only within the same PR. Main/tag builds are
+  # keyed by commit SHA so a later merge that does not touch images/dsh never
+  # cancels the image build for the last DSH-changing commit.
+  group: image-dsh-science-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dsh-image:
