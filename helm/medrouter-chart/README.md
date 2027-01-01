@@ -626,7 +626,7 @@ dsh-api 的任务表与运行中的 agent 在**进程内存**里，会话与工�
 | `dsh.llm.contextWindow` | `32768` | 未提供模型元数据时的上下文窗口 |
 | `dsh.llm.maxTokens` | `8192` | 未提供模型元数据时的输出上限 |
 | `dsh.providerPrefix` | `mr-` | 生成的 pi-ai provider id 前缀 |
-| `dsh.agent.defaultPreset` | `chat` | 默认预设；`chat` 为轻量问答（无工具/skills），适合指令跟随弱的模型；tool-calling 模型改回 `standard` |
+| `dsh.agent.defaultPreset` | `standard` | 默认预设；Chat 默认模型支持 tool calling，使用带文件/Office 工具的 `standard`；小模型可改为无工具的 `chat` |
 | `dsh.agent.defaultTimeoutSeconds` | `1200` | 单轮预算 |
 | `dsh.agent.maxTimeoutSeconds` | `7200` | 单轮硬上限 |
 | `dsh.agent.questionTimeoutSeconds` | `600` | `ask_user_question` 等待人工的时间，超时按跳过继续 |
@@ -719,7 +719,7 @@ helm upgrade medrouter ./helm/medrouter-chart -n medrouter \
 | `dsh.persistence.accessModes` | `[ReadWriteMany]` | 多副本或附件上传必须包含 RWX |
 | `dsh.persistence.size` / `storageClassName` | `20Gi` / 空 | DSH 数据卷 |
 | `dsh.uploads.enabled` | `true` | 对话附件上传（需要共享卷） |
-| `dsh.agent.defaultPreset` | `chat` | 默认预设（轻量问答；tool-calling 模型用 `standard`） |
+| `dsh.agent.defaultPreset` | `standard` | 默认预设（带文件/Office 工具；小模型可设为 `chat`） |
 | `dsh.llm.baseURL` | 私有 AI 网关 `/v1` | 部署模型的 OpenAI 兼容入口 |
 | `dsh.providerPrefix` | `mr-` | pi-ai provider id 前缀 |
 | `dsh.externalModels.existingSecret` | 空 | 外部模型列表所在 Secret；空 = 不启用 |

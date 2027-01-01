@@ -289,10 +289,12 @@ dsh:
   # Per-task budgets. The overlay.yml in the image is the source of these
   # defaults; the chart only renders what it overrides.
   agent:
-    # Plain-chat preset: BioMistral-7B (the only model deployed today) cannot
-    # follow the standard coding-agent prompt. images/dsh/overlay.yml defines
-    # the preset; switch back to "standard" for a tool-calling model.
-    defaultPreset: chat
+    # The default Chat model (DeepSeek Flash) supports tool calling, so new
+    # conversations need the standard preset (bash/file/Office skills) to
+    # produce deliverables such as PPTX/DOCX/XLSX. images/dsh/overlay.yml still
+    # defines the tools-free "chat" preset for small models; opt into it with
+    # --set dsh.agent.defaultPreset=chat when needed.
+    defaultPreset: standard
     defaultTimeoutSeconds: 1200
     maxTimeoutSeconds: 7200
     questionTimeoutSeconds: 600
