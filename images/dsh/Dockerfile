@@ -19,14 +19,25 @@ ARG DSH_PI_AI_VERSION=0.2.2-rc.1
 # science builds add the dsh-science bundle and its Python analysis stack.
 ARG DSH_VARIANT=chat
 ARG DSH_SCIENCE_VERSION=0.2.1
+ARG QUARTO_VERSION=1.11.10
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip wget \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates fontconfig fonts-noto-cjk python3 python3-pip wget \
     && rm -rf /var/lib/apt/lists/*
 
 RUN if [ "$DSH_VARIANT" = "science" ]; then \
         pip3 install --no-cache-dir --break-system-packages \
             pandas numpy scipy matplotlib scikit-learn seaborn; \
+        apt-get update \
+        && apt-get install -y --no-install-recommends \
+            libasound2 libgbm1 libgomp1 libnss3 libxss1 \
+        && rm -rf /var/lib/apt/lists/* \
+        && wget -q -O /tmp/quarto.tar.gz "https://github.com/quarto-dev/quarto-cli/releases/download/v${QUARTO_VERSION}/quarto-${QUARTO_VERSION}-linux-amd64.tar.gz" \
+        && tar -xzf /tmp/quarto.tar.gz -C /opt \
+        && ln -s "/opt/quarto-${QUARTO_VERSION}/bin/quarto" /usr/local/bin/quarto \
+        && rm /tmp/quarto.tar.gz \
+        && quarto --version; \
     else \
         pip3 install --no-cache-dir --break-system-packages \
             python-pptx python-docx openpyxl pillow; \
