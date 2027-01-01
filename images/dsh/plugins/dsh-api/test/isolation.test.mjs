@@ -17,6 +17,7 @@ import {
   probePersistedSession,
   selectAgentModel,
   runTask,
+  buildStoredZip,
   resolveWorkspace,
   snapshotCwd,
   validateQuestionAnswers,
@@ -637,4 +638,22 @@ test('live continuation A -> B -> A keeps the installed request hook in sync', a
   assert.deepEqual(current, { provider: 'p', model: 'B' })
   assert.deepEqual(await requestRoute(), { provider: 'p', model: 'B' })
   assert.equal(state.handles.get('sess-a').agent, agent)
+})
+
+
+test('buildStoredZip packages a report site with all relative assets', () => {
+  const encoder = new TextEncoder()
+  const zip = buildStoredZip([
+    { name: 'index.html', data: encoder.encode('<!doctype html><link rel="stylesheet" href="styles.css">') },
+    { name: 'styles.css', data: encoder.encode('body{}') },
+    { name: 'site_libs/quarto-html/quarto.js', data: encoder.encode('console.log(1)') },
+  ])
+  assert.deepEqual(Array.from(zip.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04])
+  const text = new TextDecoder().decode(zip)
+  for (const name of ['index.html', 'styles.css', 'site_libs/quarto-html/quarto.js']) {
+    assert.ok(text.includes(name), 'missing zip entry ' + name)
+  }
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+  assert.equal(view.getUint16(zip.length - 12, true), 3)
+  assert.equal(view.getUint16(zip.length - 2, true), 0)
 })

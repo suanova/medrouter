@@ -845,6 +845,148 @@ function contentDisposition(name) {
 }
 
 // ---------------------------------------------------------------------------
+// Quarto report site packaging
+// ---------------------------------------------------------------------------
+const ZIP_CRC_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i += 1) {
+    let value = i
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1)
+    }
+    table[i] = value >>> 0
+  }
+  return table
+})()
+
+function crc32(bytes) {
+  let crc = 0xffffffff
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc = ZIP_CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+/** Build a stored (uncompressed) ZIP archive with no Node-specific imports. */
+function buildStoredZip(entries) {
+  const encoder = new TextEncoder()
+  const now = new Date()
+  const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff
+  const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff
+  const localParts = []
+  const centralParts = []
+  let localOffset = 0
+  for (const entry of entries) {
+    const nameBytes = encoder.encode(entry.name)
+    const data = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data)
+    const crc = crc32(data)
+    const local = new Uint8Array(30 + nameBytes.length)
+    const lv = new DataView(local.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(4, 20, true)
+    lv.setUint16(6, 0x0800, true) // UTF-8 names
+    lv.setUint16(8, 0, true) // stored
+    lv.setUint16(10, dosTime, true)
+    lv.setUint16(12, dosDate, true)
+    lv.setUint32(14, crc, true)
+    lv.setUint32(18, data.length, true)
+    lv.setUint32(22, data.length, true)
+    lv.setUint16(26, nameBytes.length, true)
+    lv.setUint16(28, 0, true)
+    local.set(nameBytes, 30)
+    localParts.push(local, data)
+
+    const central = new Uint8Array(46 + nameBytes.length)
+    const cv = new DataView(central.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(4, 20, true)
+    cv.setUint16(6, 20, true)
+    cv.setUint16(8, 0x0800, true)
+    cv.setUint16(10, 0, true)
+    cv.setUint16(12, dosTime, true)
+    cv.setUint16(14, dosDate, true)
+    cv.setUint32(16, crc, true)
+    cv.setUint32(20, data.length, true)
+    cv.setUint32(24, data.length, true)
+    cv.setUint16(28, nameBytes.length, true)
+    cv.setUint16(30, 0, true)
+    cv.setUint16(32, 0, true)
+    cv.setUint16(34, 0, true)
+    cv.setUint16(36, 0, true)
+    cv.setUint32(38, 0, true)
+    cv.setUint32(42, localOffset, true)
+    central.set(nameBytes, 46)
+    centralParts.push(central)
+    localOffset += local.length + data.length
+  }
+  let centralSize = 0
+  for (const part of centralParts) centralSize += part.length
+  const eocd = new Uint8Array(22)
+  const ev = new DataView(eocd.buffer)
+  ev.setUint32(0, 0x06054b50, true)
+  ev.setUint16(4, 0, true)
+  ev.setUint16(6, 0, true)
+  ev.setUint16(8, entries.length, true)
+  ev.setUint16(10, entries.length, true)
+  ev.setUint32(12, centralSize, true)
+  ev.setUint32(16, localOffset, true)
+  ev.setUint16(20, 0, true)
+  const out = new Uint8Array(localOffset + centralSize + eocd.length)
+  let offset = 0
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
+}
+
+async function collectReportSiteEntries(fs, cwd, maxBytes) {
+  let root
+  try {
+    root = await fs.resolve('reports/_site', { cwd })
+  } catch {
+    return []
+  }
+  let rootInfo
+  try {
+    rootInfo = await fs.stat(root)
+  } catch {
+    return []
+  }
+  if (!rootInfo || rootInfo.type !== 'directory') return []
+  const entries = []
+  const pending = [{ target: root, prefix: '' }]
+  let total = 0
+  while (pending.length > 0 && entries.length < 1000) {
+    const current = pending.pop()
+    let children
+    try {
+      children = await fs.listDir(current.target)
+    } catch {
+      continue
+    }
+    for (const child of children) {
+      if (entries.length >= 1000) break
+      if (child.type === 'directory') {
+        pending.push({ target: child.target, prefix: current.prefix + child.name + '/' })
+      } else if (child.type === 'file') {
+        let data
+        try {
+          data = await fs.readBytes(child.target, undefined, maxBytes)
+        } catch {
+          continue
+        }
+        total += data.length
+        if (total > maxBytes) return []
+        entries.push({ name: current.prefix + child.name, data: data instanceof Uint8Array ? data : new Uint8Array(data) })
+      }
+    }
+  }
+  entries.sort((left, right) => left.name.localeCompare(right.name))
+  return entries
+}
+
+// ---------------------------------------------------------------------------
 // Task lifecycle
 // ---------------------------------------------------------------------------
 function summarize(events, firstSeq) {
@@ -1478,6 +1620,36 @@ function mountApi(ctx, cfg) {
       return sendJson(res, 413, apiError('artifact_too_large', 'artifact exceeds maxArtifactBytes'))
     }
 
+    // A Quarto report is a multi-page site with relative site_libs/styles.css/
+    // page assets. Downloading index.html alone opens a broken page, so serve
+    // the whole reports/_site tree as a zip when any report page is requested.
+    const artifactPath = String(artifact.path || '').replace(/\\/g, '/')
+    if (/(^|\/)reports\/_site\/[^/]+\.html$/i.test(artifactPath)) {
+      let entries = []
+      try {
+        entries = await collectReportSiteEntries(fs, task.cwd, cfg.maxArtifactBytes)
+      } catch { entries = [] }
+      if (entries.length === 0) {
+        return sendJson(res, 404, apiError('artifact_not_found', 'report site is no longer available'))
+      }
+      const archive = buildStoredZip(entries)
+      if (archive.length > cfg.maxArtifactBytes) {
+        return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds maxArtifactBytes'))
+      }
+      try {
+        res.writeHead(200, {
+          ...CORS_HEADERS,
+          'Content-Type': 'application/zip',
+          'Content-Length': String(archive.length),
+          'Content-Disposition': contentDisposition('report-site.zip'),
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        res.end(req.method === 'HEAD' ? undefined : archive)
+      } catch { /* client went away */ }
+      return
+    }
+
     let bytes
     try {
       bytes = await fs.readBytes(target, undefined, cfg.maxArtifactBytes)
@@ -1640,6 +1812,7 @@ export {
   claimSessionReservation,
   selectAgentModel,
   runTask,
+  buildStoredZip,
   snapshotCwd,
   collectArtifacts,
 }

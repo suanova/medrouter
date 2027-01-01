@@ -29,6 +29,7 @@ type dshFake struct {
 	lastPreset     string
 	lastModel      string
 	lastProvider   string
+	lastSystem     string
 	cancelCalled   bool
 	answerCall     string
 	answerBody     string
@@ -54,6 +55,7 @@ func (f *dshFake) handler() http.Handler {
 			f.lastPreset, _ = body["preset"].(string)
 			f.lastModel, _ = body["model"].(string)
 			f.lastProvider, _ = body["provider"].(string)
+			f.lastSystem, _ = body["system"].(string)
 			f.mu.Unlock()
 			// Simulates a session that lived on a dsh pod which no longer
 			// holds it (scale-in or restart).
@@ -92,6 +94,12 @@ func (f *dshFake) snapshot() (user, prompt, session, preset, model, provider str
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastUser, f.lastPrompt, f.lastSession, f.lastPreset, f.lastModel, f.lastProvider, f.cancelCalled
+}
+
+func (f *dshFake) system() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastSystem
 }
 
 func (f *dshFake) sessionPayload() (string, bool) {
@@ -769,6 +777,9 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "[Uploaded files]") || !strings.Contains(prompt, uploaded.Attachment.Path) {
 		t.Fatalf("science prompt = %q", prompt)
+	}
+	if sys := fake.system(); !strings.Contains(sys, "report_build") || !strings.Contains(sys, "reports/_site/index.html") {
+		t.Fatalf("science system prompt = %q", sys)
 	}
 	if fakeSession, fakeNew := fake.sessionPayload(); fakeSession != scienceSession || !fakeNew {
 		t.Fatalf("science submit forwarded sessionId/newSession = %q/%v", fakeSession, fakeNew)
