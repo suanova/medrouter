@@ -45,6 +45,7 @@ func TestDshClientSubmitForwardsIdentityAndOptions(t *testing.T) {
 		Preset:    "standard",
 		Model:     "deepseek-v4-pro",
 		Provider:  "mr-deepseek-v4-pro",
+		System:    "finish with a report",
 		Attachments: []DshAttachment{
 			{Name: "report.pdf", Path: "/data/uploads/42/abc-report.pdf"},
 		},
@@ -67,6 +68,9 @@ func TestDshClientSubmitForwardsIdentityAndOptions(t *testing.T) {
 	}
 	if gotBody["model"] != "deepseek-v4-pro" || gotBody["provider"] != "mr-deepseek-v4-pro" {
 		t.Fatalf("model/provider = %v/%v", gotBody["model"], gotBody["provider"])
+	}
+	if gotBody["system"] != "finish with a report" {
+		t.Fatalf("system = %v", gotBody["system"])
 	}
 	prompt, _ := gotBody["prompt"].(string)
 	if !strings.Contains(prompt, "[Uploaded files]") || !strings.Contains(prompt, "/data/uploads/42/abc-report.pdf (report.pdf)") {

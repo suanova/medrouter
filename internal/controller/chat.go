@@ -32,6 +32,12 @@ var chatSessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,200}$`)
 // ChatController exposes the DeepSeek Harness agent behind the 对话 page.
 // Every call carries the authenticated user's id to dsh-api; the runtime owns
 // workspace separation and refuses tasks/sessions created by another account.
+
+// Science tasks should always finish with a rendered Quarto report, not only
+// loose Markdown and figures. dsh-api injects this instruction once at session
+// creation (continuations keep the original system message in history).
+const scienceReportSystemPrompt = "When you finish a scientific research task and are about to send the final answer, you MUST call report_plan and report_build first, then include the path reports/_site/index.html in the final response. Do not stop at final_answer.md or figures only; if report_build fails, report the error and fix the cause when possible. Skip report generation only when the user explicitly asks for a quick answer without a report."
+
 type ChatController struct {
 	cfg     *config.Config
 	dsh     *service.DshClient
@@ -271,6 +277,10 @@ func (cc *ChatController) Submit(c *gin.Context) {
 			return
 		}
 	}
+	system := ""
+	if cc.science {
+		system = scienceReportSystemPrompt
+	}
 	task, err := cc.dsh.Submit(c.Request.Context(), user.ID, service.DshSubmitInput{
 		Prompt:      prompt,
 		SessionID:   req.SessionID,
@@ -278,6 +288,7 @@ func (cc *ChatController) Submit(c *gin.Context) {
 		Preset:      preset,
 		Model:       route.Model,
 		Provider:    route.Provider,
+		System:      system,
 		Attachments: attachments,
 	})
 	if err != nil {
@@ -316,6 +327,7 @@ func (cc *ChatController) Submit(c *gin.Context) {
 				Preset:      preset,
 				Model:       route.Model,
 				Provider:    route.Provider,
+				System:      system,
 				Attachments: attachments,
 			})
 		}

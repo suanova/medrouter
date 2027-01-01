@@ -763,6 +763,18 @@ function isPathInsideWorkspace(cwd, target) {
   return candidates.every((value) => value === root || value.startsWith(root + '/'))
 }
 
+/** Find a bare (non-Markdown) report index path without regex backtracking. */
+function findBareReportPath(reply) {
+  const marker = 'reports/_site/index.html'
+  const text = String(reply || '')
+  const index = text.toLowerCase().indexOf(marker)
+  if (index < 0) return null
+  let start = index
+  while (start > 0 && /[A-Za-z0-9_.\-/\\]/.test(text[start - 1])) start -= 1
+  if (start >= 2 && text[start - 1] === ':' && /[A-Za-z]/.test(text[start - 2])) start -= 2
+  return text.slice(start, index + marker.length)
+}
+
 /** Resolve, stat and keep the produced paths that still name a regular file. */
 async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   if (!fs) return []
@@ -777,8 +789,14 @@ async function collectArtifacts(fs, cwd, produced, snapshot, reply = '') {
   }
   // Files the reply explicitly embeds or links are the most important ones;
   // keep them even when a noisy science workspace creates more files than the
-  // artifact cap allows.
+  // artifact cap allows. Prioritize the rendered report entry even when the
+  // reply mentions it as a bare path rather than a Markdown link.
   const replyReferences = new Set()
+  const bareReportPath = findBareReportPath(reply)
+  if (bareReportPath) {
+    replyReferences.add(relativeArtifactPath(cwd, bareReportPath))
+    remember(bareReportPath)
+  }
   for (const path of referencedPaths(reply)) {
     const relative = relativeArtifactPath(cwd, path)
     if (relative && !relative.startsWith('../')) replyReferences.add(relative)
@@ -842,6 +860,152 @@ function publicArtifacts(task) {
 function contentDisposition(name) {
   const ascii = String(name).replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
   return 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(String(name))
+}
+
+// ---------------------------------------------------------------------------
+// Quarto report site packaging
+// ---------------------------------------------------------------------------
+const ZIP_CRC_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i += 1) {
+    let value = i
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1)
+    }
+    table[i] = value >>> 0
+  }
+  return table
+})()
+
+function crc32(bytes) {
+  let crc = 0xffffffff
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc = ZIP_CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+/** Build a stored (uncompressed) ZIP archive with no Node-specific imports. */
+function buildStoredZip(entries) {
+  const encoder = new TextEncoder()
+  const now = new Date()
+  const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff
+  const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff
+  const localParts = []
+  const centralParts = []
+  let localOffset = 0
+  for (const entry of entries) {
+    const nameBytes = encoder.encode(entry.name)
+    const data = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data)
+    const crc = crc32(data)
+    const local = new Uint8Array(30 + nameBytes.length)
+    const lv = new DataView(local.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(4, 20, true)
+    lv.setUint16(6, 0x0800, true) // UTF-8 names
+    lv.setUint16(8, 0, true) // stored
+    lv.setUint16(10, dosTime, true)
+    lv.setUint16(12, dosDate, true)
+    lv.setUint32(14, crc, true)
+    lv.setUint32(18, data.length, true)
+    lv.setUint32(22, data.length, true)
+    lv.setUint16(26, nameBytes.length, true)
+    lv.setUint16(28, 0, true)
+    local.set(nameBytes, 30)
+    localParts.push(local, data)
+
+    const central = new Uint8Array(46 + nameBytes.length)
+    const cv = new DataView(central.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(4, 20, true)
+    cv.setUint16(6, 20, true)
+    cv.setUint16(8, 0x0800, true)
+    cv.setUint16(10, 0, true)
+    cv.setUint16(12, dosTime, true)
+    cv.setUint16(14, dosDate, true)
+    cv.setUint32(16, crc, true)
+    cv.setUint32(20, data.length, true)
+    cv.setUint32(24, data.length, true)
+    cv.setUint16(28, nameBytes.length, true)
+    cv.setUint16(30, 0, true)
+    cv.setUint16(32, 0, true)
+    cv.setUint16(34, 0, true)
+    cv.setUint16(36, 0, true)
+    cv.setUint32(38, 0, true)
+    cv.setUint32(42, localOffset, true)
+    central.set(nameBytes, 46)
+    centralParts.push(central)
+    localOffset += local.length + data.length
+  }
+  let centralSize = 0
+  for (const part of centralParts) centralSize += part.length
+  const eocd = new Uint8Array(22)
+  const ev = new DataView(eocd.buffer)
+  ev.setUint32(0, 0x06054b50, true)
+  ev.setUint16(4, 0, true)
+  ev.setUint16(6, 0, true)
+  ev.setUint16(8, entries.length, true)
+  ev.setUint16(10, entries.length, true)
+  ev.setUint32(12, centralSize, true)
+  ev.setUint32(16, localOffset, true)
+  ev.setUint16(20, 0, true)
+  const out = new Uint8Array(localOffset + centralSize + eocd.length)
+  let offset = 0
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
+}
+
+async function collectReportSiteEntries(fs, cwd, siteDir, maxBytes) {
+  let root
+  try {
+    root = await fs.resolve(siteDir, { cwd })
+  } catch (error) {
+    if (error && (error.code === 'ENOENT' || /no such file|not found/i.test(String(error.message || '')))) {
+      return { status: 'missing' }
+    }
+    throw error
+  }
+  let rootInfo
+  try {
+    rootInfo = await fs.stat(root)
+  } catch (error) {
+    if (error && (error.code === 'ENOENT' || /no such file|not found/i.test(String(error.message || '')))) {
+      return { status: 'missing' }
+    }
+    throw error
+  }
+  if (!rootInfo || rootInfo.type !== 'directory') return { status: 'missing' }
+  const entries = []
+  const pending = [{ target: root, prefix: '' }]
+  let total = 0
+  while (pending.length > 0) {
+    const current = pending.pop()
+    // Do not swallow directory-listing failures: a partial archive is worse
+    // than an explicit error, because missing assets break the report silently.
+    const children = await fs.listDir(current.target)
+    for (const child of children) {
+      if (child.type === 'directory') {
+        pending.push({ target: child.target, prefix: current.prefix + child.name + '/' })
+      } else if (child.type === 'file') {
+        if (entries.length >= 1000) return { status: 'too_many_files' }
+        const childInfo = await fs.stat(child.target)
+        const size = Number(childInfo && childInfo.size) || 0
+        if (size > maxBytes || total + size > maxBytes) return { status: 'too_large' }
+        const data = await fs.readBytes(child.target, undefined, maxBytes)
+        total += data.length
+        if (total > maxBytes) return { status: 'too_large' }
+        entries.push({
+          name: current.prefix + child.name,
+          data: data instanceof Uint8Array ? data : new Uint8Array(data),
+        })
+      }
+    }
+  }
+  entries.sort((left, right) => left.name.localeCompare(right.name))
+  return { status: 'ok', entries }
 }
 
 // ---------------------------------------------------------------------------
@@ -1478,6 +1642,46 @@ function mountApi(ctx, cfg) {
       return sendJson(res, 413, apiError('artifact_too_large', 'artifact exceeds maxArtifactBytes'))
     }
 
+    // A Quarto report is a multi-page site with relative site_libs/styles.css/
+    // page assets. Downloading index.html alone opens a broken page, so serve
+    // the whole site tree (derived from the selected artifact) as a zip.
+    const artifactPath = String(artifact.path || '').replace(/\\/g, '/')
+    if (/(^|\/)reports\/_site\/[^/]+\.html$/i.test(artifactPath)) {
+      const slash = artifactPath.lastIndexOf('/')
+      const siteDir = slash >= 0 ? artifactPath.slice(0, slash) : 'reports/_site'
+      let collected
+      try {
+        collected = await collectReportSiteEntries(fs, task.cwd, siteDir, cfg.maxArtifactBytes)
+      } catch {
+        return sendJson(res, 500, apiError('artifact_read_failed', 'failed to read report site'))
+      }
+      if (collected.status === 'missing') {
+        return sendJson(res, 404, apiError('artifact_not_found', 'report site is no longer available'))
+      }
+      if (collected.status === 'too_many_files') {
+        return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds 1000 files'))
+      }
+      if (collected.status === 'too_large') {
+        return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds maxArtifactBytes'))
+      }
+      const archive = buildStoredZip(collected.entries)
+      if (archive.length > cfg.maxArtifactBytes) {
+        return sendJson(res, 413, apiError('artifact_too_large', 'report site exceeds maxArtifactBytes'))
+      }
+      try {
+        res.writeHead(200, {
+          ...CORS_HEADERS,
+          'Content-Type': 'application/zip',
+          'Content-Length': String(archive.length),
+          'Content-Disposition': contentDisposition('report-site.zip'),
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        res.end(req.method === 'HEAD' ? undefined : archive)
+      } catch { /* client went away */ }
+      return
+    }
+
     let bytes
     try {
       bytes = await fs.readBytes(target, undefined, cfg.maxArtifactBytes)
@@ -1640,6 +1844,9 @@ export {
   claimSessionReservation,
   selectAgentModel,
   runTask,
+  buildStoredZip,
+  collectReportSiteEntries,
+  findBareReportPath,
   snapshotCwd,
   collectArtifacts,
 }

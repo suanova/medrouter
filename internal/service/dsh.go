@@ -153,6 +153,7 @@ type DshSubmitInput struct {
 	Preset      string
 	Model       string
 	Provider    string
+	System      string
 	Attachments []DshAttachment
 }
 
@@ -223,6 +224,9 @@ func (c *DshClient) Submit(ctx context.Context, userID int64, input DshSubmitInp
 	}
 	if input.Preset != "" {
 		body["preset"] = input.Preset
+	}
+	if input.System != "" {
+		body["system"] = input.System
 	}
 	// dsh-api pins the turn to this id; switching between turns is allowed and
 	// leaves a model-change notice in the transcript.
