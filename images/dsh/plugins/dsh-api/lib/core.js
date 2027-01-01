@@ -126,14 +126,14 @@ function installModelSelectionLocal(agentCtx, selection) {
  * on a resumed or live session must be committed via agent.model.select();
  * overriding only agent/request afterwards is rejected as UNKNOWN.
  */
-function selectAgentModel(agent, task) {
+function selectAgentModel(agent, route) {
   if (!agent || !agent.model || typeof agent.model.select !== 'function') return false
   let current
   try {
     current = typeof agent.model.current === 'function' ? agent.model.current() : undefined
   } catch { current = undefined }
-  const provider = task.provider || (current && current.provider)
-  const model = task.model || (current && current.model)
+  const provider = route && route.provider
+  const model = route && route.model
   if (!provider || !model) return false
   if (current && current.provider === provider && current.model === model) return false
   agent.model.select({ provider, model })
@@ -960,6 +960,7 @@ async function runTask(ctx, state, task) {
     // Reuse a live idle agent for continuations; otherwise create or resume.
     const live = task.continuation && state.handles.get(task.sessionId)
     let activeTaskRef = taskRef
+    let installedSelectionRef = selRef
     if (live && live.agent.status === 'idle') {
       handle = live
       // Reuse the hook reference installed when this agent was created (or
@@ -967,6 +968,7 @@ async function runTask(ctx, state, task) {
       activeTaskRef = live.questionTaskRef || taskRef
       activeTaskRef.current = task
       if (live.selectionRef) {
+        installedSelectionRef = live.selectionRef
         live.selectionRef.current = selRef.current
         live.selectionRef.assembled = undefined
       }
@@ -985,8 +987,8 @@ async function runTask(ctx, state, task) {
       })
     }
     const agent = handle.agent
-    state.handles.set(task.sessionId, { agent, handle, cleanup: undefined, questionTaskRef: activeTaskRef, selectionRef: selRef })
-    selectAgentModel(agent, task)
+    state.handles.set(task.sessionId, { agent, handle, cleanup: undefined, questionTaskRef: activeTaskRef, selectionRef: installedSelectionRef })
+    selectAgentModel(agent, { provider, model })
 
     // Timeout guard: cancel the agent when the budget expires.
     const timeoutMs = Math.min(Math.max(Number(task.timeoutMs) || cfg.defaultTimeoutMs, 1000), cfg.maxTimeoutMs)
@@ -1637,6 +1639,7 @@ export {
   probePersistedSession,
   claimSessionReservation,
   selectAgentModel,
+  runTask,
   snapshotCwd,
   collectArtifacts,
 }
