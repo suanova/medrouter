@@ -380,9 +380,10 @@ dsh:
 # ---------------------------------------------------------------------------
 # dsh-science runtime (the 科研 / Science page)
 #
-# Same DeepSeek Harness runtime as Chat, but built with the dsh-science bundle
-# and backed by its own PVC. Research workbooks can be large and long-lived, so
-# they must never share capacity or directories with Chat sessions.
+# Same DeepSeek Harness runtime as Chat, but built with the dsh-medicine bundle
+# (the 医学 research skills + medicine preset) and backed by its own PVC.
+# Research workbooks can be large and long-lived, so they must never share
+# capacity or directories with Chat sessions.
 # ---------------------------------------------------------------------------
 science:
   enabled: false
@@ -415,7 +416,8 @@ science:
     retain: true
 
   agent:
-    defaultPreset: science
+    # dsh-medicine 0.1.x 注册的预设 id 是 medicine（旧 dsh-science 是 science）。
+    defaultPreset: medicine
     defaultTimeoutSeconds: 3600
     maxTimeoutSeconds: 14400
     questionTimeoutSeconds: 1200
@@ -430,6 +432,20 @@ science:
     retentionDays: 30
     maxFilesPerUser: 1000
     mount: /data/uploads
+
+  # 平台已部署的模型服务（med-serve 等 custom HTTP 端点），渲染成
+  # platform-models.yml 挂进 science dsh 容器，供 dsh-medicine 的
+  # platform-models 技能路由调用。留空则技能走集群内 DNS 探测降级链。
+  # endpoint 是集群内 DNS（<isvc>-<role>.<ns>.svc:<port>），kind 决定调用协议。
+  platformModels: []
+  #  - name: biomedclip
+  #    kind: biomedclip
+  #    endpoint: biomedclip-u2-svc-custom.medrouter-workspace.svc:30000
+  #    capabilities: [embed_text, embed_image, zero_shot_classify]
+  #  - name: medcpt
+  #    kind: medcpt
+  #    endpoint: medcpt-u1-svc-custom.medrouter-workspace.svc:30000
+  #    capabilities: [embed_query, embed_article, rerank]
 
   resources:
     requests:

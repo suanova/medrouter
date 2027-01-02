@@ -85,7 +85,7 @@ jobs:
           context: images/dsh
           build-args: |
             DSH_VARIANT=science
-            DSH_SCIENCE_VERSION=0.2.1
+            DSH_MEDICINE_VERSION=0.1.2
           # Agent pods run on the cluster's amd64 nodes; skip the arm64
           # emulation, which multiplies this build's time without a consumer.
           platforms: linux/amd64
