@@ -99,9 +99,28 @@ spec:
               value: {{ .Values.science.agent.maxConcurrent | quote }}
             - name: DSH_MAX_ARTIFACT_BYTES
               value: {{ .Values.science.agent.maxArtifactBytes | int64 | quote }}
+            {{- if .Values.science.platformModels }}
+            - name: DSH_PLATFORM_MODELS_FILE
+              value: /etc/dsh/platform-models.yml
+            {{- end }}
+            # dsh-medicine 的 platform-models 技能在集群内按命名空间探测
+            # InferenceService 端点：DSH_PLATFORM_NAMESPACE 指向推理服务所在
+            # 的工作区命名空间（studio.namespace），Pod 本身运行在发布命名空间；
+            # POD_NAMESPACE 仅为技能的兜底档保留。
+            - name: DSH_PLATFORM_NAMESPACE
+              value: {{ .Values.studio.namespace | quote }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if .Values.science.platformModels }}
+            - name: platform-models
+              mountPath: /etc/dsh
+              readOnly: true
+            {{- end }}
           startupProbe:
             exec:
               command:
@@ -144,6 +163,11 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        {{- if .Values.science.platformModels }}
+        - name: platform-models
+          configMap:
+            name: {{ include "medrouter.scienceDshName" . }}-platform-models
+        {{- end }}
       {{- with $nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

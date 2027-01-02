@@ -778,7 +778,7 @@ func TestScienceFlowUsesIndependentRuntimeAndUploads(t *testing.T) {
 	if !strings.Contains(prompt, "[Uploaded files]") || !strings.Contains(prompt, uploaded.Attachment.Path) {
 		t.Fatalf("science prompt = %q", prompt)
 	}
-	if sys := fake.system(); !strings.Contains(sys, "report_build") || !strings.Contains(sys, "reports/_site/index.html") {
+	if sys := fake.system(); !strings.Contains(sys, "quarto render") || !strings.Contains(sys, "reports/_site/index.html") {
 		t.Fatalf("science system prompt = %q", sys)
 	}
 	if fakeSession, fakeNew := fake.sessionPayload(); fakeSession != scienceSession || !fakeNew {

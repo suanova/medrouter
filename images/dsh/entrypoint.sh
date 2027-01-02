@@ -31,54 +31,15 @@ if [ -d "$DSH_HOME/profiles/web" ]; then
 fi
 
 mkdir -p "$DSH_WORKSPACE"
-if [ "$variant" = "science" ]; then
-    # 已有科研数据卷是从旧镜像复制的种子 profile，可能带着 chat 专用的
-    # Office / medrouter-skills 以及 Office 版 AGENTS.md。启动时清理掉，
-    # 让科研运行时只加载 DSH 基础 + dsh-science。
-    for agents in "$DSH_HOME/AGENTS.md" "$DSH_WORKSPACE/AGENTS.md"; do
-        if [ -f "$agents" ] && [ -f /opt/dsh/workspace-AGENTS.md ] && cmp -s "$agents" /opt/dsh/workspace-AGENTS.md; then
-            rm -f "$agents"
-        fi
-    done
-    if [ -f "$DSH_HOME/profiles/web/package.json" ]; then
-        python3 - "$DSH_HOME/profiles/web/package.json" "$DSH_HOME/profiles/web/node_modules" <<'PYCLEAN'
-import json
-import os
-import shutil
-import sys
+if [ ! -f "$DSH_WORKSPACE/AGENTS.md" ]; then
+    cp /opt/dsh/workspace-AGENTS.md "$DSH_WORKSPACE/AGENTS.md"
+fi
 
-package_path, modules = sys.argv[1], sys.argv[2]
-with open(package_path, encoding="utf-8") as handle:
-    data = json.load(handle)
-deps = data.get("dependencies") or {}
-changed = False
-for name in ("@deepseek-ai/dsh-skill-office", "medrouter-skills"):
-    if name in deps:
-        deps.pop(name)
-        changed = True
-    target = os.path.join(modules, *name.split("/"))
-    if os.path.islink(target) or os.path.isfile(target):
-        os.unlink(target)
-    elif os.path.isdir(target):
-        shutil.rmtree(target)
-if changed:
-    data["dependencies"] = deps
-    with open(package_path, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-PYCLEAN
-    fi
-else
-    if [ ! -f "$DSH_WORKSPACE/AGENTS.md" ]; then
-        cp /opt/dsh/workspace-AGENTS.md "$DSH_WORKSPACE/AGENTS.md"
-    fi
-
-    # 按用户拆分的任务目录（$DSH_WORKSPACE/<userId>）不是共享根的子孙项目，
-    # AGENTS.md 的项目根发现走不到共享根那份约定；DSH_HOME/AGENTS.md 是 user-global
-    # 指令文件，任何 cwd 都会加载。共享根那份保留给旧任务。
-    if [ ! -f "$DSH_HOME/AGENTS.md" ]; then
-        cp /opt/dsh/workspace-AGENTS.md "$DSH_HOME/AGENTS.md"
-    fi
+# 按用户拆分的任务目录（$DSH_WORKSPACE/<userId>）不是共享根的子孙项目，
+# AGENTS.md 的项目根发现走不到共享根那份约定；DSH_HOME/AGENTS.md 是 user-global
+# 指令文件，任何 cwd 都会加载。共享根那份保留给旧任务。
+if [ ! -f "$DSH_HOME/AGENTS.md" ]; then
+    cp /opt/dsh/workspace-AGENTS.md "$DSH_HOME/AGENTS.md"
 fi
 
 # dsh 0.2.2 起拒绝 0.0.0.0 等通配地址，只接受具体网卡的 IP 字面量。容器内取

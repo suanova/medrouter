@@ -1,0 +1,17 @@
+{{- if and .Values.science.enabled .Values.science.platformModels }}
+# Platform-served models for the science dsh runtime: rendered from
+# science.platformModels into the file consumed by dsh-medicine's
+# platform-models skill (DSH_PLATFORM_MODELS_FILE). Skipped when the list is
+# empty — the skill then falls back to in-cluster DNS probing and the normal
+# degradation chain.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "medrouter.scienceDshName" . }}-platform-models
+  labels:
+    {{- include "medrouter.selectorLabels" (dict "root" . "component" "dsh-science") | nindent 4 }}
+data:
+  platform-models.yml: |
+    models:
+{{ toYaml .Values.science.platformModels | indent 6 }}
+{{- end }}

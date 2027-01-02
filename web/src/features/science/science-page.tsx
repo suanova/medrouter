@@ -146,7 +146,7 @@ export function SciencePage() {
         <div className='ml-container chat-container'>
           <header className='chat-page-head'>
             <div>
-              <p className='chat-kicker'>DSH · dsh-science</p>
+              <p className='chat-kicker'>DSH · dsh-medicine</p>
               <h1>{t('science.title')}</h1>
               <p className='chat-lead'>{t('science.lead')}</p>
             </div>
