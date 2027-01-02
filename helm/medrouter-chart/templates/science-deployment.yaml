@@ -104,7 +104,11 @@ spec:
               value: /etc/dsh/platform-models.yml
             {{- end }}
             # dsh-medicine 的 platform-models 技能在集群内按命名空间探测
-            # InferenceService 端点；downward API 注入当前命名空间。
+            # InferenceService 端点：DSH_PLATFORM_NAMESPACE 指向推理服务所在
+            # 的工作区命名空间（studio.namespace），Pod 本身运行在发布命名空间；
+            # POD_NAMESPACE 仅为技能的兜底档保留。
+            - name: DSH_PLATFORM_NAMESPACE
+              value: {{ .Values.studio.namespace | quote }}
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:

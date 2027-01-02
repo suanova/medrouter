@@ -36,7 +36,10 @@ var chatSessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,200}$`)
 // Science tasks should always finish with a rendered Quarto report, not only
 // loose Markdown and figures. dsh-api injects this instruction once at session
 // creation (continuations keep the original system message in history).
-const scienceReportSystemPrompt = "When you finish a scientific research task and are about to send the final answer, you MUST call report_plan and report_build first, then include the path reports/_site/index.html in the final response. Do not stop at final_answer.md or figures only; if report_build fails, report the error and fix the cause when possible. Skip report generation only when the user explicitly asks for a quick answer without a report."
+// dsh-medicine (unlike the retired dsh-science bundle) ships no report_plan/
+// report_build tools, so the workflow is direct: write a Quarto qmd and render
+// it with the quarto CLI preinstalled in the science image.
+const scienceReportSystemPrompt = "When you finish a scientific research task and are about to send the final answer, you MUST produce a rendered Quarto HTML report first: write reports/index.qmd covering methods, results and figures, then run `quarto render reports/index.qmd --to html --output-dir _site` so the report lands at reports/_site/index.html, then include that path in the final response. Do not stop at final_answer.md or figures only; if the render fails, report the error and fix the cause when possible. Skip report generation only when the user explicitly asks for a quick answer without a report."
 
 type ChatController struct {
 	cfg     *config.Config
